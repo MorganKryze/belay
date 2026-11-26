@@ -1,0 +1,157 @@
+import Foundation
+
+/// What an instance says of the privacy notice it asks consent to, before any sign-in: the notice's
+/// version, and who runs it and how to reach them. A setting the operator left unset reads nil.
+public struct Notice: Sendable, Equatable {
+  public let version: Int
+  public let privacy: Privacy
+
+  public init(version: Int, privacy: Privacy) {
+    self.version = version
+    self.privacy = privacy
+  }
+}
+
+/// The instance's privacy settings, as `api/instance` serves them.
+public struct Privacy: Sendable, Equatable, Codable {
+  public let `operator`: String?
+  public let contact: String?
+  public let support: String?
+  public let location: String?
+  public let backupDays: Int?
+
+  public init(operator: String?, contact: String?, support: String?, location: String?, backupDays: Int?) {
+    self.operator = `operator`
+    self.contact = contact
+    self.support = support
+    self.location = location
+    self.backupDays = backupDays
+  }
+}
+
+/// A consent given on this phone to one instance's notice: its version, the time of the tap, and
+/// the account the server recorded it for, nil until then.
+public struct KeptConsent: Sendable, Equatable, Codable {
+  public let version: Int
+  public let at: Date
+  public var postedFor: String?
+}
+
+/// How sending the kept consent ended.
+public enum ConsentPost: Sendable, Equatable {
+  /// The server holds it for this account, now or from before.
+  case recorded
+  /// Nothing kept for this instance: nothing was sent.
+  case nothingKept
+  /// The server asks consent to another notice: the kept one is dropped, to be asked again.
+  case outdated
+  /// The account behind the token was deleted.
+  case accountDeleted
+  /// Not reached or not taken: kept, and sent again before the next sync.
+  case failed
+}
+
+/// The consents given on this phone, one per instance origin, kept until the server records them.
+/// Neither a token nor health data: the phone's settings hold them.
+public struct ConsentKeeper: @unchecked Sendable {
+  // UserDefaults is documented thread-safe.
+  private let defaults: UserDefaults
+
+  public init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+  }
+
+  private static func key(_ instance: Instance) -> String { "consent.\(instance.origin.absoluteString)" }
+
+  public func kept(for instance: Instance) -> KeptConsent? {
+    guard let data = defaults.data(forKey: Self.key(instance)) else { return nil }
+    return try? JSONDecoder().decode(KeptConsent.self, from: data)
+  }
+
+  /// Whether the notice must be shown: nothing kept for this instance, or a consent to another
+  /// version of its notice.
+  public func asks(_ notice: Notice, at instance: Instance) -> Bool {
+    kept(for: instance)?.version != notice.version
+  }
+
+  /// « J'accepte » tapped on `notice` at `date`, before sign-in.
+  public func accept(_ notice: Notice, at instance: Instance, on date: Date) {
+    keep(KeptConsent(version: notice.version, at: date, postedFor: nil), for: instance)
+  }
+
+  private func keep(_ consent: KeptConsent?, for instance: Instance) {
+    guard let consent, let data = try? JSONEncoder().encode(consent) else {
+      return defaults.removeObject(forKey: Self.key(instance))
+    }
+    defaults.set(data, forKey: Self.key(instance))
+  }
+
+  /// Sends the kept consent for `userId`'s session, once: a consent already recorded for that
+  /// account sends nothing.
+  public func post(userId: String, token: String, at instance: Instance, using client: HTTPClient) async
+    -> ConsentPost
+  {
+    guard var consent = kept(for: instance) else { return .nothingKept }
+    if consent.postedFor == userId { return .recorded }
+    var http = request("api/consent", token: token, at: instance)
+    http.httpMethod = "POST"
+    // Always JSON: the server refuses any other body, and its cross-site guard a form post.
+    http.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    let at = ISO8601DateFormatter().string(from: consent.at)
+    guard let body = try? JSONSerialization.data(withJSONObject: ["version": consent.version, "at": at])
+    else { return .failed }
+    http.httpBody = body
+    let data: Data
+    let response: HTTPURLResponse
+    do {
+      (data, response) = try await client.send(http)
+    } catch {
+      return .failed
+    }
+    switch response.statusCode {
+    case 204:
+      consent.postedFor = userId
+      keep(consent, for: instance)
+      return .recorded
+    case 409 where errorCode(data) == "consent_version":
+      keep(nil, for: instance)
+      return .outdated
+    case 410 where errorCode(data) == "account_deleted":
+      return .accountDeleted
+    default:
+      return .failed
+    }
+  }
+}
+
+/// Sends one account's kept consent before its sync; the engine asks it at every run, and it sends
+/// only while the server does not hold the consent yet.
+public protocol ConsentPoster: Sendable {
+  func post() async -> ConsentPost
+}
+
+public struct ConsentSender: ConsentPoster {
+  private let keeper: ConsentKeeper
+  private let userId: String
+  private let token: String
+  private let instance: Instance
+  private let client: HTTPClient
+
+  public init(keeper: ConsentKeeper, userId: String, token: String, instance: Instance, client: HTTPClient) {
+    self.keeper = keeper
+    self.userId = userId
+    self.token = token
+    self.instance = instance
+    self.client = client
+  }
+
+  public func post() async -> ConsentPost {
+    await keeper.post(userId: userId, token: token, at: instance, using: client)
+  }
+}
+
+/// The `error` code of a JSON answer, nil for any other body.
+func errorCode(_ data: Data) -> String? {
+  struct Answer: Decodable { let error: String }
+  return (try? JSONDecoder().decode(Answer.self, from: data))?.error
+}

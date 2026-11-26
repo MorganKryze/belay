@@ -4,6 +4,8 @@ import Foundation
 /// after a web sign-in; `cancelled` is the person closing the sheet.
 public enum SignInFailure: Error, Sendable, Equatable {
   case cancelled, unavailable, expired, failed, denied
+  /// The instance ended the account: its tokens answer 410.
+  case accountDeleted
 }
 
 /// The instance's sign-in for an app: a sheet on its native start, a one-time code in the

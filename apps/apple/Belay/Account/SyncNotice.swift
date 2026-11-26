@@ -43,6 +43,10 @@ struct SyncNotice: View {
             }
         case .idle, .syncing:
             EmptyView()
+        case .consentRequired, .accountDeleted:
+            // Not a line under the screen: the notice to accept, or the deleted account's message,
+            // takes the whole screen. The queue waits meanwhile.
+            EmptyView()
         }
     }
 

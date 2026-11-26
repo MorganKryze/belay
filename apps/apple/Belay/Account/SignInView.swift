@@ -142,7 +142,8 @@ struct SignInView: View {
         case .cancelled: "Connexion annulée. Tu peux réessayer quand tu veux."
         case .unavailable: "La connexion est indisponible pour le moment. Réessaie dans un instant."
         case .expired: "La connexion a pris trop de temps. Réessaie."
-        case .failed: "La connexion n’a pas abouti. Réessaie."
+        // A deleted account has its own message once its data is erased; until then, a failure.
+        case .failed, .accountDeleted: "La connexion n’a pas abouti. Réessaie."
         case .denied: "Ton compte n’a pas accès à Belay. Demande l’accès à la personne qui gère cette instance."
         }
     }
