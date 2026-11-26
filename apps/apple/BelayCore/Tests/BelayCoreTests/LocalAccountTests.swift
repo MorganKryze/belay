@@ -23,9 +23,14 @@ private func folder() -> URL {
     #expect(local.deletingLastPathComponent() == dir)
   }
 
-  @Test func theLocalIdIsAUUIDv7() {
+  @Test func theLocalIdIsAUUIDv7() throws {
     let id = LocalAccount.make(now: Fixture.t0).id
     #expect(UUID(uuidString: id) != nil)
+    #expect(id == id.lowercased())
+    let hex = id.replacingOccurrences(of: "-", with: "")
+    #expect(Array(hex)[12] == "7")
+    let millis = try #require(UInt64(hex.prefix(12), radix: 16))
+    #expect(millis == UInt64(Fixture.t0.timeIntervalSince1970 * 1000))
     #expect(id != LocalAccount.make(now: Fixture.t0).id)
   }
 
