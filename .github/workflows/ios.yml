@@ -49,3 +49,9 @@ jobs:
       - run: >-
           apps/apple/scripts/check-watch-privileges.sh
           "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Belay.app"
+      # The manifests checked above must also ship inside each built bundle.
+      - run: |
+          app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Belay.app"
+          for bundle in "$app" "$app"/Watch/*.app "$app"/PlugIns/*.appex; do
+            test -f "$bundle/PrivacyInfo.xcprivacy" || { echo "no privacy manifest in $bundle" >&2; exit 1; }
+          done

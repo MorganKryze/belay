@@ -114,19 +114,6 @@ simulator build above is unsigned, so Health refuses it: to see Health at work, 
 build. iOS keeps the permissions in the Health app: tap your picture, then **Privacy › Apps ›
 Belay**. Turning the setting off, or deleting the account, removes nothing from Health.
 
-## Local mode
-
-On first launch the app offers **Utilisation locale** or **Connecter à un serveur**. Local mode
-keeps everything in a store on this iPhone, under a local id and no instance, and sends nothing:
-there is no sync until you connect a server later, which keeps what you logged.
-
-## Support address
-
-**Signaler un problème › Par e-mail** writes to the instance's support contact. In local mode
-there is no instance, so it writes to the address set at build time in `BELAY_SUPPORT_ADDRESS`, in
-your `local.xcconfig` (see `local.example.xcconfig`). Leave it empty and the choice does not show.
-No address lives in the repository.
-
 ## Privacy manifests
 
 The app (`Belay/`), the watch app (`BelayWatch/`) and the Live Activity (`BelayActivity/`) each
@@ -140,7 +127,8 @@ uses neither. GRDB ships its own manifest.
 `scripts/check-privacy-manifests.sh .` (from `apps/apple`) checks all three: it searches each
 target's sources and the core it links for those APIs, and fails when a manifest tracks, collects
 or misses a reason. A new use of `UserDefaults`, file timestamps, disk space or boot time needs its
-reason in the manifest of each target that uses it.
+reason in the manifest of each target that uses it, and only the reason codes the script allows
+for that category pass.
 
 ## CI
 

@@ -15,11 +15,12 @@ refuse() {
   failed=1
 }
 
-# category|pattern of the API in Swift sources
-apis='NSPrivacyAccessedAPICategoryUserDefaults|UserDefaults|@AppStorage
-NSPrivacyAccessedAPICategoryFileTimestamp|creationDate|[mM]odificationDate|attributesOfItem|getattrlist|[^a-zA-Z_]stat\(
-NSPrivacyAccessedAPICategoryDiskSpace|volumeAvailableCapacity|volumeTotalCapacity|systemFreeSize|systemSize|statfs
-NSPrivacyAccessedAPICategorySystemBootTime|systemUptime|mach_absolute_time'
+# category|reason codes allowed|pattern of the API in Swift sources
+apis='NSPrivacyAccessedAPICategoryUserDefaults|CA92.1|UserDefaults|@AppStorage
+NSPrivacyAccessedAPICategoryFileTimestamp|C617.1|creationDate|[mM]odificationDate|attributesOfItem|getattrlist|(^|[^a-zA-Z_])(f|l)?stat(at)?\(
+NSPrivacyAccessedAPICategoryDiskSpace|E174.1 85F4.1|volumeAvailableCapacity|volumeTotalCapacity|systemFreeSize|systemSize|statv?fs|fstatv?fs
+NSPrivacyAccessedAPICategorySystemBootTime|35F9.1|systemUptime|mach_absolute_time
+NSPrivacyAccessedAPICategoryActiveKeyboards|3EC4.1 54BD.1|activeInputModes'
 
 check() {
   manifest="$root/$1/PrivacyInfo.xcprivacy"
@@ -36,7 +37,7 @@ check() {
   [ "$(plutil -extract NSPrivacyCollectedDataTypes raw -o - "$manifest" 2>/dev/null)" = "0" ] ||
     refuse "$manifest must list no collected data type"
   declared=$(plutil -extract NSPrivacyAccessedAPITypes raw -o - "$manifest" 2>/dev/null || echo 0)
-  echo "$apis" | while IFS='|' read -r category patterns; do
+  echo "$apis" | while IFS='|' read -r category allowed patterns; do
     pattern=$(echo "$patterns" | tr -d '\n')
     used=no
     for dir in "$@"; do
@@ -49,7 +50,15 @@ check() {
     while [ "$i" -lt "$declared" ]; do
       if [ "$(plutil -extract "NSPrivacyAccessedAPITypes.$i.NSPrivacyAccessedAPIType" raw -o - "$manifest")" = "$category" ]; then
         reasons=$(plutil -extract "NSPrivacyAccessedAPITypes.$i.NSPrivacyAccessedAPITypeReasons" raw -o - "$manifest" 2>/dev/null || echo 0)
-        [ "$reasons" -ge 1 ] && found=yes
+        j=0
+        while [ "$j" -lt "$reasons" ]; do
+          code=$(plutil -extract "NSPrivacyAccessedAPITypes.$i.NSPrivacyAccessedAPITypeReasons.$j" raw -o - "$manifest")
+          case " $allowed " in
+            *" $code "*) found=yes ;;
+            *) echo "privacy manifests: $manifest gives $code for $category, allowed: $allowed" >&2; exit 1 ;;
+          esac
+          j=$((j + 1))
+        done
       fi
       i=$((i + 1))
     done
