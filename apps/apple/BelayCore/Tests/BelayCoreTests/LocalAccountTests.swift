@@ -23,6 +23,29 @@ private func folder() -> URL {
     #expect(local.deletingLastPathComponent() == dir)
   }
 
+  @Test(arguments: ["local", "file:///local", "local:8080"])
+  func anOriginWithoutAWebSchemeOpensNoStore(_ origin: String) {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    #expect(throws: AccountStore.OpenError.notAnInstance) {
+      try AccountStore.open(userId: "u1", origin: URL(string: origin)!, in: dir)
+    }
+    #expect(!FileManager.default.fileExists(atPath: dir.path))
+  }
+
+  @Test func aFileNameForAnOriginWithoutAWebSchemeIsRefused() async {
+    await #expect(processExitsWith: .failure) {
+      _ = AccountStore.fileURL(
+        userId: "u1", origin: URL(string: "local")!, in: URL(fileURLWithPath: "/tmp"))
+    }
+  }
+
+  @Test func aWebOriginIsAnInstance() {
+    #expect(AccountStore.isInstance(URL(string: "https://belay.example.org")!))
+    #expect(AccountStore.isInstance(URL(string: "http://localhost:3000")!))
+    #expect(!AccountStore.isInstance(URL(string: "local")!))
+  }
+
   @Test func theLocalIdIsAUUIDv7() throws {
     let id = LocalAccount.make(now: Fixture.t0).id
     #expect(UUID(uuidString: id) != nil)

@@ -19,15 +19,19 @@ public final class AccountStore: Sendable {
 
   /// The file of `userId` on `origin` inside `folder`. Both are percent-encoded, so no id or
   /// address can reach outside the folder or name another account's file.
+  /// Only an http or https origin names an instance's file: a scheme-less one, such as « local »,
+  /// would take a local account's name.
   static func fileURL(userId: String, origin: URL, in folder: URL) -> URL {
-    folder.appendingPathComponent(
+    precondition(isInstance(origin), "an instance's origin is http or https")
+    return folder.appendingPathComponent(
       "belay.\(encode(userId))@\(encode(origin.absoluteString)).sqlite")
   }
 
   /// Opens, or creates, the store of `userId` on `origin` in `folder`, which must be the app's
   /// own: a shared container would let another app or extension read it.
   public static func open(userId: String, origin: URL, in folder: URL) throws -> AccountStore {
-    try open(url: fileURL(userId: userId, origin: origin, in: folder), in: folder)
+    guard isInstance(origin) else { throw OpenError.notAnInstance }
+    return try open(url: fileURL(userId: userId, origin: origin, in: folder), in: folder)
   }
 
   private static func open(url: URL, in folder: URL) throws -> AccountStore {
@@ -38,6 +42,17 @@ public final class AccountStore: Sendable {
     let store = try AccountStore(writer: DatabasePool(path: url.path))
     try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: url.path)
     return store
+  }
+
+  /// Why `open` refused to make a store.
+  public enum OpenError: Error, Equatable {
+    /// The origin is not an http or https address, so it names no instance.
+    case notAnInstance
+  }
+
+  /// Whether `origin` can name an instance: an http or https address.
+  static func isInstance(_ origin: URL) -> Bool {
+    origin.scheme == "https" || origin.scheme == "http"
   }
 
   /// The file of the local account `id` inside `folder`. An instance's file always names its
