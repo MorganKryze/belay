@@ -126,7 +126,7 @@ uses neither. GRDB ships its own manifest.
 
 `scripts/check-privacy-manifests.sh .` (from `apps/apple`) checks all three: it searches each
 target's sources and the core it links for those APIs, and fails when a manifest tracks, collects
-or misses a reason. A new use of `UserDefaults`, file timestamps, disk space or boot time needs its
+or misses a reason. A new use of `UserDefaults`, file timestamps, disk space, boot time or the active keyboards needs its
 reason in the manifest of each target that uses it, and only the reason codes the script allows
 for that category pass.
 
