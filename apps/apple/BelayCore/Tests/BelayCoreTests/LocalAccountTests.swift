@@ -57,6 +57,10 @@ private func folder() -> URL {
       _ = try store.startWorkout(Fixture.start(w), now: Fixture.t0)
       #expect(FileManager.default.fileExists(atPath: path + "-wal"))
     }
+    // SQLite removes its side files on a clean close; a crash or a kill leaves them behind.
+    for suffix in ["-wal", "-shm"] {
+      #expect(FileManager.default.createFile(atPath: path + suffix, contents: Data([0])))
+    }
     let other = try AccountStore.openLocal(id: LocalAccount.make(now: Fixture.t0).id, in: dir)
     try AccountStore.removeLocal(id: id, in: dir)
     for suffix in ["", "-wal", "-shm"] {
