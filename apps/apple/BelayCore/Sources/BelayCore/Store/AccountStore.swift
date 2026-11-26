@@ -20,23 +20,50 @@ public final class AccountStore: Sendable {
   /// The file of `userId` on `origin` inside `folder`. Both are percent-encoded, so no id or
   /// address can reach outside the folder or name another account's file.
   static func fileURL(userId: String, origin: URL, in folder: URL) -> URL {
-    let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))
-    let encode = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: safe) ?? "" }
-    return folder.appendingPathComponent(
+    folder.appendingPathComponent(
       "belay.\(encode(userId))@\(encode(origin.absoluteString)).sqlite")
   }
 
   /// Opens, or creates, the store of `userId` on `origin` in `folder`, which must be the app's
   /// own: a shared container would let another app or extension read it.
   public static func open(userId: String, origin: URL, in folder: URL) throws -> AccountStore {
+    try open(url: fileURL(userId: userId, origin: origin, in: folder), in: folder)
+  }
+
+  private static func open(url: URL, in folder: URL) throws -> AccountStore {
     // The folder's class is the one SQLite's side files (-wal, -shm) are created with.
     try FileManager.default.createDirectory(
       at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: protection])
     try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: folder.path)
-    let url = fileURL(userId: userId, origin: origin, in: folder)
     let store = try AccountStore(writer: DatabasePool(path: url.path))
     try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: url.path)
     return store
+  }
+
+  /// The file of the local account `id` inside `folder`. An instance's file always names its
+  /// origin percent-encoded, whose scheme's « :// » reads « %3A%2F%2F », so no instance's file is
+  /// ever named « @local.sqlite ».
+  static func localFileURL(id: String, in folder: URL) -> URL {
+    folder.appendingPathComponent("belay.\(encode(id))@local.sqlite")
+  }
+
+  private static func encode(_ text: String) -> String {
+    let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))
+    return text.addingPercentEncoding(withAllowedCharacters: safe) ?? ""
+  }
+
+  /// Opens, or creates, the store of the local account `id` in `folder`, as `open` does.
+  public static func openLocal(id: String, in folder: URL) throws -> AccountStore {
+    try open(url: localFileURL(id: id, in: folder), in: folder)
+  }
+
+  /// Removes the local account `id`'s store from `folder` with SQLite's side files. Every
+  /// reference to that store must be gone first, or an open connection writes them back.
+  public static func removeLocal(id: String, in folder: URL) throws {
+    let path = localFileURL(id: id, in: folder).path
+    for suffix in ["", "-wal", "-shm"] where FileManager.default.fileExists(atPath: path + suffix) {
+      try FileManager.default.removeItem(atPath: path + suffix)
+    }
   }
 
   /// What a failed `open` may write to the log: the error's domain and code. Its text can carry

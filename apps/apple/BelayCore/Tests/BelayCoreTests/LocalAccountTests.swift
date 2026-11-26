@@ -1,0 +1,86 @@
+import Foundation
+import Testing
+
+@testable import BelayCore
+
+// A local account: a store named for a local id on no instance, written through the same path
+// as a signed-in one, removed with every file SQLite made beside it, and nothing for the watch.
+
+/// A fresh folder per test, removed after it.
+private func folder() -> URL {
+  FileManager.default.temporaryDirectory.appendingPathComponent(
+    "LocalAccountTests.\(UUID().uuidString)", isDirectory: true)
+}
+
+@Suite struct LocalAccountTests {
+  @Test func theLocalFileNameNoInstanceCanTake() {
+    let dir = folder()
+    let id = LocalAccount.make(now: Fixture.t0).id
+    let local = AccountStore.localFileURL(id: id, in: dir)
+    #expect(local.lastPathComponent == "belay.\(id)@local.sqlite")
+    let instance = AccountStore.fileURL(userId: id, origin: URL(string: "https://local")!, in: dir)
+    #expect(instance != local)
+    #expect(local.deletingLastPathComponent() == dir)
+  }
+
+  @Test func theLocalIdIsAUUIDv7() {
+    let id = LocalAccount.make(now: Fixture.t0).id
+    #expect(UUID(uuidString: id) != nil)
+    #expect(id != LocalAccount.make(now: Fixture.t0).id)
+  }
+
+  @Test func aLocalWriteKeepsItsFieldTimes() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let id = LocalAccount.make(now: Fixture.t0).id
+    let w = Fixture.id()
+    do {
+      let store = try AccountStore.openLocal(id: id, in: dir)
+      _ = try store.startWorkout(Fixture.start(w), now: Fixture.t0)
+      _ = try store.recordSet(
+        Fixture.set(w, at: 2), at: Fixture.time(2), active: Fixture.active(w))
+    }
+    // Read back from the file, as after a relaunch.
+    let sets = try AccountStore.openLocal(id: id, in: dir).history().sets
+    #expect(sets.count == 1)
+    #expect(sets.first?.fieldsAt == Fixture.time(2))
+  }
+
+  @Test func removingTheLocalStoreLeavesNoFile() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let id = LocalAccount.make(now: Fixture.t0).id
+    let path = AccountStore.localFileURL(id: id, in: dir).path
+    do {
+      let store = try AccountStore.openLocal(id: id, in: dir)
+      let w = Fixture.id()
+      _ = try store.startWorkout(Fixture.start(w), now: Fixture.t0)
+      #expect(FileManager.default.fileExists(atPath: path + "-wal"))
+    }
+    let other = try AccountStore.openLocal(id: LocalAccount.make(now: Fixture.t0).id, in: dir)
+    try AccountStore.removeLocal(id: id, in: dir)
+    for suffix in ["", "-wal", "-shm"] {
+      #expect(!FileManager.default.fileExists(atPath: path + suffix))
+    }
+    // Another local store in the same folder stays.
+    _ = try other.history()
+    let left = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+    #expect(!left.contains { $0.hasPrefix("belay.\(id)@") })
+    #expect(left.contains { $0.hasSuffix("@local.sqlite") })
+  }
+
+  @Test func removingAStoreNeverWrittenSucceeds() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try AccountStore.removeLocal(id: LocalAccount.make(now: Fixture.t0).id, in: dir)
+  }
+
+  @Test func aLocalAccountHandsTheWatchNoSession() throws {
+    let reply = LocalAccount.make(now: Fixture.t0).handoverReply
+    #expect(reply == ["v": Handover.version, "state": "signedOut"])
+    #expect(reply["token"] == nil)
+    #expect(HandoverReply(reply) == .signedOut)
+    let answer = Handover.answer(to: Handover.request) { reply }
+    #expect(HandoverReply(answer) == .signedOut)
+  }
+}
