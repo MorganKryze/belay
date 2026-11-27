@@ -1,0 +1,140 @@
+import { readExportFile } from "@belay/shared/sync/export/format";
+import type { Change } from "@belay/shared/sync/schema";
+import { seedId } from "@belay/shared/training/stored-program";
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  type AccountDb,
+  openAccountDb,
+  readExportRows,
+  readOutbox,
+  recordChanges,
+} from "@/sync/db";
+import { applyImport, buildExport, previewImport } from "./export-file";
+
+const ORIGIN = "https://belay.example.org";
+const ME = "0199c3a2-0000-7000-8000-000000000001";
+const OTHER = "0199c3a2-0000-7000-8000-000000000002";
+const W1 = "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d01";
+const W2 = "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d02";
+const BENCH = seedId(0x101);
+const NOW = new Date(Date.UTC(2026, 10, 26, 9, 0));
+const T = (m: number) => new Date(Date.UTC(2026, 10, 20, 7, m)).toISOString();
+const weighIn: Change = { kind: "weight", date: "2026-11-20", weightKg: 80.4, at: T(1) };
+const app = { platform: "web", version: "1.0.0" } as const;
+const instance = (account: string) => ({ kind: "instance", origin: ORIGIN, account }) as const;
+
+let db: AccountDb;
+let other: AccountDb;
+beforeEach(async () => {
+  indexedDB = new IDBFactory();
+  db = await openAccountDb("here");
+  other = await openAccountDb("there");
+});
+
+const exportOf = (store: AccountDb, account = OTHER, lastSync: string | null = T(0)) =>
+  buildExport(store, { source: instance(account), app, lastSync, lang: "fr", now: NOW });
+const here = { origin: ORIGIN, account: ME };
+// What the store holds and queues, to show nothing was written.
+const state = async (store: AccountDb) => [await readExportRows(store), await readOutbox(store)];
+
+describe("building the export file", () => {
+  it("writes a file the reader takes back, named in the app's language", async () => {
+    await recordChanges(db, [weighIn]);
+    const file = await buildExport(db, {
+      source: instance(ME),
+      app,
+      lastSync: T(0),
+      lang: "fr",
+      now: NOW,
+    });
+    expect(file.name).toBe("Belay — tes données — 26 nov. 2026.json");
+    const read = readExportFile(file.text, "UTC");
+    expect(read.ok && read.file.rows).toEqual(await readExportRows(db));
+    expect(read.ok && read.file).toMatchObject({ exportedAt: NOW.toISOString(), app });
+  });
+
+  it("says it is behind while changes are queued or no complete sync has landed", async () => {
+    expect((await exportOf(db, ME, T(0))).behind).toBe(false);
+    expect((await exportOf(db, ME, null)).behind).toBe(true);
+    await recordChanges(db, [weighIn]);
+    expect((await exportOf(db, ME, T(0))).behind).toBe(true);
+  });
+});
+
+describe("previewing an import", () => {
+  it("a file from another account of this instance is flagged before anything is written", async () => {
+    await recordChanges(other, [weighIn]);
+    const before = await state(db);
+    const preview = await previewImport(db, (await exportOf(other)).text, here);
+    expect(preview).toMatchObject({ ok: true, otherAccount: true });
+    expect(await state(db)).toEqual(before);
+    const mine = await previewImport(db, (await exportOf(other, ME)).text, here);
+    expect(mine).toMatchObject({ ok: true, otherAccount: false });
+  });
+
+  it("counts what the file holds and the values both sides hold otherwise", async () => {
+    await recordChanges(other, [weighIn]);
+    await recordChanges(db, [{ ...weighIn, weightKg: 81, at: T(2) }]);
+    const preview = await previewImport(db, (await exportOf(other)).text, here);
+    expect(preview).toMatchObject({ ok: true, counts: { weighIns: 1 }, overlap: { count: 1 } });
+  });
+
+  it.each([0, 1, 2])("says how many sessions' efforts stay in the file: %i", async (n) => {
+    const file = JSON.parse((await exportOf(other)).text) as { rows: Record<string, unknown> };
+    file.rows.efforts = [W1, W2].slice(0, n).map((workoutId) => ({ workoutId, floor: 6 }));
+    const preview = await previewImport(db, JSON.stringify(file), here);
+    expect(preview).toMatchObject({ ok: true, efforts: n });
+  });
+
+  it.each([
+    ["a later version", (f: Record<string, unknown>) => ({ ...f, version: 2 }), "later_version"],
+    ["a non-Belay file", () => ({ hello: "world" }), "not_belay"],
+  ])("%s writes nothing", async (_, edit, reason) => {
+    await recordChanges(other, [weighIn]);
+    const file = JSON.parse((await exportOf(other)).text) as Record<string, unknown>;
+    const before = await state(db);
+    expect(await previewImport(db, JSON.stringify(edit(file)), here)).toEqual({
+      ok: false,
+      reason,
+    });
+    expect(await state(db)).toEqual(before);
+  });
+
+  it("counts a slot change the merge would refuse, and the import writes the rest", async () => {
+    await recordChanges(other, [
+      weighIn,
+      { kind: "programSlot", id: BENCH, field: "sets", value: 4, at: T(3) },
+    ]);
+    // A file whose slot was counted in seconds: its rep range cannot land on this repetitions slot.
+    const file = JSON.parse((await exportOf(other)).text) as {
+      rows: { programSlots: Record<string, unknown>[] };
+    };
+    Object.assign(file.rows.programSlots[0]!, {
+      measure: "seconds",
+      repRange: [30, 45],
+      repsAt: T(4),
+      warmupSets: 0,
+    });
+    const before = await state(db);
+    const preview = await previewImport(db, JSON.stringify(file), here);
+    expect(preview).toMatchObject({ ok: true, refused: 1 });
+    expect(await state(db)).toEqual(before);
+    if (!preview.ok) return;
+    await applyImport(db, preview.changes);
+    const rows = await readExportRows(db);
+    expect(rows.weights).toHaveLength(1);
+    expect(rows.programSlots[0]).toMatchObject({ sets: 4, measure: null });
+  });
+
+  it("imports a day the preview showed, whatever this device's date", async () => {
+    // Written where the day had already begun: tomorrow for this device.
+    const ahead: Change = { kind: "weight", date: "2026-11-27", weightKg: 79, at: T(5) };
+    await recordChanges(other, [ahead]);
+    const preview = await previewImport(db, (await exportOf(other)).text, here);
+    expect(preview).toMatchObject({ ok: true, counts: { weighIns: 1 } });
+    if (!preview.ok) return;
+    expect(await applyImport(db, preview.changes)).toBe(1);
+    expect((await readExportRows(db)).weights.map((w) => w.date)).toEqual(["2026-11-27"]);
+  });
+});
