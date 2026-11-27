@@ -62,6 +62,7 @@ struct BelayApp: App {
                     if Fixture.isOn {
                         Fixture.NetworkProbe()
                         Fixture.HealthReadsProbe()
+                        Fixture.LocalFilesProbe()
                     }
                     if Fixture.isOn, let store = account.store {
                         Fixture.QueueProbe(store: store)

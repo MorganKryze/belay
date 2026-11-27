@@ -441,6 +441,76 @@
           }
         }
       }
+    },
+    "Sur cet iPhone, sans serveur": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this iPhone, no server"
+          }
+        }
+      }
+    },
+    "Confidentialité": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy"
+          }
+        }
+      }
+    },
+    "Effacer les données de cet appareil": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase this device’s data"
+          }
+        }
+      }
+    },
+    "Effacer toutes les données de cet appareil ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase all data on this device?"
+          }
+        }
+      }
+    },
+    "Rien ne pourra être récupéré. Exporte-les d’abord pour les garder. Ce que Belay a écrit dans Santé y reste.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing can be recovered. Export it first to keep it. What Belay wrote to Health stays there."
+          }
+        }
+      }
+    },
+    "Effacer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase"
+          }
+        }
+      }
+    },
+    "Tes données restent sur cet iPhone : rien n’est envoyé. Elles suivent la sauvegarde de ton iPhone (iCloud ou ordinateur).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your data stays on this iPhone: nothing is sent. It follows your iPhone’s backup (iCloud or computer)."
+          }
+        }
+      }
     }
   }
 }

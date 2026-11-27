@@ -1,5 +1,6 @@
 import BelayCore
 import os
+import SafariServices
 import SwiftUI
 
 /// Réglages' Compte: the name the instance gives and its address, with no participle that would
@@ -108,4 +109,92 @@ struct AccountSection: View {
         }
         asking = true
     }
+}
+
+/// Réglages' Compte in local mode: « Utilisation locale », the notice that the data stays on this
+/// iPhone and rides its backup, the project's privacy text, and « Effacer les données de cet
+/// appareil », which asks first. « Connecter à un serveur » shows the way to come, not yet open:
+/// attaching this iPhone's data to an account is not built yet.
+struct LocalAccountSection: View {
+    let account: AccountModel
+    @State private var erasing = false
+    @State private var privacy = false
+
+    /// The project's own privacy text, the one local mode answers to.
+    private static let privacyText = URL(string: "https://github.com/MorganKryze/belay/blob/main/PRIVACY.md")!
+
+    var body: some View {
+        Section {
+            HStack(spacing: 12) {
+                Image(systemName: "iphone").foregroundStyle(.ink).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Utilisation locale", tableName: "Account").foregroundStyle(.ink)
+                    Text("Sur cet iPhone, sans serveur", tableName: "Account").font(.subheadline).foregroundStyle(.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("local-line")
+            Button {} label: {
+                row("Connecter à un serveur", symbol: "server.rack", trailing: "chevron.forward")
+            }
+            .buttonStyle(.plain)
+            .disabled(true)
+            .accessibilityIdentifier("local-connect")
+            Button { privacy = true } label: {
+                row("Confidentialité", symbol: "hand.raised", trailing: "arrow.up.right")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("local-privacy")
+            Button(role: .destructive) { erasing = true } label: {
+                Text("Effacer les données de cet appareil", tableName: "Account")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .foregroundStyle(.danger)
+            .accessibilityIdentifier("local-erase")
+        } header: {
+            Text("Compte", tableName: "Account").textCase(nil).foregroundStyle(.ink)
+        } footer: {
+            Text(
+                "Tes données restent sur cet iPhone\u{202F}: rien n’est envoyé. Elles suivent la sauvegarde de ton iPhone (iCloud ou ordinateur).",
+                tableName: "Account")
+                .font(.footnote)
+                .foregroundStyle(.muted)
+                .accessibilityIdentifier("local-notice")
+        }
+        .headerProminence(.increased)
+        .listRowBackground(Color.surface)
+        .sheet(isPresented: $privacy) { SafariSheet(url: Self.privacyText).ignoresSafeArea() }
+        .alert(Text("Effacer toutes les données de cet appareil\u{202F}?", tableName: "Account"), isPresented: $erasing) {
+            Button(role: .cancel) {} label: { Text("Annuler", tableName: "Account") }
+            Button(role: .destructive) { account.eraseLocal() } label: { Text("Effacer", tableName: "Account") }
+                .accessibilityIdentifier("local-erase-confirm")
+        } message: {
+            Text(
+                "Rien ne pourra être récupéré. Exporte-les d’abord pour les garder. Ce que Belay a écrit dans Santé y reste.",
+                tableName: "Account")
+        }
+    }
+
+    private func row(_ title: LocalizedStringKey, symbol: String, trailing: String) -> some View {
+        HStack(spacing: 12) {
+            Label { Text(title, tableName: "Account") } icon: { Image(systemName: symbol) }
+                .foregroundStyle(.ink)
+            Spacer(minLength: 8)
+            Image(systemName: trailing)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.muted)
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(.rect)
+    }
+}
+
+/// Safari's own sheet on `url`: the page reads in the app, with Safari's reader and its share.
+private struct SafariSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }

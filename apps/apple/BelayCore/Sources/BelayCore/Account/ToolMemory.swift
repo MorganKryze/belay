@@ -69,6 +69,12 @@ public enum ToolMemoryFile {
       .deletingPathExtension().appendingPathExtension("tools.json")
   }
 
+  /// The memory of the local account `id`, beside its store and named as it is.
+  public static func localURL(id: String, in folder: URL) -> URL {
+    AccountStore.localFileURL(id: id, in: folder)
+      .deletingPathExtension().appendingPathExtension("tools.json")
+  }
+
   /// The memory at `url`; empty when there is none yet or it no longer reads, so a tool opens as
   /// on a new phone rather than not at all.
   public static func read(_ url: URL) -> ToolMemory {
@@ -88,7 +94,15 @@ public enum ToolMemoryFile {
   /// Sign-out's: the memory of `userId` on `origin` goes. A file already gone is the usual case;
   /// one that will not go is emptied instead, so no input outlives the sign-out.
   public static func remove(userId: String, origin: URL, in folder: URL) {
-    let url = url(userId: userId, origin: origin, in: folder)
+    remove(at: url(userId: userId, origin: origin, in: folder))
+  }
+
+  /// The erase's: the memory of the local account `id` goes, as at sign-out.
+  public static func removeLocal(id: String, in folder: URL) {
+    remove(at: localURL(id: id, in: folder))
+  }
+
+  private static func remove(at url: URL) {
     guard FileManager.default.fileExists(atPath: url.path) else { return }
     do {
       try FileManager.default.removeItem(at: url)

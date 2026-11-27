@@ -123,7 +123,8 @@ final class AccountModel {
 
     /// The tools' memory of the account whose store is open, beside that store; nil while none is.
     var toolMemory: URL? {
-        openedFor.map { ToolMemoryFile.url(userId: $0.userId, origin: $0.instance.origin, in: storeFolder) }
+        if let openedLocal { return ToolMemoryFile.localURL(id: openedLocal.id, in: storeFolder) }
+        return openedFor.map { ToolMemoryFile.url(userId: $0.userId, origin: $0.instance.origin, in: storeFolder) }
     }
 
     /// The store and its sync are open exactly while signed in. Signing out closes them and keeps
@@ -162,6 +163,25 @@ final class AccountModel {
         let local = LocalAccount.make(now: Date())
         defaults.set(local.id, forKey: StoredLocal.key)
         state = .local(local)
+    }
+
+    /// « Effacer les données de cet appareil »: the local store with its side files, the tools'
+    /// memory, the local id and any consent kept go, then the first screen shows. What Belay wrote
+    /// into Santé stays there.
+    func eraseLocal() {
+        guard case .local(let local) = state else { return }
+        defaults.removeObject(forKey: StoredLocal.key)
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("consent.") {
+            defaults.removeObject(forKey: key)
+        }
+        // Closes the store first: an open connection would write its side files back.
+        state = .signedOut(nil)
+        ToolMemoryFile.removeLocal(id: local.id, in: storeFolder)
+        do {
+            try AccountStore.removeLocal(id: local.id, in: storeFolder)
+        } catch {
+            Self.log.error("local store not removed: \(AccountStore.logLabel(error), privacy: .public)")
+        }
     }
 
     /// Opens the signed-in account's store and syncs it; on failure the app says so and offers to

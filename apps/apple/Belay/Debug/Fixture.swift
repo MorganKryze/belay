@@ -156,6 +156,10 @@ enum Fixture {
                 if mode == "localForgotten" || mode == "localForgetting" {
                     try prepareForgotten(mode, store: AccountStore.openLocal(id: id, in: folder))
                 }
+                // A tool used once, so the erase has the local account's memory to remove.
+                if mode == "local" {
+                    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: id, in: folder))
+                }
             }
             let local = defaults.string(forKey: StoredLocal.key) != nil
             let stale = mode == "localStaleSession"
@@ -785,6 +789,28 @@ enum Fixture {
                     .accessibilityIdentifier("debug-health-reads")
                     .accessibilityValue(String(FixtureHealth.reads.withLock { $0 }))
             }
+        }
+    }
+
+    /// The local account's files in the fixture's folder and whether its id is kept, as
+    /// « files·<n> id·yes|no », for a test to read.
+    struct LocalFilesProbe: View {
+        var body: some View {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-local-files")
+                    .accessibilityValue(Self.read())
+            }
+        }
+
+        private static func read() -> String {
+            let folder = URL.cachesDirectory.appending(path: "BelayFixture", directoryHint: .isDirectory)
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            let files = names.filter { $0.contains("@local.") }.count
+            let kept = UserDefaults(suiteName: "belay.fixture")?.string(forKey: StoredLocal.key) != nil
+            return "files·\(files) id·\(kept ? "yes" : "no")"
         }
     }
 

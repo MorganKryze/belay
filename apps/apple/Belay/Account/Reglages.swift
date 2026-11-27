@@ -61,8 +61,12 @@ struct ReglagesView: View {
                 }
                 .listRowBackground(Color.surface)
             }
-            // Local mode sends nothing: no sign-out, and no count of what waits to be sent.
-            if !account.isLocal { AccountSection(account: account, pending: pending) }
+            // Local mode sends nothing: no sign-out, no count of what waits; its own Compte instead.
+            if account.isLocal {
+                LocalAccountSection(account: account)
+            } else {
+                AccountSection(account: account, pending: pending)
+            }
         }
         .belayList()
         .background { Wall() }
