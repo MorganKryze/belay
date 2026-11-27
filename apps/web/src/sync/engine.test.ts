@@ -630,12 +630,14 @@ describe("batches that fit the request", () => {
   });
 
   it("never ends idle with changes still queued at the round cap, and runs again until they are sent", async () => {
-    for (let i = 0; i < 2000; i++) await recordChange(db, weight(addDays("2020-01-01", i), 80));
+    // The engine's 50 rounds at 5 changes at most leave 10 queued, the halvings to 5 not counted.
+    for (let i = 0; i < 50 * 5 + 10; i++)
+      await recordChange(db, weight(addDays("2020-01-01", i), 80));
     let calls = 0;
     const engine = engineWith(
       async (request) => {
         calls++;
-        return request.changes.length > 15 ? { kind: "too_large" } : ok(empty("1"));
+        return request.changes.length > 5 ? { kind: "too_large" } : ok(empty("1"));
       },
       { debounceMs: 0 },
     );
