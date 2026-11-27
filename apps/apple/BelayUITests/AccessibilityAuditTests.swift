@@ -81,10 +81,6 @@ final class AccessibilityAuditTests: XCTestCase {
         Exception(
             type: .elementDetection, step: "Pesée", match: .unreachable,
             reason: "the system decimal keypad, raised with the sheet: the lines go when the field is not focused"),
-        Exception(
-            type: .textClipped, step: "first screen", match: .unreachable,
-            reason: "a « ? » with no element behind it at AX5, though the question wraps whole on the captures; "
-                + "judged at the device pass"),
     ]
 
     private static let auditTimesOut =
@@ -150,7 +146,7 @@ final class AccessibilityAuditTests: XCTestCase {
                     return true
                 }
                 let id = issue.element?.identifier ?? ""
-                let element = id.isEmpty ? "« \(issue.element?.label ?? "?") » at \(issue.element.map { "\($0.frame)" } ?? "no frame")" : id
+                let element = issue.element.map { id.isEmpty ? "« \($0.label) » at \($0.frame)" : id } ?? "no element"
                 let message = "\(step): \(Self.name(issue.auditType)) on \(element): \(issue.compactDescription) (\(issue.detailedDescription))"
                 XCTFail(message, file: file, line: line)
                 return true
