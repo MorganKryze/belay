@@ -102,6 +102,9 @@ final class WelcomeTests: XCTestCase {
         var app = XCUIApplication.fixture("fresh")
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "a kept session opens the app")
         XCTAssertFalse(element(app, "welcome-local").exists)
+        XCTAssertTrue(
+            element(app, "debug-network").waitFor(NSPredicate(format: "value != '0'"), timeout: 10),
+            "a signed-in launch asks its instance, so the count can tell")
         app.terminate()
         app = XCUIApplication.fixture("local")
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "a kept local store opens the app")
