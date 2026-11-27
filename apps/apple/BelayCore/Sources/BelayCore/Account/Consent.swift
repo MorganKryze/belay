@@ -29,8 +29,8 @@ public struct Privacy: Sendable, Equatable, Codable {
   }
 }
 
-/// A consent given on this phone to one instance's notice: its version, the time of the tap, and
-/// the account the server recorded it for, nil until then.
+/// A consent given on this phone to one instance's notice: its version and the time of the tap. It
+/// stays only until the server records it; `postedFor` names an account it was already sent for.
 public struct KeptConsent: Sendable, Equatable, Codable {
   public let version: Int
   public let at: Date
@@ -52,6 +52,8 @@ public enum ConsentPost: Sendable, Equatable {
 }
 
 /// The consents given on this phone, one per instance origin, kept until the server records them.
+/// One tap is one account's consent: once recorded, or once its account is gone, it is removed, so
+/// another account signing in here is asked again.
 /// Neither a token nor health data: the phone's settings hold them.
 public struct ConsentKeeper: @unchecked Sendable {
   // UserDefaults is documented thread-safe.
@@ -79,20 +81,23 @@ public struct ConsentKeeper: @unchecked Sendable {
     keep(KeptConsent(version: notice.version, at: date, postedFor: nil), for: instance)
   }
 
-  private func keep(_ consent: KeptConsent?, for instance: Instance) {
+  func keep(_ consent: KeptConsent?, for instance: Instance) {
     guard let consent, let data = try? JSONEncoder().encode(consent) else {
       return defaults.removeObject(forKey: Self.key(instance))
     }
     defaults.set(data, forKey: Self.key(instance))
   }
 
-  /// Sends the kept consent for `userId`'s session, once: a consent already recorded for that
-  /// account sends nothing.
+  /// Sends the kept consent for `userId`'s session, once: recorded, it leaves the phone, and the
+  /// server tells it from then on. One already sent for another account is dropped unsent.
   public func post(userId: String, token: String, at instance: Instance, using client: HTTPClient) async
     -> ConsentPost
   {
-    guard var consent = kept(for: instance) else { return .nothingKept }
-    if consent.postedFor == userId { return .recorded }
+    guard let consent = kept(for: instance) else { return .nothingKept }
+    if consent.postedFor != nil {
+      keep(nil, for: instance)
+      return .nothingKept
+    }
     var http = request("api/consent", token: token, at: instance)
     http.httpMethod = "POST"
     // Always JSON: the server refuses any other body, and its cross-site guard a form post.
@@ -110,13 +115,13 @@ public struct ConsentKeeper: @unchecked Sendable {
     }
     switch response.statusCode {
     case 204:
-      consent.postedFor = userId
-      keep(consent, for: instance)
+      keep(nil, for: instance)
       return .recorded
     case 409 where errorCode(data) == "consent_version":
       keep(nil, for: instance)
       return .outdated
     case 410 where errorCode(data) == "account_deleted":
+      keep(nil, for: instance)
       return .accountDeleted
     default:
       return .failed

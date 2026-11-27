@@ -75,7 +75,7 @@ private func notice(_ version: Int) -> Notice {
 
     let server = PathServer(["/api/consent": { _ in (204, "") }])
     #expect(await keeper.post(userId: "u1", token: "t1", at: instance, using: server) == .recorded)
-    #expect(await keeper.post(userId: "u1", token: "t1", at: instance, using: server) == .recorded)
+    #expect(await keeper.post(userId: "u1", token: "t1", at: instance, using: server) == .nothingKept)
     let posts = server.requests(to: "/api/consent")
     try #require(posts.count == 1)
     let post = posts[0]
@@ -86,7 +86,11 @@ private func notice(_ version: Int) -> Notice {
     let sent = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
     #expect(sent["version"] as? Int == 2)
     #expect(sent["at"] as? String == "2027-01-15T08:00:00Z")
-    #expect(keeper.kept(for: instance)?.postedFor == "u1")
+    // Recorded, the tap is no longer the phone's to keep: another account here is asked anew.
+    #expect(keeper.kept(for: instance) == nil)
+    #expect(keeper.asks(notice(2), at: instance))
+    #expect(await keeper.post(userId: "u2", token: "t2", at: instance, using: server) == .nothingKept)
+    #expect(server.requests.count == 1)
 
     // Nothing kept for an origin: nothing is sent there.
     #expect(await keeper.post(userId: "u1", token: "t1", at: other, using: server) == .nothingKept)
@@ -111,9 +115,40 @@ private func notice(_ version: Int) -> Notice {
     server.answer("/api/consent") { _ in (204, "") }
     await engine.sync()
     #expect(server.requests(to: "/api/consent").count == 2)
-    #expect(keeper.kept(for: instance)?.postedFor == "u1")
+    #expect(keeper.kept(for: instance) == nil)
     await engine.sync()
     #expect(server.requests(to: "/api/consent").count == 2)
+  }
+
+  @Test func aConsentRecordedForOneAccountIsNeverSentForAnother() async throws {
+    let keeper = keeper()
+    keeper.keep(KeptConsent(version: 1, at: tapped, postedFor: "u1"), for: instance)
+    let server = PathServer(["/api/consent": { _ in (204, "") }])
+    #expect(await keeper.post(userId: "u2", token: "t2", at: instance, using: server) == .nothingKept)
+    #expect(server.requests.isEmpty)
+    #expect(keeper.kept(for: instance) == nil)
+  }
+
+  @Test(arguments: [
+    (409, #"{"error":"consent_version"}"#, SyncStatus.consentRequired),
+    (410, #"{"error":"account_deleted"}"#, .accountDeleted),
+  ])
+  func aRefusedConsentStopsTheSyncBeforeAnythingIsSent(status: Int, body: String, expected: SyncStatus)
+    async throws
+  {
+    let keeper = keeper()
+    keeper.accept(notice(1), at: instance, on: tapped)
+    let server = PathServer(["/api/consent": { _ in (status, body) }])
+    let store = try AccountStore.inMemory(userId: "u1")
+    let transport = ScriptedTransport { _, _ in Fixture.ok() }
+    let engine = SyncEngine(
+      userId: "u1", store: store, transport: transport, probe: nil,
+      consent: ConsentSender(keeper: keeper, userId: "u1", token: "t1", instance: instance, client: server),
+      onLanded: {})
+    await engine.sync()
+    #expect(await engine.status == expected)
+    #expect(await transport.requests.isEmpty)
+    #expect(keeper.kept(for: instance) == nil)
   }
 
   @Test func a403ConsentRequiredHoldsTheQueueAndKeepsTheToken() async throws {
