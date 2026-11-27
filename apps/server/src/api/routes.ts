@@ -65,13 +65,15 @@ export function apiRoutes(cfg: Config, db: Db, consentVersion: number = CONSENT_
     bodyLimit({ maxSize: 1024, onError: (c) => c.json(tooLarge, 413) }),
     async (c) => {
       const body = (await c.req.json().catch(() => undefined)) as
-        { version?: unknown; at?: unknown } | undefined;
+        { version?: unknown; account?: unknown; at?: unknown } | undefined;
       if (body?.version !== consentVersion) return c.json({ error: "consent_version" }, 409);
       const at = consentAt.safeParse(body.at);
-      if (!at.success) return c.json({ error: "invalid" }, 400);
+      if (!at.success || typeof body.account !== "string") return c.json({ error: "invalid" }, 400);
+      const userId = c.get("userId");
+      // The tap was one account's: a browser's session now held by another never records it.
+      if (body.account !== userId) return c.json({ error: "wrong_account" }, 409);
       const now = Date.now();
       const kept = new Date(Math.min(now, Math.max(now - DAY_MS, Date.parse(at.data))));
-      const userId = c.get("userId");
       await asUser(db, userId, (tx) =>
         tx
           .update(users)
