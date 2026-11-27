@@ -166,4 +166,18 @@ final class WelcomeTests: XCTestCase {
             element(app, "debug-health-reads").waitFor(NSPredicate(format: "value != %@", String(before)), timeout: 10),
             "the return runs the import again")
     }
+
+    func testLocalModeTellsTheWatchNoSessionOverAStaleOne() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", "localStaleSession",
+            "-BelayWatch", "installed",
+        ]
+        app.launchFixture()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "local mode opens")
+        let told = element(app, "debug-watch-context")
+        XCTAssertTrue(told.waitForExistence(timeout: 5))
+        XCTAssertEqual(told.value as? String, "signedOut·0", "the watch is told of no session")
+        XCTAssertEqual(element(app, "debug-watch-reply").value as? String, "signedOut", "and handed none")
+    }
 }

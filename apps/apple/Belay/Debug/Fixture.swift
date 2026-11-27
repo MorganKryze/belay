@@ -75,6 +75,7 @@ import WebKit
 /// shows; `local` keeps a local account with an empty store. `keep` after local mode stays local.
 /// `localForgotten` holds a session left open 7 hours back, past the limit, with Santé and its
 /// weigh-in import on; `localForgetting` one that passes the limit 40 s after the launch.
+/// `localStaleSession` is local with a server session still kept from before.
 /// The probe `debug-network` counts every request the app sent since the launch,
 /// `debug-health-reads` every read of Santé's weigh-ins, `debug-active-session` says « open » or
 /// « none ».
@@ -157,12 +158,13 @@ enum Fixture {
                 }
             }
             let local = defaults.string(forKey: StoredLocal.key) != nil
-            if mode == "welcome" || local {
+            let stale = mode == "localStaleSession"
+            if mode == "welcome" || (local && !stale) {
                 defaults.removeObject(forKey: StoredInstance.key)
             } else {
                 defaults.set(origin, forKey: StoredInstance.key)
             }
-            if mode != "signedOut", mode != "welcome", !local {
+            if mode != "signedOut", mode != "welcome", !local || stale {
                 try session.keep(origin: origin, token: "fixture-token")
                 if mode != "refusedAtOpen" {
                     session.remember(userId: userId, displayName: "Ada", media: mode != "mediaStale")
@@ -235,7 +237,7 @@ enum Fixture {
         }
     }
 
-    private static let localModes: Set = ["local", "localForgotten", "localForgetting"]
+    private static let localModes: Set = ["local", "localForgotten", "localForgetting", "localStaleSession"]
 
     /// A session started and left open, past the limit or 40 s short of it, with the weigh-in
     /// import on, so a closing and an import can each be seen.
