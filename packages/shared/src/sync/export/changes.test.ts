@@ -383,6 +383,14 @@ describe("the changes that rebuild exported rows", () => {
   it("gives the same changes for the same rows", () => {
     expect(changesFromRows(fixture(), EXPORTED)).toEqual(changesFromRows(fixture(), EXPORTED));
   });
+
+  it("dates no change after the file was written", () => {
+    const ahead = new Date(Date.parse(EXPORTED) + 3_600_000).toISOString();
+    const rows = { ...fixture(), weights: [{ date: "2026-11-20", weightKg: 80, at: ahead }] };
+    const changes = changesFromRows(rows, EXPORTED);
+    expect(changes.find((c) => c.kind === "weight")?.at).toBe(EXPORTED);
+    expect(changes.every((c) => c.at <= EXPORTED)).toBe(true);
+  });
 });
 
 describe("the values an import would meet on both sides", () => {

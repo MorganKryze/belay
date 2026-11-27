@@ -235,6 +235,24 @@ describe("importing the changes a file rebuilds", () => {
     expect(rows.sets.find((s) => s.id === SET1)).toMatchObject({ weightKg: 70, reps: 5 });
   });
 
+  it("a file timed ahead of the clock never outruns a later edit", async () => {
+    const after = (min: number) => new Date(Date.parse(NOW) + min * 60_000).toISOString();
+    const rows = {
+      ...(await readExportRows(from)),
+      weights: [{ date: "2026-11-25", weightKg: 81, at: after(60) }],
+    };
+    const file = changesFromRows(rows, NOW);
+    await importChanges(into, file);
+    // The server's answer stores the time it took, never one ahead of its clock.
+    const stored = (await readExportRows(into)).weights[0]!;
+    expect(stored.at).toBe(NOW);
+    await recordChanges(into, [
+      { kind: "weight", date: "2026-11-25", weightKg: 79, at: after(10) },
+    ]);
+    expect((await importChanges(into, file)).written).toBe(0);
+    expect((await readExportRows(into)).weights[0]?.weightKg).toBe(79);
+  });
+
   it("a newer edit of a set lands over the older one held here", async () => {
     await recordChanges(into, [
       { ...(fixture.find((c) => c.kind === "set" && c.field === "create") as Change), at: T(33) },

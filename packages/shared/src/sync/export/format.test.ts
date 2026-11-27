@@ -37,6 +37,16 @@ const file = (): ExportFile => ({
 });
 
 describe("the export file", () => {
+  it("refuses a file written later than now, past the clock slack", () => {
+    const now = new Date(T(30));
+    const f = { ...file(), exportedAt: T(36) };
+    expect(readExportFile(JSON.stringify(f), "UTC", now)).toEqual({
+      ok: false,
+      reason: "not_belay",
+    });
+    expect(readExportFile(JSON.stringify(f), "UTC", new Date(T(31)))).toMatchObject({ ok: true });
+  });
+
   it("reads back what it writes", () => {
     const f = file();
     expect(readExportFile(JSON.stringify(f))).toEqual({ ok: true, file: f });
