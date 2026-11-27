@@ -74,6 +74,7 @@ private struct ChoiceCard: View {
     let lines: [Text]
     let blue: Bool
     @ScaledMetric(relativeTo: .title3) private var tile: CGFloat = 44
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -90,11 +91,11 @@ private struct ChoiceCard: View {
                     .foregroundStyle(.muted)
                     .accessibilityHidden(true)
             }
-            // The tag goes under the title once both no longer fit on one line.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { heading }
-                VStack(alignment: .leading, spacing: 6) { heading }
-            }
+            // The tag goes under the title at the accessibility sizes. One layout, not ViewThatFits:
+            // the branch it leaves out stays in the tree, clipped, and the audit reports it.
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+            layout { heading }
             ForEach(lines.indices, id: \.self) { index in
                 lines[index]
                     .font(.subheadline)
