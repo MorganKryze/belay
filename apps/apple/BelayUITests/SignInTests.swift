@@ -8,16 +8,21 @@ final class SignInTests: XCTestCase {
     ) -> XCUIApplication {
         XCUIDevice.shared.appearance = appearance
         let app = XCUIApplication()
-        // No stored instance: the app opens signed out, the field empty with its placeholder showing.
+        // No stored instance and no local account: the app opens on the first screen, then the
+        // field empty with its placeholder showing.
         app.launchArguments = [
             "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_FR" : "en_US",
-            "-belay.instance", "",
+            "-belay.instance", "", "-belay.local", "",
         ]
         // AX3, the largest size the session path is held to.
         if largestText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         }
         app.launch()
+        // With no address kept, the first screen comes before the sign-in.
+        let server = app.descendants(matching: .any)["welcome-server"].firstMatch
+        XCTAssertTrue(server.waitForExistence(timeout: 10), "the first screen offers a server")
+        server.tap()
         return app
     }
 

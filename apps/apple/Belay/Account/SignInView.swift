@@ -1,7 +1,7 @@
 import BelayCore
 import SwiftUI
 
-/// The first screen while signed out: the instance's address, and Se connecter, which opens the
+/// The sign-in, from the first screen's « Connecter à un serveur »: the instance's address, and Se connecter, which opens the
 /// instance's sign-in in the system's private sheet. A failure is said in one sentence under the
 /// field, and the screen stays.
 struct SignInView: View {
@@ -16,65 +16,63 @@ struct SignInView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    // The system's placeholder grey sits under 4.5:1 on the surface.
-                    // At the accessibility sizes a line holds a few characters: the address wraps instead of
-                    // scrolling out of sight.
-                    TextField(
-                        text: $address, prompt: Text("belay.exemple.fr", tableName: "Account").foregroundStyle(.muted),
-                        axis: textSize.isAccessibilitySize ? .vertical : .horizontal
-                    ) {
-                        Text("Adresse de l’instance", tableName: "Account")
-                    }
-                    .textContentType(.URL)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.go)
-                    .focused($typing)
-                    .onSubmit(submit)
-                    // The text field takes taps on its 22 pt line only; the whole 44 pt row starts typing.
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(.rect)
-                    .onTapGesture { typing = true }
-                    .disabled(busy)
-                    // A list row's text field does not expose its label, so it is named here. No header
-                    // repeats the name: a list header ignores accessibilityHidden, and VoiceOver read it twice.
-                    .accessibilityLabel(Text("Adresse de l’instance", tableName: "Account"))
-                    .accessibilityIdentifier("signin-address")
-                } footer: {
-                    if let problem {
-                        Label {
-                            Text(problem).foregroundStyle(.ink)
-                        } icon: {
-                            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.danger)
-                        }
-                        .font(.subheadline)
-                        .accessibilityIdentifier("signin-problem")
-                    } else {
-                        Text(
-                            "Le serveur Belay que quelqu’un héberge pour toi, ou que tu héberges toi-même.",
-                            tableName: "Account"
-                        )
-                        .font(.subheadline)
-                        .foregroundStyle(.muted)
-                    }
+        List {
+            Section {
+                // The system's placeholder grey sits under 4.5:1 on the surface.
+                // At the accessibility sizes a line holds a few characters: the address wraps instead of
+                // scrolling out of sight.
+                TextField(
+                    text: $address, prompt: Text("belay.exemple.fr", tableName: "Account").foregroundStyle(.muted),
+                    axis: textSize.isAccessibilitySize ? .vertical : .horizontal
+                ) {
+                    Text("Adresse de l’instance", tableName: "Account")
                 }
-                .listRowBackground(Color.surface)
-            }
-            .belayList()
-            .navigationTitle(Text("Connexion", tableName: "Account"))
-            .safeAreaBar(edge: .bottom) {
-                FootBar {
-                    PrimaryButton(
-                        title: busy ? "Vérification…" : "Se connecter", place: .foot, tableName: "Account",
-                        action: submit
+                .textContentType(.URL)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .focused($typing)
+                .onSubmit(submit)
+                // The text field takes taps on its 22 pt line only; the whole 44 pt row starts typing.
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
+                .onTapGesture { typing = true }
+                .disabled(busy)
+                // A list row's text field does not expose its label, so it is named here. No header
+                // repeats the name: a list header ignores accessibilityHidden, and VoiceOver read it twice.
+                .accessibilityLabel(Text("Adresse de l’instance", tableName: "Account"))
+                .accessibilityIdentifier("signin-address")
+            } footer: {
+                if let problem {
+                    Label {
+                        Text(problem).foregroundStyle(.ink)
+                    } icon: {
+                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.danger)
+                    }
+                    .font(.subheadline)
+                    .accessibilityIdentifier("signin-problem")
+                } else {
+                    Text(
+                        "Le serveur Belay que quelqu’un héberge pour toi, ou que tu héberges toi-même.",
+                        tableName: "Account"
                     )
-                    .disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .accessibilityIdentifier("signin-submit")
+                    .font(.subheadline)
+                    .foregroundStyle(.muted)
                 }
+            }
+            .listRowBackground(Color.surface)
+        }
+        .belayList()
+        .navigationTitle(Text("Connexion", tableName: "Account"))
+        .safeAreaBar(edge: .bottom) {
+            FootBar {
+                PrimaryButton(
+                    title: busy ? "Vérification…" : "Se connecter", place: .foot, tableName: "Account",
+                    action: submit
+                )
+                .disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityIdentifier("signin-submit")
             }
         }
         .onAppear {

@@ -371,6 +371,76 @@
           }
         }
       }
+    },
+    "Bienvenue dans Belay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome to Belay"
+          }
+        }
+      }
+    },
+    "Où veux-tu garder tes données ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where do you want to keep your data?"
+          }
+        }
+      }
+    },
+    "Utilisation locale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use locally"
+          }
+        }
+      }
+    },
+    "Recommandé": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        }
+      }
+    },
+    "Tes données restent sur cet iPhone, rien n’est envoyé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your data stays on this iPhone, nothing is sent."
+          }
+        }
+      }
+    },
+    "Tu pourras connecter un serveur plus tard sans rien perdre.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can connect a server later without losing anything."
+          }
+        }
+      }
+    },
+    "Connecter à un serveur": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to a server"
+          }
+        }
+      }
     }
   }
 }

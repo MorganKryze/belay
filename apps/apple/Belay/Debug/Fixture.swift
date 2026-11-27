@@ -71,6 +71,9 @@ import WebKit
 /// `-BelayApi same|behind|ahead|none` stands an instance on this build's contract version, the one
 /// before, the one after, or one whose version check never answers; with it, the sync lands an empty
 /// answer while the versions match. `signedOut` keeps no session, the instance's address in the field.
+/// `welcome` keeps nothing, no session, no address and no local account, so the first screen
+/// shows; `local` keeps a local account with an empty store. `keep` after local mode stays local.
+/// The probe `debug-network` counts every request the app sent since the launch.
 ///
 /// `-BelayWatch installed|none` stands a recording link in for the paired watch, with Belay on it
 /// or not; without it the fixture has no watch. Its probes say what the watch was last told,
@@ -141,8 +144,15 @@ enum Fixture {
                 model.refresh()
                 try prepare(mode, model: model, store: store, workoutId: id)
             }
-            defaults.set(origin, forKey: StoredInstance.key)
-            if mode != "signedOut" {
+            if mode != "keep" { defaults.removeObject(forKey: StoredLocal.key) }
+            if mode == "local" { defaults.set(LocalAccount.make(now: .now).id, forKey: StoredLocal.key) }
+            let local = defaults.string(forKey: StoredLocal.key) != nil
+            if mode == "welcome" || local {
+                defaults.removeObject(forKey: StoredInstance.key)
+            } else {
+                defaults.set(origin, forKey: StoredInstance.key)
+            }
+            if mode != "signedOut", mode != "welcome", !local {
                 try session.keep(origin: origin, token: "fixture-token")
                 if mode != "refusedAtOpen" {
                     session.remember(userId: userId, displayName: "Ada", media: mode != "mediaStale")
@@ -726,6 +736,19 @@ enum Fixture {
         }
     }
 
+    /// How many requests the app sent since the launch, to any host, for a test to read.
+    struct NetworkProbe: View {
+        var body: some View {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-network")
+                    .accessibilityValue(String(FixtureClient.requests.withLock { $0 }))
+            }
+        }
+    }
+
     /// How many changes of any kind wait in the queue, for a test to read; nothing a person sees
     /// or hears.
     struct OutboxProbe: View {
@@ -1121,6 +1144,8 @@ private nonisolated final class FixtureSecrets: SecretStore {
 private nonisolated struct FixtureClient: HTTPClient {
     /// Read by the probe: a test counts the version checks.
     static let versionChecks = Mutex(0)
+    /// Read by the probe: every request sent, to any host, for local mode's count of none.
+    static let requests = Mutex(0)
     let refusesSync: Bool
     let refusesMe: Bool
     let answersSync: Bool
@@ -1128,6 +1153,7 @@ private nonisolated struct FixtureClient: HTTPClient {
     let loops: FixtureLoops
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        Self.requests.withLock { $0 += 1 }
         if let url = request.url, url.path().hasPrefix("/media/exercises/") {
             let (data, status) = try await loops.answer(url.path())
             // As the instance types it: only an mp4 is kept.

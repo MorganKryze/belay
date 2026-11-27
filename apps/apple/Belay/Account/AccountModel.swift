@@ -16,6 +16,12 @@ enum StoredInstance {
     static let key = "belay.instance"
 }
 
+/// Where the local account's id is kept: the app's defaults, which a backup of the phone holds,
+/// never the Keychain's this-device-only items, so a restored phone opens the same local store.
+enum StoredLocal {
+    static let key = "belay.local"
+}
+
 /// Signs in to an instance, keeps the session across launches and ends it.
 @MainActor @Observable
 final class AccountModel {
@@ -23,6 +29,8 @@ final class AccountModel {
         case signedOut(SignInFailure?)
         case signingIn
         case signedIn(Account)
+        /// Kept on this phone alone: its own store, no sync, no request to any host.
+        case local(LocalAccount)
     }
 
     private(set) var state: State = .signedOut(nil) {
@@ -47,6 +55,8 @@ final class AccountModel {
     /// Whom the open store and its sync were opened for. Another person, instance or token closes
     /// both first, so one account's queue never goes out under another's token.
     private var openedFor: Account?
+    /// The local account the open store belongs to; nil while none is.
+    private var openedLocal: LocalAccount?
     private var engine: SyncEngine?
     private var following: Task<Void, Never>?
     /// A sign-in again is under way: a second tap waits for its sheet.
@@ -93,6 +103,8 @@ final class AccountModel {
            let userId = session.userId {
             state = .signedIn(Account(userId: userId, instance: instance, token: token))
             displayName = session.displayName
+        } else if let id = defaults.string(forKey: StoredLocal.key), !id.isEmpty {
+            state = .local(LocalAccount(id: id))
         }
         // Weigh-ins the import wrote go with the next sync.
         healthRuns.imported = { [weak self] in self?.didWrite() }
@@ -117,15 +129,45 @@ final class AccountModel {
     /// here, so the watch is told of each one.
     private func followState() {
         tellWatch()
-        guard case .signedIn(let account) = state else { return closeStore() }
-        if openedFor != account { closeStore() }
+        switch state {
+        case .signedIn(let account):
+            if openedFor != account { closeStore() }
+        case .local(let local):
+            if openedLocal != local { closeStore() }
+        case .signedOut, .signingIn:
+            return closeStore()
+        }
         if store == nil { openStore() }
+    }
+
+    /// Whether the app's screens open: signed in, or in local mode.
+    var opensTheApp: Bool {
+        switch state {
+        case .signedIn, .local: true
+        case .signedOut, .signingIn: false
+        }
+    }
+
+    /// Whether the phone is in local mode.
+    var isLocal: Bool {
+        if case .local = state { true } else { false }
+    }
+
+    /// « Utilisation locale » chosen on the first screen: a new local account, its id kept so the
+    /// next launch opens the same store.
+    func startLocal() {
+        guard case .signedOut = state else { return }
+        let local = LocalAccount.make(now: Date())
+        defaults.set(local.id, forKey: StoredLocal.key)
+        state = .local(local)
     }
 
     /// Opens the signed-in account's store and syncs it; on failure the app says so and offers to
     /// try again.
     func openStore() {
-        guard case .signedIn(let account) = state, store == nil else { return }
+        guard store == nil else { return }
+        if case .local(let local) = state { return openLocal(local) }
+        guard case .signedIn(let account) = state else { return }
         let store: AccountStore
         do {
             store = try AccountStore.open(userId: account.userId, origin: account.instance.origin, in: storeFolder)
@@ -152,6 +194,25 @@ final class AccountModel {
         Task { await engine.sync() }
     }
 
+    /// The local account's store, with no sync: nothing is sent, so its queue is never drained.
+    private func openLocal(_ local: LocalAccount) {
+        do {
+            store = try AccountStore.openLocal(id: local.id, in: storeFolder)
+        } catch {
+            Self.log.error("local store not opened: \(AccountStore.logLabel(error), privacy: .public)")
+            return
+        }
+        openedLocal = local
+        settleLocal()
+    }
+
+    /// What a landed sync does for a signed-in store, done in local mode at the launch and at each
+    /// return to the front, since no sync ever lands there.
+    private func settleLocal() {
+        guard isLocal, let store else { return }
+        settle(store)
+    }
+
     private func closeStore() {
         healthRuns.cancel()
         if let engine { Task { await engine.stop() } }
@@ -160,6 +221,7 @@ final class AccountModel {
         following = nil
         store = nil
         openedFor = nil
+        openedLocal = nil
         // A fetch still out for the account closing writes nothing.
         loops?.close()
         loops = nil
@@ -187,6 +249,7 @@ final class AccountModel {
     /// Back in front: the instance may have been updated meanwhile, so a run asks its version
     /// first, once for this return. A run going may be past its check: one more follows it.
     func returned() {
+        settleLocal()
         recheck()
         guard let engine else { return }
         // One task, so the check is owed before the run it asks for reads it.
@@ -223,6 +286,11 @@ final class AccountModel {
     private func landed(_ store: AccountStore) {
         // A sync of the store just closed lands nowhere: its account is gone from this screen.
         guard store === self.store else { return }
+        settle(store)
+    }
+
+    /// Sessions left open elsewhere closed, then Health's import, on what the store holds now.
+    private func settle(_ store: AccountStore) {
         do {
             if try store.closeForgotten(now: Date()) { didWrite() }
         } catch {
@@ -239,8 +307,17 @@ final class AccountModel {
 
     /// `imports` after a landed sync only.
     private func triggerHealth(imports: Bool) {
-        guard let store, case .signedIn(let account) = state else { return }
-        healthRuns.trigger(store: store, owner: ownerOf(account.userId), imports: imports)
+        guard let store, let owner = ownerId else { return }
+        healthRuns.trigger(store: store, owner: ownerOf(owner), imports: imports)
+    }
+
+    /// Whose records the open store holds: the signed-in person's id or the local account's.
+    private var ownerId: String? {
+        switch state {
+        case .signedIn(let account): account.userId
+        case .local(let local): local.id
+        case .signedOut, .signingIn: nil
+        }
     }
 
     /// The Santé switch turned on: iOS is asked now, never at launch, and the switch stays on only
@@ -380,7 +457,8 @@ final class AccountModel {
     /// The answer to the watch's request: the kept session, from the same store the app signs in
     /// with, or signed out.
     func watchReply() -> [String: String] {
-        Handover.reply(session: session, origin: storedInstance?.origin.absoluteString)
+        if case .local(let local) = state { return local.handoverReply }
+        return Handover.reply(session: session, origin: storedInstance?.origin.absoluteString)
     }
 
     /// Whether a paired watch has Belay on it, so signing out here signs it out too.
@@ -441,6 +519,8 @@ final class AccountModel {
     /// What the watch is told depends on the kept session as well as the state: a session the
     /// instance names only now becomes one the watch can be handed.
     private func tellWatch() {
+        // A session kept from before local mode is never handed: the watch is told there is none.
+        if isLocal { return watch.publish(["v": Handover.version]) }
         watch.publish(Handover.state(session: session, origin: storedInstance?.origin.absoluteString))
     }
 

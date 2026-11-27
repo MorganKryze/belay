@@ -46,7 +46,7 @@ struct BelayApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if case .signedIn = account.state {
+                if account.opensTheApp {
                     if let store = account.store {
                         // Another account's store is another shell: nothing of the last one stays.
                         RootView(store: store, account: account).id(ObjectIdentifier(store))
@@ -54,11 +54,12 @@ struct BelayApp: App {
                         StoreProblemView(account: account)
                     }
                 } else {
-                    SignInView(account: account)
+                    WelcomeView(account: account)
                 }
             }
             #if DEBUG
                 .overlay(alignment: .topLeading) {
+                    if Fixture.isOn { Fixture.NetworkProbe() }
                     if Fixture.isOn, let store = account.store {
                         Fixture.QueueProbe(store: store)
                         Fixture.LoopProbe()
