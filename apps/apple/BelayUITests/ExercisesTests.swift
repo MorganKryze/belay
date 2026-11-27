@@ -482,11 +482,19 @@ final class ExercisesTests: XCTestCase {
     func testFigureHiddenFromVoiceOver() {
         let app = exercices()
         let band = muscles(app).insetBy(dx: 40, dy: 0)
-        let inBand = app.descendants(matching: .any).allElementsBoundByIndex.filter { element in
-            let frame = element.frame
-            guard band.contains(CGPoint(x: frame.midX, y: frame.midY)), frame.width < band.width else { return false }
-            return [.image, .button, .staticText].contains(element.elementType)
+        // One snapshot of the tree: the fixture's probes redraw twice a second, and an element
+        // queried by its index can be gone by the time its frame is read.
+        var inBand: [XCUIElementSnapshot] = []
+        func walk(_ node: XCUIElementSnapshot) {
+            let frame = node.frame
+            if band.contains(CGPoint(x: frame.midX, y: frame.midY)), frame.width < band.width,
+               [.image, .button, .staticText].contains(node.elementType) {
+                inBand.append(node)
+            }
+            node.children.forEach(walk)
         }
+        guard let root = try? app.snapshot() else { return XCTFail("the tree is read") }
+        walk(root)
         XCTAssertTrue(inBand.isEmpty, "elements in the figure: \(inBand.map(\.label))")
     }
 
