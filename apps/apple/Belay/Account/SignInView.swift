@@ -1,9 +1,9 @@
 import BelayCore
 import SwiftUI
 
-/// The sign-in, from the first screen's « Connecter à un serveur »: the instance's address, and Se connecter, which opens the
-/// instance's sign-in in the system's private sheet. A failure is said in one sentence under the
-/// field, and the screen stays.
+/// The sign-in, from the first screen's « Connecter à un serveur »: the instance's address, and
+/// Se connecter, which opens the instance's sign-in in the system's private sheet. A failure is
+/// said in one sentence under the field, and the screen stays.
 struct SignInView: View {
     let account: AccountModel
     @State private var address = ""
