@@ -787,8 +787,15 @@ export async function importChanges(
 }
 
 // Every record of the store, as an export writes it; no device state (queue, open session).
-export async function readExportRows(db: AccountDb): Promise<ExportRows> {
+export const readExportRows = async (db: AccountDb) => (await readExportState(db)).rows;
+
+// The rows and the count of changes still queued, read together: a send in between cannot make
+// a file look complete.
+export async function readExportState(
+  db: AccountDb,
+): Promise<{ rows: ExportRows; queued: number }> {
   const tx = db.transaction(ALL);
+  const queued = tx.objectStore("outbox").count();
   const [weights, measures, intake, supplements, supplementLogs, annotations, steps] =
     await Promise.all([
       tx.objectStore("weights").getAll(),
@@ -813,22 +820,25 @@ export async function readExportRows(db: AccountDb): Promise<ExportRows> {
     tx.objectStore("profile").get("body"),
   ]);
   return {
-    weights,
-    measures,
-    intake,
-    supplements,
-    supplementLogs,
-    annotations,
-    steps,
-    activities,
-    workouts,
-    sets,
-    programs,
-    programSessions,
-    programSlots,
-    activeProgram: activeProgram ?? null,
-    target: (target as TargetRow | undefined) ?? null,
-    profile: (profile as ProfileRow | undefined) ?? null,
+    queued: await queued,
+    rows: {
+      weights,
+      measures,
+      intake,
+      supplements,
+      supplementLogs,
+      annotations,
+      steps,
+      activities,
+      workouts,
+      sets,
+      programs,
+      programSessions,
+      programSlots,
+      activeProgram: activeProgram ?? null,
+      target: (target as TargetRow | undefined) ?? null,
+      profile: (profile as ProfileRow | undefined) ?? null,
+    },
   };
 }
 

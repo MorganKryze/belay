@@ -16,7 +16,7 @@ import {
   readExportFile,
 } from "@belay/shared/sync/export/format";
 import type { Change } from "@belay/shared/sync/schema";
-import { type AccountDb, importChanges, readExportRows, readOutbox } from "@/sync/db";
+import { type AccountDb, importChanges, readExportRows, readExportState } from "@/sync/db";
 
 export type BuiltExport = { name: string; text: string; behind: boolean };
 
@@ -32,6 +32,7 @@ export async function buildExport(
     now = new Date(),
   }: Pick<ExportFile, "source" | "app" | "lastSync"> & { lang: "fr" | "en"; now?: Date },
 ): Promise<BuiltExport> {
+  const { rows, queued } = await readExportState(db);
   const file: ExportFile = {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
@@ -39,13 +40,12 @@ export async function buildExport(
     app,
     source,
     lastSync,
-    rows: await readExportRows(db),
+    rows,
   };
-  const queued = (await readOutbox(db)).length > 0;
   return {
     name: exportFileName(now, lang),
     text: JSON.stringify(file),
-    behind: source.kind === "instance" && (queued || lastSync === null),
+    behind: source.kind === "instance" && (queued > 0 || lastSync === null),
   };
 }
 

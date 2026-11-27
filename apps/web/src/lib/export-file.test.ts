@@ -1,8 +1,8 @@
 import { readExportFile } from "@belay/shared/sync/export/format";
 import type { Change } from "@belay/shared/sync/schema";
 import { seedId } from "@belay/shared/training/stored-program";
-import { IDBFactory } from "fake-indexeddb";
-import { beforeEach, describe, expect, it } from "vitest";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type AccountDb,
   openAccountDb,
@@ -32,6 +32,8 @@ beforeEach(async () => {
   other = await openAccountDb("there");
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 const exportOf = (store: AccountDb, account = OTHER, lastSync: string | null = T(0)) =>
   buildExport(store, { source: instance(account), app, lastSync, lang: "fr", now: NOW });
 const here = { origin: ORIGIN, account: ME };
@@ -59,6 +61,22 @@ describe("building the export file", () => {
     expect((await exportOf(db, ME, null)).behind).toBe(true);
     await recordChanges(db, [weighIn]);
     expect((await exportOf(db, ME, T(0))).behind).toBe(true);
+  });
+
+  it("counts the queue as it read the rows, whatever is sent meanwhile", async () => {
+    await recordChanges(db, [weighIn]);
+    const getAll = IDBObjectStore.prototype.getAll;
+    // The engine sends the queue while the file is being built.
+    vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore["getAll"]>
+    ) {
+      if (this.name === "programSlots") void db.clear("outbox");
+      return getAll.apply(this, args);
+    });
+    const built = await exportOf(db, ME, T(0));
+    expect(JSON.parse(built.text)).toMatchObject({ rows: { weights: [{ weightKg: 80.4 }] } });
+    expect(built.behind).toBe(true);
   });
 });
 
