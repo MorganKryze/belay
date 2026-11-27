@@ -43,7 +43,7 @@ import {
   type SetInput,
   startWorkout,
 } from "./db";
-import { contractCheck } from "@/lib/platform";
+import { contractCheck, nativeSession } from "@/lib/platform";
 import { createSyncEngine, type SyncEngine } from "./engine";
 import { clearLastUser, type LastUser, readLastUser, writeLastUser } from "./last-user";
 
@@ -70,12 +70,14 @@ const channel = (): BroadcastChannel | null =>
 // Recorded, refused for an older notice or met by a deleted account, it is no longer kept.
 // Unreached, it stays for the next sync's try.
 async function recordKeptConsent(userId: string): Promise<void> {
+  // The browser's one cookie: another account signed in from another tab never gets this tap.
+  if (readLastUser()?.id !== userId) return;
   const origin = consentOrigin();
   const kept = origin === null ? null : keptConsent(origin);
   if (origin === null || kept === null) return;
   if (kept.account !== undefined && kept.account !== userId) return forgetConsent(origin);
   if (kept.account === undefined) keepConsent(origin, kept.version, kept.at, userId);
-  if ((await postConsent(kept)) !== "unreached") forgetConsent(origin);
+  if ((await postConsent(kept, userId)) !== "unreached") forgetConsent(origin);
 }
 
 export function AccountProvider({ children }: { children: ReactNode }) {
@@ -165,6 +167,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             );
           }
           clearLastUser();
+          // Everything else of the account on this device (A28): the app's token, a consent
+          // still kept for it, the tools' memory, the loops.
+          const origin = consentOrigin();
+          if (origin !== null && keptConsent(origin)?.account === userId) forgetConsent(origin);
+          try {
+            // Loaded here: the tools' module brings Zod, kept out of the initial bundle.
+            const { TOOL_STATE_KEY } = await import("@/lib/tool-storage");
+            localStorage.removeItem(TOOL_STATE_KEY);
+          } catch {
+            // No storage: no tools' memory.
+          }
+          await nativeSession()
+            ?.forget()
+            .catch(() => {});
           try {
             await caches.delete(MEDIA_CACHE);
           } catch {

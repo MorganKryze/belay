@@ -16,6 +16,7 @@ import {
   recordChanges,
 } from "./db";
 import { createSyncEngine, type Send, type SendResult } from "./engine";
+import { writeLastUser } from "./last-user";
 import { postSync } from "./transport";
 
 const AT = "2026-10-07T06:30:00.000Z";
@@ -356,6 +357,36 @@ describe("postSync", () => {
     expect(await postSync(request)).toEqual({ kind: "failed" });
     reply(new TypeError("Failed to fetch"));
     expect(await postSync(request)).toEqual({ kind: "offline" });
+  });
+
+  it("reads 403 as consent and 410 as deletion only from the server's own answer", async () => {
+    const request = { account: "user-a", cursor: "0", changes: [] };
+    const reply = (res: Response) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => res),
+      );
+    writeLastUser({ id: "user-a", displayName: "A" });
+    reply(Response.json({ error: "consent_required" }, { status: 403 }));
+    expect(await postSync(request)).toEqual({ kind: "consent" });
+    reply(new Response("<html>Forbidden</html>", { status: 403 }));
+    expect(await postSync(request)).toEqual({ kind: "failed" });
+    reply(Response.json({ error: "account_deleted" }, { status: 410 }));
+    expect(await postSync(request)).toEqual({ kind: "deleted" });
+    reply(new Response("<html>Gone</html>", { status: 410 }));
+    expect(await postSync(request)).toEqual({ kind: "failed" });
+    localStorage.clear();
+  });
+
+  it("reads a 410 as an ended session when the browser's account is another one", async () => {
+    const request = { account: "user-a", cursor: "0", changes: [] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "account_deleted" }, { status: 410 })),
+    );
+    writeLastUser({ id: "user-b", displayName: "B" });
+    expect(await postSync(request)).toEqual({ kind: "expired" });
+    localStorage.clear();
   });
 });
 

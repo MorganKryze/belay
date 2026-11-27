@@ -48,29 +48,34 @@ describe("recording the kept consent", () => {
 
   it("sends its version and time, and says it is recorded on 204", async () => {
     const fetchMock = answering(() => new Response(null, { status: 204 }));
-    expect(await postConsent({ version: 1, at: AT })).toBe("recorded");
+    expect(await postConsent({ version: 1, at: AT }, "user-ada")).toBe("recorded");
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/consent");
-    expect(JSON.parse(String(init.body))).toEqual({ version: 1, at: AT });
+    expect(JSON.parse(String(init.body))).toEqual({ version: 1, at: AT, account: "user-ada" });
   });
 
   it("says it is outdated when the instance's notice changed (409)", async () => {
     answering(() => Response.json({ error: "consent_version" }, { status: 409 }));
-    expect(await postConsent({ version: 1, at: AT })).toBe("outdated");
+    expect(await postConsent({ version: 1, at: AT }, "user-ada")).toBe("outdated");
   });
 
   it("says deleted when the account is gone (410)", async () => {
     answering(() => Response.json({ error: "account_deleted" }, { status: 410 }));
-    expect(await postConsent({ version: 1, at: AT })).toBe("deleted");
+    expect(await postConsent({ version: 1, at: AT }, "user-ada")).toBe("deleted");
+  });
+
+  it("says unreached for a 410 that is not the server's deletion (a proxy's page)", async () => {
+    answering(() => new Response("<html>Gone</html>", { status: 410 }));
+    expect(await postConsent({ version: 1, at: AT }, "user-ada")).toBe("unreached");
   });
 
   it("says unreached offline or on a server error", async () => {
     answering(() => {
       throw new TypeError("Failed to fetch");
     });
-    expect(await postConsent({ version: 1, at: AT })).toBe("unreached");
+    expect(await postConsent({ version: 1, at: AT }, "user-ada")).toBe("unreached");
     answering(() => new Response(null, { status: 502 }));
-    expect(await postConsent({ version: 1, at: AT })).toBe("unreached");
+    expect(await postConsent({ version: 1, at: AT }, "user-ada")).toBe("unreached");
   });
 });
 

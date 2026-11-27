@@ -11,6 +11,7 @@ import { type OpenAccount, AccountProvider, useAccount, useProgram, useWeighings
 import * as dbModule from "./db";
 import { openAccountDb, readWeights, recordChange } from "./db";
 import { keepConsent, keptConsent } from "@/lib/consent";
+import { setNativeSession } from "@/lib/platform";
 import { readLastUser, writeLastUser } from "./last-user";
 
 vi.mock("./db", async (original) => {
@@ -219,7 +220,7 @@ describe("the account's consent", () => {
     const api = fakeApi({
       me: ADA,
       consent: async (body) => {
-        expect(body).toEqual({ version: 1, at: AT });
+        expect(body).toEqual({ version: 1, at: AT, account: ADA.id });
         recorded = true;
         return new Response(null, { status: 204 });
       },
@@ -435,6 +436,94 @@ describe("an account deleted elsewhere", () => {
     expect(open.mock.calls.length).toBe(opened);
     expect(await indexedDB.databases()).toEqual([]);
     expect(readLastUser()).toBeNull();
+  });
+});
+
+describe("one cookie for every tab", () => {
+  const AT = "2026-11-26T08:00:00.000Z";
+
+  it("keeps the database when a 410 comes while the browser's account is another one", async () => {
+    await weighIn(ADA.id);
+    writeLastUser(ADA);
+    fakeApi({ me: "down" });
+    let account: OpenAccount | undefined;
+    function Capture() {
+      const a = useAccount();
+      if (a.kind === "open") account = a;
+      return null;
+    }
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AccountProvider>
+          <Capture />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(account).toBeDefined());
+    // Bob signed in in another tab: the cookie is his, and his account was deleted.
+    writeLastUser(BOB);
+    fakeApi({ me: BOB, sync: () => Response.json({ error: "account_deleted" }, { status: 410 }) });
+    await account!.engine.sync();
+    expect(account!.engine.status()).toBe("expired");
+    await sleep(30);
+    expect((await indexedDB.databases()).map((d) => d.name)).toContain(
+      dbModule.accountDbName(ADA.id),
+    );
+  });
+
+  it("never posts a consent once the browser's account is another one", async () => {
+    keepConsent(window.location.origin, 1, AT);
+    let posts = 0;
+    let account: OpenAccount | undefined;
+    function Capture() {
+      const a = useAccount();
+      if (a.kind === "open") account = a;
+      return null;
+    }
+    fakeApi({
+      me: ADA,
+      consent: async () => {
+        posts++;
+        return new Response(null, { status: 502 });
+      },
+      sync: () => Response.json({ error: "consent_required" }, { status: 403 }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AccountProvider>
+          <Capture />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(account?.engine.status()).toBe("consent"));
+    const before = posts;
+    expect(before).toBeGreaterThan(0);
+    expect(keptConsent(window.location.origin)?.account).toBe(ADA.id);
+    writeLastUser(BOB);
+    await account!.engine.sync();
+    expect(posts).toBe(before);
+  });
+
+  it("erases the bearer token, the kept consent and the tools' memory with the account", async () => {
+    await weighIn(ADA.id);
+    writeLastUser(ADA);
+    keepConsent(window.location.origin, 1, AT, ADA.id);
+    localStorage.setItem("belay.tools.v1", JSON.stringify({ plates: [20] }));
+    const forget = vi.fn(async () => {});
+    setNativeSession({ token: () => null, forget });
+    fakeApi({
+      me: ADA,
+      consent: async () => new Response(null, { status: 502 }),
+      sync: () => Response.json({ error: "account_deleted" }, { status: 410 }),
+    });
+    mount();
+    expect(await screen.findByText("signed out")).toBeTruthy();
+    await waitFor(() => expect(readLastUser()).toBeNull());
+    expect(forget).toHaveBeenCalled();
+    expect(keptConsent(window.location.origin)).toBeNull();
+    expect(localStorage.getItem("belay.tools.v1")).toBeNull();
   });
 });
 

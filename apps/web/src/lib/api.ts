@@ -36,14 +36,17 @@ const postJson = (path: string, body: unknown) =>
 // 204 when recorded, or already recorded for that version. 409: the instance's notice is not the
 // one the person read. 410: the account is deleted. Anything else, the network included, leaves
 // it kept for the next try.
+// The body names the account: the server refuses it for a session held by another one.
 export async function postConsent(
   kept: KeptConsent,
+  account: string,
 ): Promise<"recorded" | "outdated" | "deleted" | "unreached"> {
   try {
-    const res = await postJson("/api/consent", { version: kept.version, at: kept.at });
+    const res = await postJson("/api/consent", { version: kept.version, at: kept.at, account });
     if (res.status === 204) return "recorded";
     if (res.status === 409) return "outdated";
-    if (res.status === 410) return "deleted";
+    const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+    if (res.status === 410 && body?.error === "account_deleted") return "deleted";
   } catch {
     // Offline: retried before the next sync.
   }

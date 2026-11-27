@@ -417,11 +417,17 @@ export async function fakeServer(
     if (state.offline) return route.abort("internetdisconnected");
     if (state.deleted) return route.fulfill(gone);
     if (state.session === "expired") return route.fulfill({ status: 401 });
-    const body = route.request().postDataJSON() as { version?: unknown; at?: unknown } | null;
+    const body = route.request().postDataJSON() as {
+      version?: unknown;
+      account?: unknown;
+      at?: unknown;
+    } | null;
     if (body?.version !== CONSENT_VERSION)
       return route.fulfill({ status: 409, json: { error: "consent_version" } });
-    if (typeof body.at !== "string")
+    if (typeof body.at !== "string" || typeof body.account !== "string")
       return route.fulfill({ status: 400, json: { error: "invalid" } });
+    if (body.account !== ADA.id)
+      return route.fulfill({ status: 409, json: { error: "wrong_account" } });
     if (state.consent?.version !== CONSENT_VERSION)
       state.consent = { version: CONSENT_VERSION, at: body.at };
     return route.fulfill({ status: 204 });
