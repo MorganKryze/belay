@@ -78,7 +78,7 @@ describe("the shell", () => {
   it("Accueil shows the avatar in every known account state, named Réglages, and it opens Réglages", async () => {
     fakeApi({ me: null });
     renderRoute("/");
-    await screen.findByRole("link", { name: "Sign in" });
+    await screen.findByRole("button", { name: "Sign in" });
     expect(avatar().getAttribute("href")).toBe("/settings");
     cleanup();
 
@@ -123,7 +123,7 @@ describe("the shell", () => {
 
     fakeApi({ me: null });
     renderRoute("/");
-    await screen.findByRole("link", { name: "Sign in" });
+    await screen.findByRole("button", { name: "Sign in" });
     const anonymous = avatar();
     expect(anonymous.textContent).toBe("");
     expect(anonymous.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");

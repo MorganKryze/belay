@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AvatarLink } from "@/components/avatar";
+import { Consent } from "@/components/consent";
 import { FieldError } from "@/components/field-error";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ export function InstanceSetup({ current, onCancel }: { current?: string; onCance
   const [address, setAddress] = useState(() => typed(current));
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);
   const errorId = `${id}-error`;
 
   const fail = (reason: Failure) => {
@@ -58,8 +60,14 @@ export function InstanceSetup({ current, onCancel }: { current?: string; onCance
     setBusy(true);
     const probe = await probeInstance(checked.origin);
     if ("error" in probe) return fail(probe.error);
-    writeInstance(probe.origin);
-    if (probe.origin !== current) {
+    // The instance's notice comes next; the address is kept only once the person has agreed.
+    setBusy(false);
+    setAsking(probe.origin);
+  }
+
+  async function agreed(origin: string) {
+    writeInstance(origin);
+    if (origin !== current) {
       // A token left behind stays bound to its own origin in the Keychain, so the new instance
       // never receives it: the restart goes ahead even if removing it failed.
       await nativeSession()
@@ -70,6 +78,19 @@ export function InstanceSetup({ current, onCancel }: { current?: string; onCance
     location.replace("/");
   }
 
+  if (asking !== null) {
+    return (
+      <Consent
+        origin={asking}
+        onAccept={() => void agreed(asking)}
+        onRefuse={() => {
+          // Back to the address, as typed, to change it or leave.
+          setAsking(null);
+          requestAnimationFrame(() => input.current?.focus());
+        }}
+      />
+    );
+  }
   return (
     <section className="flex flex-col gap-4">
       <PageHeader

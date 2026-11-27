@@ -13,10 +13,10 @@ test("a failed sign-in explains itself in the installed app, once", async ({ pag
   await expect(page.getByRole("alert")).toHaveText(
     "Sign-in is unavailable right now. Try again in a moment.",
   );
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
 
   await page.reload();
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });

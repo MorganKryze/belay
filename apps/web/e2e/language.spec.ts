@@ -9,7 +9,7 @@ test.describe("in a French browser", () => {
 
   test("speaks French, and an explicit choice survives a reload", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("link", { name: "Se connecter" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 
     await page.getByRole("main").getByRole("link", { name: "Réglages" }).click();
@@ -25,7 +25,7 @@ test.describe("in a German browser", () => {
 
   test("falls back to English", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   });
 });
 

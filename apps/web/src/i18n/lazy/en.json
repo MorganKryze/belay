@@ -998,5 +998,27 @@
     "consentBody": "Weigh-ins Health receives from other apps and devices, dated today or later, will be added to Belay and synced with <host>{{host}}</host>. You can then import your older weigh-ins from this page. Only the first weigh-in of each day is kept, and a weigh-in already in Belay is never replaced.",
     "consentBody_android": "Weigh-ins Health Connect receives from other apps and devices, dated today or later, will be added to Belay and synced with <host>{{host}}</host>. You can then import your older weigh-ins from this page. Only the first weigh-in of each day is kept, and a weigh-in already in Belay is never replaced.",
     "consentConfirm": "Import"
+  },
+  "consent": {
+    "title": "Your consent",
+    "operator": "Run by {{name}}",
+    "unset": "Not provided by this instance’s operator.",
+    "intro": "To sync your devices, Belay stores your health data on this instance. Nothing is sent before you agree.",
+    "whatTitle": "What is stored",
+    "what": "Weigh-ins, measurements, intake, sessions, sets, activities, steps and supplements.",
+    "whoTitle": "Who can see it",
+    "who": "You. The person who runs the instance can technically read it and commits not to. No third party, no advertising.",
+    "whereTitle": "Where",
+    "howLongTitle": "How long",
+    "howLong": "As long as your account exists. Backups:",
+    "howLongBackups_one": "As long as your account exists, then {{count}} day at most in backups.",
+    "howLongBackups_other": "As long as your account exists, then {{count}} days at most in backups.",
+    "rightsTitle": "Your rights",
+    "rights": "Export or delete your data at any time in Settings. Withdrawing your consent means deleting your account.",
+    "privacy": "Privacy",
+    "privacyHint": "This instance’s full page",
+    "accept": "I agree",
+    "refuse": "Decline",
+    "unreachable": "The instance is not answering. Try again in a moment."
   }
 }

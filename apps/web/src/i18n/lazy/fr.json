@@ -998,5 +998,27 @@
     "consentBody": "Les pesées que Santé reçoit d’autres apps et appareils, datées d’aujourd’hui ou après, seront ajoutées à Belay et synchronisées avec <host>{{host}}</host>. Tes pesées plus anciennes pourront ensuite être importées depuis cette page. Seule la première pesée de chaque jour est gardée, et une pesée déjà saisie dans Belay n’est jamais remplacée.",
     "consentBody_android": "Les pesées que Santé Connect reçoit d’autres apps et appareils, datées d’aujourd’hui ou après, seront ajoutées à Belay et synchronisées avec <host>{{host}}</host>. Tes pesées plus anciennes pourront ensuite être importées depuis cette page. Seule la première pesée de chaque jour est gardée, et une pesée déjà saisie dans Belay n’est jamais remplacée.",
     "consentConfirm": "Importer"
+  },
+  "consent": {
+    "title": "Ton accord",
+    "operator": "Gérée par {{name}}",
+    "unset": "Non renseigné par l’opérateur de cette instance.",
+    "intro": "Pour synchroniser tes appareils, Belay enregistre tes données de santé sur cette instance. Rien n’est envoyé avant ton accord.",
+    "whatTitle": "Ce qui est enregistré",
+    "what": "Pesées, mensurations, apports, séances, séries, activités, pas et compléments.",
+    "whoTitle": "Qui peut les voir",
+    "who": "Toi. La personne qui gère l’instance peut techniquement les lire et s’engage à ne pas le faire. Aucun tiers, aucune publicité.",
+    "whereTitle": "Où",
+    "howLongTitle": "Combien de temps",
+    "howLong": "Tant que ton compte existe. Sauvegardes :",
+    "howLongBackups_one": "Tant que ton compte existe, puis {{count}} jour au plus dans les sauvegardes.",
+    "howLongBackups_other": "Tant que ton compte existe, puis {{count}} jours au plus dans les sauvegardes.",
+    "rightsTitle": "Tes droits",
+    "rights": "Exporter ou supprimer tes données à tout moment dans Réglages. Retirer ton accord, c’est supprimer ton compte.",
+    "privacy": "Confidentialité",
+    "privacyHint": "La page complète de cette instance",
+    "accept": "J’accepte",
+    "refuse": "Refuser",
+    "unreachable": "L’instance ne répond pas. Réessaie dans un moment."
   }
 }

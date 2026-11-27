@@ -28,6 +28,10 @@ beforeEach(async () => {
   indexedDB = new IDBFactory();
   vi.stubGlobal("location", { ...window.location, replace });
   setNativeSession({ token: () => null, forget });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ consentVersion: 1, privacy: {} })),
+  );
   await i18n.changeLanguage("fr");
 });
 afterEach(async () => {
@@ -50,6 +54,12 @@ function show(props: Parameters<typeof InstanceSetup>[0] = {}) {
 
 const field = () => screen.getByRole("textbox", { name: "Adresse de l’instance" });
 const button = () => screen.getByRole("button", { name: /Continuer|Vérification…/ });
+// The instance's notice, read once the address is found, agreed to.
+async function agree() {
+  const accept = await screen.findByRole("button", { name: "J’accepte" });
+  await waitFor(() => expect(accept.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(accept);
+}
 const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
 
 describe("InstanceSetup", () => {
@@ -170,6 +180,7 @@ describe("InstanceSetup", () => {
     await screen.findByRole("heading", { level: 1, name: "Ton instance" });
     type("belay.test");
     fireEvent.click(button());
+    await agree();
     await waitFor(() => expect(forget).toHaveBeenCalledOnce());
     // The server's own origin, not the alias typed.
     expect(readInstance()).toBe("https://belay.example.org");
@@ -185,6 +196,7 @@ describe("InstanceSetup", () => {
     await screen.findByRole("heading", { level: 1, name: "Ton instance" });
     type("belay.test");
     fireEvent.click(button());
+    await agree();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
     expect(forget).toHaveBeenCalledOnce();
   });
@@ -195,6 +207,7 @@ describe("InstanceSetup", () => {
     await screen.findByRole("heading", { level: 1, name: "Ton instance" });
     type("belay.test");
     fireEvent.click(button());
+    await agree();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
     expect(forget).not.toHaveBeenCalled();
   });
@@ -206,6 +219,7 @@ describe("InstanceSetup", () => {
     await screen.findByRole("heading", { level: 1, name: "Ton instance" });
     type("belay.test");
     fireEvent.click(button());
+    await agree();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
     expect(readInstance()).toBe("https://belay.test");
   });
@@ -244,14 +258,14 @@ describe("Accueil signed out", () => {
     const { fetchMock } = fakeApi();
     renderRoute("/");
     expect(await screen.findByRole("heading", { level: 1, name: "Ton instance" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Se connecter" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Se connecter" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("in a browser, still offers the sign-in", async () => {
     fakeApi();
     renderRoute("/");
-    expect(await screen.findByRole("link", { name: "Se connecter" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Se connecter" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Ton instance" })).toBeNull();
   });
 });
