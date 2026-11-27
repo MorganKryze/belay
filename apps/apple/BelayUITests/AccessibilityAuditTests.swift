@@ -56,6 +56,8 @@ final class AccessibilityAuditTests: XCTestCase {
         Exception(type: .dynamicType, step: "past session", match: .exactly("OK"), reason: "bar buttons stay fixed"),
     ] + [
         "Aujourd’hui", "Tes semaines", "perte par semaine, annotations", "Répétitions", "5",
+        // The first screen's card titles and tag, semibold.
+        "Utilisation locale", "Connecter à un serveur", "Recommandé",
     ].map {
         Exception(
             type: .dynamicType, step: nil, match: .exactly($0), defaultSizeOnly: true,
@@ -79,6 +81,10 @@ final class AccessibilityAuditTests: XCTestCase {
         Exception(
             type: .elementDetection, step: "Pesée", match: .unreachable,
             reason: "the system decimal keypad, raised with the sheet: the lines go when the field is not focused"),
+        Exception(
+            type: .textClipped, step: "first screen", match: .unreachable,
+            reason: "a « ? » with no element behind it at AX5, though the question wraps whole on the captures; "
+                + "judged at the device pass"),
     ]
 
     private static let auditTimesOut =
@@ -227,6 +233,13 @@ final class AccessibilityAuditTests: XCTestCase {
     }
 
     // MARK: Screens
+
+    func testWelcomePassesTheAudit() {
+        eachConfiguration("welcome") { app, place in
+            XCTAssertTrue(element(app, "welcome-local").waitForExistence(timeout: 10), "the first screen shows")
+            check(app, "first screen", at: place)
+        }
+    }
 
     func testSignInPassesTheAudit() {
         eachConfiguration("signedOut") { app, place in

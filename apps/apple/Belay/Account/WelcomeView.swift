@@ -20,10 +20,12 @@ struct WelcomeView: View {
                     Text("Bienvenue dans Belay", tableName: "Account")
                         .font(.displayCard)
                         .foregroundStyle(.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text("Où veux-tu garder tes données\u{202F}?", tableName: "Account")
                         .font(.title3)
                         .foregroundStyle(.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 10)
                     Button(action: account.startLocal) {
                         ChoiceCard(
@@ -108,7 +110,7 @@ private struct ChoiceCard: View {
     }
 
     @ViewBuilder private var heading: some View {
-        title.font(.title3.weight(.semibold)).foregroundStyle(.ink)
+        title.font(.title3.weight(.semibold)).foregroundStyle(.ink).fixedSize(horizontal: false, vertical: true)
         if let tag {
             tag
                 .font(.footnote.weight(.semibold))
