@@ -73,7 +73,11 @@ import WebKit
 /// answer while the versions match. `signedOut` keeps no session, the instance's address in the field.
 /// `welcome` keeps nothing, no session, no address and no local account, so the first screen
 /// shows; `local` keeps a local account with an empty store. `keep` after local mode stays local.
-/// The probe `debug-network` counts every request the app sent since the launch.
+/// `localForgotten` holds a session left open 7 hours back, past the limit, with Santé and its
+/// weigh-in import on; `localForgetting` one that passes the limit 40 s after the launch.
+/// The probe `debug-network` counts every request the app sent since the launch,
+/// `debug-health-reads` every read of Santé's weigh-ins, `debug-active-session` says « open » or
+/// « none ».
 ///
 /// `-BelayWatch installed|none` stands a recording link in for the paired watch, with Belay on it
 /// or not; without it the fixture has no watch. Its probes say what the watch was last told,
@@ -145,7 +149,13 @@ enum Fixture {
                 try prepare(mode, model: model, store: store, workoutId: id)
             }
             if mode != "keep" { defaults.removeObject(forKey: StoredLocal.key) }
-            if mode == "local" { defaults.set(LocalAccount.make(now: .now).id, forKey: StoredLocal.key) }
+            if localModes.contains(mode) {
+                let id = LocalAccount.make(now: .now).id
+                defaults.set(id, forKey: StoredLocal.key)
+                if mode == "localForgotten" || mode == "localForgetting" {
+                    try prepareForgotten(mode, store: AccountStore.openLocal(id: id, in: folder))
+                }
+            }
             let local = defaults.string(forKey: StoredLocal.key) != nil
             if mode == "welcome" || local {
                 defaults.removeObject(forKey: StoredInstance.key)
@@ -223,6 +233,18 @@ enum Fixture {
         case "none": return (nil, true)
         default: preconditionFailure("-BelayApi does not read: \(api)")
         }
+    }
+
+    private static let localModes: Set = ["local", "localForgotten", "localForgetting"]
+
+    /// A session started and left open, past the limit or 40 s short of it, with the weigh-in
+    /// import on, so a closing and an import can each be seen.
+    private static func prepareForgotten(_ mode: String, store: AccountStore) throws {
+        let limit = Double(forgottenMs) / 1_000
+        let startedAt = Date.now.addingTimeInterval(mode == "localForgotten" ? -(limit + 3_600) : -(limit - 40))
+        _ = try TrainingModel(store: store, didWrite: {}, now: { startedAt }, timeZone: .current).start()
+        try store.setHealthOn(true, now: .now)
+        try store.setHealthImportOn(true)
     }
 
     private static let openModes: Set = [
@@ -732,6 +754,34 @@ enum Fixture {
                     .accessibilityElement()
                     .accessibilityIdentifier("debug-api-checks")
                     .accessibilityValue(String(FixtureClient.versionChecks.withLock { $0 }))
+            }
+        }
+    }
+
+    /// Whether the store holds a session in progress, « open » or « none », for a test to read.
+    struct ActiveSessionProbe: View {
+        let store: AccountStore
+
+        var body: some View {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-active-session")
+                    .accessibilityValue((try? store.activeSession()) == nil ? "none" : "open")
+            }
+        }
+    }
+
+    /// How many times Santé's weigh-ins were read since the launch, for a test to read.
+    struct HealthReadsProbe: View {
+        var body: some View {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-health-reads")
+                    .accessibilityValue(String(FixtureHealth.reads.withLock { $0 }))
             }
         }
     }
@@ -1253,6 +1303,8 @@ nonisolated final class FixtureLoops: Sendable {
 /// from a scale, this morning at 79,9 kg; refused, it lets Belay write nothing and reads as empty,
 /// as iOS answers a refused read.
 private nonisolated struct FixtureHealth: HealthWriting {
+    /// Read by the probe: a test sees the weigh-in import run.
+    static let reads = Mutex(0)
     let allowed: Bool
 
     func access() async -> HealthAccess {
@@ -1279,6 +1331,7 @@ private nonisolated struct FixtureHealth: HealthWriting {
     func deleteWeighIn(syncId: String) async -> HealthOutcome { allowed ? .removed : .denied }
 
     func readWeighIns(anchor: String?, since: Int64) async -> (samples: [HealthSample], anchor: String)? {
+        Self.reads.withLock { $0 += 1 }
         let now = Fixture.now
         let morning = Calendar.current.startOfDay(for: now).addingTimeInterval(7 * 3_600)
         let sample = HealthSample(startedAt: Int64(min(morning, now).timeIntervalSince1970 * 1_000), kg: 79.9)

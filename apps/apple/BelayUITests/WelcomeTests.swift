@@ -128,4 +128,42 @@ final class WelcomeTests: XCTestCase {
         element(app, "welcome-server").tap()
         XCTAssertTrue(app.textFields["signin-address"].waitForExistence(timeout: 5), "the server card still leads on")
     }
+
+    /// Whether the store holds a session in progress, and how many times Santé was read for the
+    /// weigh-in import, as the fixture's probes say.
+    private func openSession(_ app: XCUIApplication) -> String? { element(app, "debug-active-session").value as? String }
+    private func healthReads(_ app: XCUIApplication) -> Int {
+        Int(element(app, "debug-health-reads").value as? String ?? "") ?? 0
+    }
+
+    func testLocalModeClosesAForgottenSessionAndImportsAtLaunch() {
+        let app = XCUIApplication.fixture("localForgotten", health: "allowed")
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            element(app, "debug-active-session").waitFor(NSPredicate(format: "value == 'none'"), timeout: 10),
+            "the session left open past the limit is closed: \(openSession(app) ?? "nil")")
+        XCTAssertTrue(
+            element(app, "debug-health-reads").waitFor(NSPredicate(format: "value != '0'"), timeout: 10),
+            "Santé's weigh-ins were read for the import")
+    }
+
+    func testLocalModeClosesAForgottenSessionAndImportsOnReturn() {
+        let app = XCUIApplication.fixture("localForgetting", health: "allowed")
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            element(app, "debug-active-session").waitFor(NSPredicate(format: "value == 'open'"), timeout: 10),
+            "the session is still within the limit at launch")
+        // The session passes the limit 40 s after the launch; nothing but a return closes it.
+        sleep(45)
+        XCTAssertEqual(openSession(app), "open", "nothing closes it while the app stays in front")
+        let before = healthReads(app)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(
+            element(app, "debug-active-session").waitFor(NSPredicate(format: "value == 'none'"), timeout: 10),
+            "the return closes the forgotten session")
+        XCTAssertTrue(
+            element(app, "debug-health-reads").waitFor(NSPredicate(format: "value != %@", String(before)), timeout: 10),
+            "the return runs the import again")
+    }
 }

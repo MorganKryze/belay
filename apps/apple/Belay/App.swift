@@ -59,9 +59,13 @@ struct BelayApp: App {
             }
             #if DEBUG
                 .overlay(alignment: .topLeading) {
-                    if Fixture.isOn { Fixture.NetworkProbe() }
+                    if Fixture.isOn {
+                        Fixture.NetworkProbe()
+                        Fixture.HealthReadsProbe()
+                    }
                     if Fixture.isOn, let store = account.store {
                         Fixture.QueueProbe(store: store)
+                        Fixture.ActiveSessionProbe(store: store)
                         Fixture.LoopProbe()
                         Fixture.SummaryProbe(store: store)
                         Fixture.ActiveProbe(store: store)
