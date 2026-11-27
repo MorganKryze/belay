@@ -86,6 +86,7 @@ private func notice(_ version: Int) -> Notice {
     let sent = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
     #expect(sent["version"] as? Int == 2)
     #expect(sent["at"] as? String == "2027-01-15T08:00:00Z")
+    #expect(sent["account"] as? String == "u1", "the server checks the consent is for this account")
     // Recorded, the tap is no longer the phone's to keep: another account here is asked anew.
     #expect(keeper.kept(for: instance) == nil)
     #expect(keeper.asks(notice(2), at: instance))
@@ -195,5 +196,23 @@ private func notice(_ version: Int) -> Notice {
     #expect(await keeper.post(userId: "u1", token: "t1", at: instance, using: server) == .outdated)
     #expect(keeper.kept(for: instance) == nil)
     #expect(keeper.asks(notice(1), at: instance))
+  }
+
+  @Test func aTapForAnotherAccountIsDroppedUnsent() async throws {
+    let keeper = keeper()
+    keeper.accept(notice(1), at: instance, on: tapped)
+    let server = PathServer(["/api/consent": { _ in (409, #"{"error":"wrong_account"}"#) }])
+    #expect(await keeper.post(userId: "u1", token: "t1", at: instance, using: server) == .nothingKept)
+    #expect(keeper.kept(for: instance) == nil)
+    #expect(await keeper.post(userId: "u1", token: "t1", at: instance, using: server) == .nothingKept)
+    #expect(server.requests.count == 1, "the dropped tap is never sent again")
+  }
+
+  @Test func anyOther409IsKeptToRetry() async throws {
+    let keeper = keeper()
+    keeper.accept(notice(1), at: instance, on: tapped)
+    let server = PathServer(["/api/consent": { _ in (409, #"{"error":"something_else"}"#) }])
+    #expect(await keeper.post(userId: "u1", token: "t1", at: instance, using: server) == .failed)
+    #expect(keeper.kept(for: instance) == KeptConsent(version: 1, at: tapped, postedFor: nil))
   }
 }

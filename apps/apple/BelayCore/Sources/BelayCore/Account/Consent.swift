@@ -103,7 +103,9 @@ public struct ConsentKeeper: @unchecked Sendable {
     // Always JSON: the server refuses any other body, and its cross-site guard a form post.
     http.setValue("application/json", forHTTPHeaderField: "Content-Type")
     let at = ISO8601DateFormatter().string(from: consent.at)
-    guard let body = try? JSONSerialization.data(withJSONObject: ["version": consent.version, "at": at])
+    guard let body = try? JSONSerialization.data(withJSONObject: [
+      "version": consent.version, "at": at, "account": userId,
+    ])
     else { return .failed }
     http.httpBody = body
     let data: Data
@@ -120,6 +122,11 @@ public struct ConsentKeeper: @unchecked Sendable {
     case 409 where errorCode(data) == "consent_version":
       keep(nil, for: instance)
       return .outdated
+    // The session belongs to another account than the one asked for: the tap was never this
+    // account's, so it goes, sent nowhere.
+    case 409 where errorCode(data) == "wrong_account":
+      keep(nil, for: instance)
+      return .nothingKept
     case 410 where errorCode(data) == "account_deleted":
       keep(nil, for: instance)
       return .accountDeleted
