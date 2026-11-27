@@ -59,6 +59,16 @@ describe("recording the kept consent", () => {
     expect(await postConsent({ version: 1, at: AT }, "user-ada")).toBe("outdated");
   });
 
+  it("says refused when the session is another account's (409 wrong_account)", async () => {
+    answering(() => Response.json({ error: "wrong_account" }, { status: 409 }));
+    expect(await postConsent({ version: 1, at: AT }, "user-ada")).toBe("refused");
+  });
+
+  it("says unreached for a 409 that is not the server's (a proxy's page)", async () => {
+    answering(() => new Response("<html>Conflict</html>", { status: 409 }));
+    expect(await postConsent({ version: 1, at: AT }, "user-ada")).toBe("unreached");
+  });
+
   it("says deleted when the account is gone (410)", async () => {
     answering(() => Response.json({ error: "account_deleted" }, { status: 410 }));
     expect(await postConsent({ version: 1, at: AT }, "user-ada")).toBe("deleted");

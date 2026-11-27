@@ -33,19 +33,23 @@ const postJson = (path: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
-// 204 when recorded, or already recorded for that version. 409: the instance's notice is not the
-// one the person read. 410: the account is deleted. Anything else, the network included, leaves
-// it kept for the next try.
+// 204 when recorded, or already recorded for that version. 409 `consent_version`: the instance's
+// notice is not the one the person read; 409 `wrong_account`: the session is another account's.
+// 410: the account is deleted. Anything else, the network included, leaves it kept for the next
+// try.
 // The body names the account: the server refuses it for a session held by another one.
 export async function postConsent(
   kept: KeptConsent,
   account: string,
-): Promise<"recorded" | "outdated" | "deleted" | "unreached"> {
+): Promise<"recorded" | "outdated" | "refused" | "deleted" | "unreached"> {
   try {
     const res = await postJson("/api/consent", { version: kept.version, at: kept.at, account });
     if (res.status === 204) return "recorded";
-    if (res.status === 409) return "outdated";
+    // Only the server's own answer counts; a proxy's 409 or 410 page is retried.
     const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+    if (res.status === 409 && body?.error === "consent_version") return "outdated";
+    // The session is another account's: the tap was not theirs, so it is sent nowhere.
+    if (res.status === 409 && body?.error === "wrong_account") return "refused";
     if (res.status === 410 && body?.error === "account_deleted") return "deleted";
   } catch {
     // Offline: retried before the next sync.
