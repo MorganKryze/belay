@@ -10,12 +10,14 @@ extension XCUIApplication {
     /// Launches with the test's arguments. The first launch after an install can meet an instance
     /// the system started on its own: the launch then fails (« No such process ») or the test gets
     /// that instance without its arguments, on the English sign-in. A running instance is ended
-    /// first, and a fixture launch that still shows the sign-in, which a fixture never does, is
-    /// launched again once.
+    /// first, and a fixture launch without the fixture's network probe, which every fixture launch
+    /// shows whatever its first screen, is launched again once.
     func launchFixture() {
         if state != .notRunning { terminate() }
         launch()
-        guard launchArguments.contains("-BelayFixture"), buttons["signin-submit"].exists else { return }
+        guard launchArguments.contains("-BelayFixture"),
+              !descendants(matching: .any)["debug-network"].waitForExistence(timeout: 5)
+        else { return }
         terminate()
         launch()
     }
