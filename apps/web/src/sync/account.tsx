@@ -8,11 +8,16 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { fetchMe } from "@/lib/api";
+import { deleteDB } from "idb";
+import { fetchMe, postConsent } from "@/lib/api";
+import { consentOrigin, forgetConsent, keepConsent, keptConsent } from "@/lib/consent";
+import { MEDIA_CACHE } from "@/lib/media-flag";
 import {
+  accountDbName,
   type AccountDb,
   type ActiveSession,
   clearRejected,
@@ -40,12 +45,13 @@ import {
 } from "./db";
 import { contractCheck } from "@/lib/platform";
 import { createSyncEngine, type SyncEngine } from "./engine";
-import { type LastUser, readLastUser, writeLastUser } from "./last-user";
+import { clearLastUser, type LastUser, readLastUser, writeLastUser } from "./last-user";
 
 export type OpenAccount = { kind: "open"; user: LastUser; db: AccountDb; engine: SyncEngine };
 export type Account =
   | { kind: "loading" }
-  | { kind: "signed-out"; unreachable: boolean }
+  // deleted: the account was deleted on the server, and this device's copy erased.
+  | { kind: "signed-out"; unreachable: boolean; deleted?: true }
   | OpenAccount
   | { kind: "unavailable"; user: LastUser }; // this browser refused to open the local database
 
@@ -53,6 +59,24 @@ const AccountContext = createContext<Account>({ kind: "loading" });
 export const useAccount = () => useContext(AccountContext);
 
 type Opened = { userId: string; db: AccountDb; engine: SyncEngine } | { userId: string };
+
+// Every tab of this browser hears when one of them erases a deleted account.
+const CHANNEL = "belay.account";
+const channel = (): BroadcastChannel | null =>
+  typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
+
+// Sends the consent kept on this device for this account, if any. It belongs to the first
+// account that sends it: kept for another one, it is dropped and the server's 403 asks again.
+// Recorded, refused for an older notice or met by a deleted account, it is no longer kept.
+// Unreached, it stays for the next sync's try.
+async function recordKeptConsent(userId: string): Promise<void> {
+  const origin = consentOrigin();
+  const kept = origin === null ? null : keptConsent(origin);
+  if (origin === null || kept === null) return;
+  if (kept.account !== undefined && kept.account !== userId) return forgetConsent(origin);
+  if (kept.account === undefined) keepConsent(origin, kept.version, kept.at, userId);
+  if ((await postConsent(kept)) !== "unreached") forgetConsent(origin);
+}
 
 export function AccountProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -63,8 +87,23 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [me.data]);
   // The signed-in account; otherwise the last one on this device: offline, server unreachable,
   // or a session that expired (its entries wait on the device for the next sign-in).
-  const user = me.data ?? readLastUser();
+  // The account this tab erased, or heard another tab erase: never opened again.
+  const [erased, setErased] = useState<string | null>(null);
+  const known = me.data ?? readLastUser();
+  const user = known && known.id !== erased ? known : null;
   const userId = user?.id;
+  const signedIn = useRef(false);
+  signedIn.current = me.data?.id === userId;
+
+  useEffect(() => {
+    const heard = channel();
+    if (!heard) return;
+    heard.onmessage = (event: MessageEvent<unknown>) => {
+      const deleted = (event.data as { deleted?: unknown } | null)?.deleted;
+      if (typeof deleted === "string") setErased(deleted);
+    };
+    return () => heard.close();
+  }, []);
 
   const [opened, setOpened] = useState<Opened | null>(null);
   // Bumped when the browser drops the connection: the effect below reopens it, and stops the
@@ -75,13 +114,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     let close = () => {};
     openAccountDb(userId, {
-      onLost: () => {
+      onLost: (lost) => {
         if (cancelled) return;
         setOpened(null);
+        // Another tab is erasing it: its message closes this one for good.
+        if (lost?.deleted) return;
         setReopen((n) => n + 1);
       },
     }).then(
-      (db) => {
+      async (db) => {
         if (cancelled) return db.close();
         const engine = createSyncEngine({
           userId,
@@ -89,6 +130,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           // The network part loads with the first sync: Zod stays out of the initial bundle.
           send: (request) => import("./transport").then((m) => m.postSync(request)),
           checkVersion: contractCheck(),
+          // A consent whose first sending failed is sent again before the next sync; only once
+          // the session is known to be this account's, never on the last one's offline reopen.
+          beforeSend: async () => {
+            if (signedIn.current) await recordKeptConsent(userId);
+          },
           onApplied: () => void queryClient.invalidateQueries({ queryKey: ["local", userId] }),
           // Once a sync has landed, forgotten sessions are closed: judged on stale sets, a session would be wrongly removed.
           onSynced: async () => {
@@ -97,8 +143,40 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             engine.schedule();
           },
         });
+        // Deleted elsewhere: every tab is told first, so none reopens what is erased here.
+        const unsubscribe = engine.subscribe(() => {
+          if (engine.status() !== "deleted" || cancelled) return;
+          void erase();
+        });
+        async function erase() {
+          const told = channel();
+          told?.postMessage({ deleted: userId });
+          told?.close();
+          cancelled = true;
+          close();
+          setErased(userId!);
+          queryClient.setQueryData(["me"], null);
+          try {
+            await deleteDB(accountDbName(userId!));
+          } catch (error) {
+            console.error(
+              "account: erase failed:",
+              error instanceof Error ? error.name : "unknown",
+            );
+          }
+          clearLastUser();
+          try {
+            await caches.delete(MEDIA_CACHE);
+          } catch {
+            // No Cache Storage: no loops kept.
+          }
+        }
+        // Signed in with a consent kept from before the sign-in: recorded before the first sync.
+        if (signedIn.current) await recordKeptConsent(userId);
+        if (cancelled) return db.close();
         const stop = engine.start();
         close = () => {
+          unsubscribe();
           stop();
           db.close();
         };
@@ -115,7 +193,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [userId, queryClient, reopen]);
 
   let account: Account;
-  if (!user)
+  if (erased !== null && !user) account = { kind: "signed-out", unreachable: false, deleted: true };
+  else if (!user)
     account = me.isPending ? { kind: "loading" } : { kind: "signed-out", unreachable: me.isError };
   else if (opened?.userId !== user.id) account = { kind: "loading" };
   else if (!("db" in opened)) account = { kind: "unavailable", user };

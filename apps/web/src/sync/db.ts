@@ -144,10 +144,11 @@ export const accountDbName = (userId: string) =>
   isNative() ? `belay.${userId}@${readInstance() ?? ""}` : `belay.${userId}`;
 
 // `onLost` fires when this connection is gone for good (closed for another tab's schema upgrade,
-// or terminated by the browser): every call on the handle would throw, so the caller reopens.
+// or terminated by the browser): every call on the handle would throw, so the caller reopens,
+// unless `deleted`: another tab is erasing the database, and reopening would create it again.
 export async function openAccountDb(
   userId: string,
-  { onLost }: { onLost?: () => void } = {},
+  { onLost }: { onLost?: (lost?: { deleted: true }) => void } = {},
 ): Promise<AccountDb> {
   return openDB<BelaySchema>(accountDbName(userId), 5, {
     // Each step adds stores and keeps every value and the queue of the earlier versions. A tab
@@ -203,7 +204,7 @@ export async function openAccountDb(
     // A future schema bump in another tab must not hang on this connection.
     blocking(_current, _blocked, event) {
       (event.target as IDBDatabase).close();
-      onLost?.();
+      onLost?.(event.newVersion === null ? { deleted: true } : undefined);
     },
     // The browser may terminate the connection (storage cleared, disk pressure).
     terminated() {

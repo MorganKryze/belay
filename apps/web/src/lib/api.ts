@@ -2,7 +2,60 @@ import { clearLastUser } from "@/sync/last-user";
 import { MEDIA_CACHE, writeMedia } from "./media-flag";
 import { apiFetch, isNative, nativeSession, readInstance } from "./platform";
 
-export type Me = { id: string; displayName: string; media?: boolean };
+import type { KeptConsent } from "./consent";
+
+// `consent`: the notice version and time the server holds for this account, if any;
+// `consentVersion`: the instance's current notice.
+export type Me = {
+  id: string;
+  displayName: string;
+  media?: boolean;
+  consent?: KeptConsent | null;
+  consentVersion?: number;
+};
+
+// Public: read before any sign-in, for the consent screen.
+export type Instance = { consentVersion: number; privacy?: Record<string, unknown> };
+
+export async function fetchInstance(): Promise<Instance> {
+  const res = await apiFetch("/api/instance");
+  if (!res.ok) throw new Error(`GET /api/instance: ${res.status}`);
+  const body = (await res.json()) as Partial<Instance>;
+  if (typeof body.consentVersion !== "number")
+    throw new Error("GET /api/instance: no consent version");
+  return { consentVersion: body.consentVersion, privacy: body.privacy };
+}
+
+const postJson = (path: string, body: unknown) =>
+  apiFetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+// 204 when recorded, or already recorded for that version. 409: the instance's notice is not the
+// one the person read. 410: the account is deleted. Anything else, the network included, leaves
+// it kept for the next try.
+export async function postConsent(
+  kept: KeptConsent,
+): Promise<"recorded" | "outdated" | "deleted" | "unreached"> {
+  try {
+    const res = await postJson("/api/consent", { version: kept.version, at: kept.at });
+    if (res.status === 204) return "recorded";
+    if (res.status === 409) return "outdated";
+    if (res.status === 410) return "deleted";
+  } catch {
+    // Offline: retried before the next sync.
+  }
+  return "unreached";
+}
+
+// Erases the account on the server. 410 means it is already gone: a retry after a lost 204.
+export async function deleteAccount(): Promise<void> {
+  const res = await postJson("/api/me/delete", {});
+  if (res.status !== 204 && res.status !== 410)
+    throw new Error(`POST /api/me/delete: ${res.status}`);
+}
 
 export async function fetchMe(): Promise<Me | null> {
   // The app has no instance address yet: there is nobody to ask.
