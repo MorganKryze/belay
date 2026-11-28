@@ -21,11 +21,14 @@ import { isNative } from "@/lib/platform";
 // What an instance tells about itself before anyone signs in (`/api/instance`).
 export type Notice = {
   version: number;
+  operatorName: string | null;
   operator: string | null;
   contact: string | null;
   support: string | null;
   location: string | null;
   backupDays: number | null;
+  sessionTtlDays: number | null;
+  sessionMaxDays: number | null;
 };
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
@@ -42,48 +45,59 @@ export async function readNotice(origin: string): Promise<Notice> {
   const p = (
     typeof body.privacy === "object" && body.privacy !== null ? body.privacy : {}
   ) as Record<string, unknown>;
-  const days = p.backupDays;
+  const days = (v: unknown, min: number) =>
+    typeof v === "number" && Number.isInteger(v) && v >= min ? v : null;
   return {
     version: body.consentVersion,
+    operatorName: text(p.operatorName),
     operator: text(p.operator),
     contact: text(p.contact),
     support: text(p.support),
     location: text(p.location),
-    backupDays: typeof days === "number" && Number.isInteger(days) && days >= 0 ? days : null,
+    backupDays: days(p.backupDays, 0),
+    sessionTtlDays: days(p.sessionTtlDays, 1),
+    sessionMaxDays: days(p.sessionMaxDays, 1),
   };
 }
 
 // A contact as the server serves it: a mailto: address or an https URL. Read again here, since the
-// app's instance is whatever was typed: any other scheme stays plain text, never a link.
-export function Contact({ value }: { value: string }) {
-  const { t } = useTranslation();
+// app's instance is whatever was typed: any other scheme is no link, and is shown as plain text.
+export function parseContact(value: string): { href: string; label: string; web: boolean } | null {
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    return <>{value}</>;
+    return null;
   }
-  let label: string | null = null;
   if (url.protocol === "mailto:") {
     try {
-      label = decodeURIComponent(url.pathname);
+      return { href: url.href, label: decodeURIComponent(url.pathname), web: false };
     } catch {
-      label = null; // a malformed escape (mailto:%E0) stays plain text
+      return null; // a malformed escape (mailto:%E0) stays plain text
     }
-  } else if (url.protocol === "https:" && url.hostname !== "") {
-    label = `${url.host}${url.pathname === "/" ? "" : url.pathname}`;
   }
-  if (label === null) return <>{value}</>;
-  const web = url.protocol === "https:";
+  if (url.protocol === "https:" && url.hostname !== "")
+    return {
+      href: url.href,
+      label: `${url.host}${url.pathname === "/" ? "" : url.pathname}`,
+      web: true,
+    };
+  return null;
+}
+
+export function Contact({ value }: { value: string }) {
+  const { t } = useTranslation();
+  const link = parseContact(value);
+  if (link === null) return <>{value}</>;
   return (
     <a
-      href={url.href}
+      href={link.href}
       rel="noopener noreferrer"
-      {...(web && { target: "_blank" })}
+      {...(link.web && { target: "_blank" })}
       className="text-primary underline dark:text-primary-ink"
     >
-      {label}
-      {web && <span className="sr-only"> {t("consent.newTab")}</span>}
+      {link.label}
+      {link.web && <span className="sr-only"> {t("consent.newTab")}</span>}
     </a>
   );
 }
