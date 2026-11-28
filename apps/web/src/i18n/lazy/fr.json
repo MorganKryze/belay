@@ -1086,8 +1086,8 @@
     "filesHint": "Ils sont sur ton appareil",
     "lockedTitle": "Tu ne peux plus te connecter ?",
     "locked": "Écris à l’opérateur : il supprime le compte pour toi",
-    "offline_one": "Un appareil resté hors ligne plus de {{count}} jour garde la sienne : efface-la depuis cet appareil.",
-    "offline_other": "Un appareil resté hors ligne plus de {{count}} jours garde la sienne : efface-la depuis cet appareil.",
+    "offline_one": "Un appareil resté hors ligne plus de {{count}} jour garde la sienne : efface-la sur cet appareil-là.",
+    "offline_other": "Un appareil resté hors ligne plus de {{count}} jours garde la sienne : efface-la sur cet appareil-là.",
     "log": "Une ligne dans le journal de l’instance",
     "logHint": "« account deleted », l’identifiant interne du compte et l’heure, rien d’autre sur toi : elle sert à effacer de nouveau ton compte si une sauvegarde est restaurée"
   }
