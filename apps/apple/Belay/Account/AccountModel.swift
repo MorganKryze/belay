@@ -33,6 +33,23 @@ final class AccountModel {
         case local(LocalAccount)
     }
 
+    /// The notice an instance asks consent to, before the step it leads to.
+    struct ConsentAsk: Equatable {
+        enum Next: Equatable {
+            /// The first sign-in at the address just checked.
+            case signIn
+            /// « Se reconnecter » after the token was refused.
+            case reconnect
+            /// An account signed in before consent was asked, which the instance now holds back.
+            case record
+        }
+
+        let instance: Instance
+        /// Nil when the instance did not serve it: the screen offers a retry.
+        let notice: Notice?
+        let next: Next
+    }
+
     private(set) var state: State = .signedOut(nil) {
         didSet { followState() }
     }
@@ -51,6 +68,10 @@ final class AccountModel {
     private(set) var media: Bool
     /// The loops of the open store's account; nil while none is open.
     private(set) var loops: Loops?
+    /// The notice shown now, over the sign-in or the app; nil while none is.
+    private(set) var consentAsk: ConsentAsk?
+    /// « J'accepte » or « Réessayer » is under way: the screen shows it working.
+    private(set) var accepting = false
 
     /// Whom the open store and its sync were opened for. Another person, instance or token closes
     /// both first, so one account's queue never goes out under another's token.
@@ -70,6 +91,8 @@ final class AccountModel {
     private let path = NWPathMonitor()
 
     private let session: StoredSession
+    /// The consents tapped on this phone, kept until each instance records them.
+    private let consent: ConsentKeeper
     private let http: HTTPClient
     private let sheet: SignInSheet
     private let defaults: UserDefaults
@@ -93,6 +116,7 @@ final class AccountModel {
         health: any HealthWriting = HealthKitWriter(), watch: any WatchPublishing = NoWatch()
     ) {
         session = StoredSession(store: secrets, defaults: defaults)
+        consent = ConsentKeeper(defaults: defaults)
         self.http = http
         self.sheet = sheet
         self.defaults = defaults
@@ -169,6 +193,10 @@ final class AccountModel {
         guard case .signedOut = state else { return }
         let local = LocalAccount.make(now: Date())
         erasedLocal = false
+        // A server session kept from before, say a sign-in that met its instance unreachable, goes:
+        // an erase of the local account and a relaunch must never sign back into it.
+        forget()
+        defaults.removeObject(forKey: StoredInstance.key)
         defaults.set(local.id, forKey: StoredLocal.key)
         state = .local(local)
     }
@@ -215,12 +243,19 @@ final class AccountModel {
             transport: HTTPTransport(instance: account.instance, token: account.token, client: http),
             // The same cookieless client, asked without the token: the version is public.
             probe: HTTPVersionProbe(instance: account.instance, client: http),
+            consent: ConsentSender(
+                keeper: consent, userId: account.userId, token: account.token, instance: account.instance, client: http),
             onLanded: { [weak self] in await self?.landed(store) })
         self.engine = engine
         following = Task { [weak self] in
             for await status in engine.statuses() {
                 guard let self else { return }
                 syncStatus = status.noticed(after: syncStatus)
+                // The instance holds the queue until it records a consent: the notice is asked here,
+                // over whatever screen is open.
+                if status == .consentRequired, consentAsk == nil, case .signedIn(account) = state {
+                    Task { await self.askConsent(at: account.instance, then: .record) }
+                }
             }
         }
         Task { await engine.sync() }
@@ -453,6 +488,11 @@ final class AccountModel {
     /// owner, and the refused token is then ended on the instance; a sheet closed or a sign-in that
     /// fails leaves all of it as it was, the notice still offering to try again.
     func reconnect() async {
+        guard case .signedIn(let account) = state, !reconnecting, consentAsk == nil else { return }
+        await askConsent(at: account.instance, then: .reconnect)
+    }
+
+    private func renew() async {
         guard case .signedIn(let account) = state, !reconnecting else { return }
         reconnecting = true
         defer { reconnecting = false }
@@ -502,6 +542,9 @@ final class AccountModel {
         defaults.string(forKey: StoredInstance.key).flatMap { Instance(storedOrigin: $0) }
     }
 
+    /// The instance's full privacy page, opened from Réglages › Compte; nil with no instance kept.
+    var privacyPage: URL? { storedInstance?.origin.appending(path: "privacy") }
+
     /// The address to show in the field: the last instance, without its https://.
     var lastAddress: String {
         guard let origin = storedInstance?.origin.absoluteString else { return "" }
@@ -533,6 +576,64 @@ final class AccountModel {
             state = .signedOut(nil)
             return
         }
+        // Every sign-in passes the notice first: nothing opens the sheet without a tap kept.
+        state = .signedOut(nil)
+        await askConsent(at: instance, then: .signIn)
+    }
+
+    /// The notice `instance` serves, shown before `next`; a tap kept for its version goes on at
+    /// once. An account the instance holds back is always asked: its kept tap, if any, was not taken.
+    private func askConsent(at instance: Instance, then next: ConsentAsk.Next) async {
+        let notice = await Instance.notice(at: instance, using: http)
+        if let notice, next != .record, !consent.asks(notice, at: instance) {
+            return await go(next, at: instance)
+        }
+        consentAsk = ConsentAsk(instance: instance, notice: notice, next: next)
+    }
+
+    /// « J'accepte »: the tap is kept for the instance, then the step goes on; the screen stays,
+    /// working, until it has.
+    func acceptConsent() async {
+        guard let ask = consentAsk, let notice = ask.notice, !accepting else { return }
+        accepting = true
+        consent.accept(notice, at: ask.instance, on: Date())
+        await go(ask.next, at: ask.instance)
+        accepting = false
+        if consentAsk == ask { consentAsk = nil }
+    }
+
+    /// « Refuser »: back to the address, any earlier tap for this instance forgotten, nothing sent.
+    /// An account signed in from before is signed out on this phone, its data kept here and on the
+    /// instance.
+    func refuseConsent() async {
+        guard let ask = consentAsk, !accepting else { return }
+        consentAsk = nil
+        consent.forget(at: ask.instance)
+        if ask.next == .record { await signOut() }
+    }
+
+    /// The instance did not serve its notice: asked again.
+    func retryConsent() async {
+        guard let ask = consentAsk, ask.notice == nil, !accepting else { return }
+        accepting = true
+        consentAsk = nil
+        await askConsent(at: ask.instance, then: ask.next)
+        accepting = false
+    }
+
+    private func go(_ next: ConsentAsk.Next, at instance: Instance) async {
+        switch next {
+        case .signIn: await authorize(at: instance)
+        case .reconnect: await renew()
+        // The engine sends the kept tap before its run, then the queue goes.
+        case .record: if let engine { await engine.sync() }
+        }
+    }
+
+    /// The instance's sign-in in the system's sheet, once its notice is accepted.
+    private func authorize(at instance: Instance) async {
+        if case .signingIn = state { return }
+        state = .signingIn
         let token: String
         switch await SignInFlow.authorize(at: instance, using: http, open: openSheet) {
         case .success(let earned): token = earned

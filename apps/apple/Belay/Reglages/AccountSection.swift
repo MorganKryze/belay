@@ -1,6 +1,5 @@
 import BelayCore
 import os
-import SafariServices
 import SwiftUI
 
 /// Réglages' Compte: the name the instance gives and its address, with no participle that would
@@ -13,6 +12,7 @@ struct AccountSection: View {
     /// What the queue holds now; throws when the store cannot say.
     let pending: () throws -> Int
     @State private var asking = false
+    @State private var privacy = false
     /// What waits to be sent when the person asked; nil when the store could not say.
     @State private var waiting: Int?
 
@@ -30,6 +30,25 @@ struct AccountSection: View {
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("account-line")
+            if let page = account.privacyPage {
+                Button { privacy = true } label: {
+                    HStack(spacing: 12) {
+                        Label { Text("Confidentialité", tableName: "Account") } icon: { Image(systemName: "hand.raised") }
+                            .foregroundStyle(.ink)
+                        Spacer(minLength: 8)
+                        Image(systemName: "arrow.up.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.muted)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("La page de cette instance", tableName: "Account"))
+                .accessibilityIdentifier("account-privacy")
+                .sheet(isPresented: $privacy) { SafariPage(url: page).ignoresSafeArea() }
+            }
             Button(role: .destructive, action: ask) {
                 Text("Se déconnecter", tableName: "Account").frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -165,7 +184,7 @@ struct LocalAccountSection: View {
         }
         .headerProminence(.increased)
         .listRowBackground(Color.surface)
-        .sheet(isPresented: $privacy) { SafariSheet(url: Self.privacyText).ignoresSafeArea() }
+        .sheet(isPresented: $privacy) { SafariPage(url: Self.privacyText).ignoresSafeArea() }
         .alert(Text("Effacer toutes les données de cet appareil\u{202F}?", tableName: "Account"), isPresented: $erasing) {
             Button(role: .cancel) {} label: { Text("Annuler", tableName: "Account") }
             Button(role: .destructive) { account.eraseLocal() } label: { Text("Effacer", tableName: "Account") }
@@ -193,12 +212,4 @@ struct LocalAccountSection: View {
         .frame(maxWidth: .infinity, minHeight: 44)
         .contentShape(.rect)
     }
-}
-
-/// Safari's own sheet on `url`: the page reads in the app, with Safari's reader and its share.
-private struct SafariSheet: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }

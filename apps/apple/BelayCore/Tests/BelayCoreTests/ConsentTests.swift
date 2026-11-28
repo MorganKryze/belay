@@ -216,3 +216,33 @@ private func notice(_ version: Int) -> Notice {
     #expect(keeper.kept(for: instance) == KeptConsent(version: 1, at: tapped, postedFor: nil))
   }
 }
+
+@Suite struct ConsentRefusalAndContactTests {
+  @Test func refusingForgetsAnOlderKeptTap() {
+    let keeper = keeper()
+    keeper.accept(notice(2), at: instance, on: tapped)
+    keeper.forget(at: instance)
+    #expect(keeper.kept(for: instance) == nil)
+    #expect(keeper.asks(notice(2), at: instance))
+  }
+
+  @Test func anEmailIsShownWithoutItsSchemeAndLinkedAsMail() {
+    let mail = Contact("mailto:privacy@example.org")
+    #expect(mail.shown == "privacy@example.org")
+    #expect(mail.link == URL(string: "mailto:privacy@example.org"))
+    let bare = Contact("privacy@example.org")
+    #expect(bare.shown == "privacy@example.org")
+    #expect(bare.link == URL(string: "mailto:privacy@example.org"))
+  }
+
+  @Test func onlyHttpsAndMailAreLinked() {
+    let page = Contact("https://example.org/aide")
+    #expect(page.shown == "https://example.org/aide")
+    #expect(page.link == URL(string: "https://example.org/aide"))
+    for plain in ["http://example.org", "javascript:alert(1)", "tel:+33100000000", "Le club, 3 rue du Roc"] {
+      let contact = Contact(plain)
+      #expect(contact.shown == plain)
+      #expect(contact.link == nil, "\(plain)")
+    }
+  }
+}

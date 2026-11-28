@@ -29,6 +29,40 @@ public struct Privacy: Sendable, Equatable, Codable {
   }
 }
 
+/// An operator's contact as the instance serves it, an e-mail or an address, ready to show: an
+/// e-mail without its `mailto:`, linked as mail; an https page linked as it is. Any other scheme,
+/// or plain words, is shown as text and never opened: the instance's value is not trusted to be safe.
+public struct Contact: Sendable, Equatable {
+  public let shown: String
+  public let link: URL?
+
+  public init(_ served: String) {
+    let value = served.trimmingCharacters(in: .whitespacesAndNewlines)
+    let lower = value.lowercased()
+    if lower.hasPrefix("mailto:") {
+      let address = String(value.dropFirst("mailto:".count))
+      shown = address
+      link = Self.isMail(address) ? URL(string: "mailto:\(address)") : nil
+    } else if Self.isMail(value) {
+      shown = value
+      link = URL(string: "mailto:\(value)")
+    } else if lower.hasPrefix("https://"), let url = URL(string: value), url.host() != nil {
+      shown = value
+      link = url
+    } else {
+      shown = value
+      link = nil
+    }
+  }
+
+  /// One @ between two parts with no space, no scheme and no separator a URL would read.
+  private static func isMail(_ value: String) -> Bool {
+    let parts = value.split(separator: "@", omittingEmptySubsequences: false)
+    guard parts.count == 2, !parts[0].isEmpty, parts[1].contains(".") else { return false }
+    return !value.contains(where: { $0.isWhitespace || ":/?#".contains($0) })
+  }
+}
+
 /// A consent given on this phone to one instance's notice: its version and the time of the tap. It
 /// stays only until the server records it; `postedFor` names an account it was already sent for.
 public struct KeptConsent: Sendable, Equatable, Codable {
@@ -79,6 +113,11 @@ public struct ConsentKeeper: @unchecked Sendable {
   /// « J'accepte » tapped on `notice` at `date`, before sign-in.
   public func accept(_ notice: Notice, at instance: Instance, on date: Date) {
     keep(KeptConsent(version: notice.version, at: date, postedFor: nil), for: instance)
+  }
+
+  /// « Refuser » tapped: a tap kept from an earlier visit goes too, so nothing is sent for it.
+  public func forget(at instance: Instance) {
+    keep(nil, for: instance)
   }
 
   func keep(_ consent: KeptConsent?, for instance: Instance) {

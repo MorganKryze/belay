@@ -521,6 +521,226 @@
           }
         }
       }
+    },
+    "Ton accord": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your consent"
+          }
+        }
+      }
+    },
+    "Pour synchroniser tes appareils, Belay enregistre tes données de santé sur cette instance. Rien n’est envoyé avant ton accord.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To sync your devices, Belay stores your health data on this instance. Nothing is sent before you agree."
+          }
+        }
+      }
+    },
+    "Ce qui est enregistré": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What is stored"
+          }
+        }
+      }
+    },
+    "Pesées, mensurations, apports, séances, séries, activités, pas et compléments.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weigh-ins, measurements, intake, sessions, sets, activities, steps and supplements."
+          }
+        }
+      }
+    },
+    "Qui peut les voir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who can see it"
+          }
+        }
+      }
+    },
+    "Toi. La personne qui gère l’instance peut techniquement les lire et s’engage à ne pas le faire. Aucun tiers, aucune publicité.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You. The person who runs the instance can technically read it and commits not to. No third party, no advertising."
+          }
+        }
+      }
+    },
+    "Où": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where"
+          }
+        }
+      }
+    },
+    "Combien de temps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long"
+          }
+        }
+      }
+    },
+    "Tes droits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your rights"
+          }
+        }
+      }
+    },
+    "Exporter ou supprimer tes données à tout moment dans Réglages. Retirer ton accord, c’est supprimer ton compte.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export or delete your data at any time in Settings. Withdrawing your consent means deleting your account."
+          }
+        }
+      }
+    },
+    "La page complète de cette instance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This instance’s full page"
+          }
+        }
+      }
+    },
+    "Retirer ton accord plus tard, c’est supprimer ton compte.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdrawing your consent later means deleting your account."
+          }
+        }
+      }
+    },
+    "J’accepte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I agree"
+          }
+        }
+      }
+    },
+    "Refuser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decline"
+          }
+        }
+      }
+    },
+    "Un instant…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One moment…"
+          }
+        }
+      }
+    },
+    "Impossible de lire les conditions de cette instance. Vérifie ta connexion et réessaie.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This instance’s terms could not be read. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "Gérée par %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run by %@"
+          }
+        }
+      }
+    },
+    "Gérée par %@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run by %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "Tant que ton compte existe, puis le temps des sauvegardes, non renseigné par l’opérateur de cette instance.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While your account exists, then for the backups’ time, not given by this instance’s operator."
+          }
+        }
+      }
+    },
+    "Tant que ton compte existe, puis %lld jours au plus dans les sauvegardes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While your account exists, then %lld days at most in the backups."
+          }
+        }
+      }
+    },
+    "Non renseigné par l’opérateur de cette instance.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not given by this instance’s operator."
+          }
+        }
+      }
+    },
+    "La page de cette instance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This instance’s page"
+          }
+        }
+      }
     }
   }
 }

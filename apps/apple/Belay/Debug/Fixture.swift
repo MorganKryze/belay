@@ -86,6 +86,16 @@ import WebKit
 /// before anything was published, and what it would
 /// be handed, « session|<host> » or « signedOut »: never a token, an id or a name.
 ///
+/// `-BelayConsent none|kept|outdated` stands an instance that holds no consent for the account, so
+/// each sync meets 403 until one is sent: with nothing kept on the phone, with a tap to its notice
+/// kept, or with a tap to an older notice, which the instance refuses. Without it the instance
+/// holds the account's consent. Its notice is version 1, run by « Club du Rocher ».
+/// `staleUnreachable` keeps a token no owner was named for, with its address, on an instance whose
+/// `/api/me` is never reached, so the launch stays signed out on the sign-in.
+/// The probes `debug-sheet` count the sign-in sheets opened, `debug-consent` say the tap kept and
+/// whether the instance holds a consent, « kept·<version|none> server·<yes|no> », `debug-stale`
+/// what of a server session is kept, « token·<yes|no> address·<yes|no> ».
+///
 /// `oldWebData` stands for the launch before the update: `doneToday`'s store, with a cookie, local
 /// storage and a database in the web view's data, and the erase not run, so the next launch, on
 /// `keep`, is the first after the update.
@@ -104,7 +114,7 @@ enum Fixture {
             preconditionFailure("the fixture's defaults do not open")
         }
         let folder = URL.cachesDirectory.appending(path: "BelayFixture", directoryHint: .isDirectory)
-        let secrets = FixtureSecrets()
+        let secrets = Self.secrets
         let session = StoredSession(store: secrets, defaults: defaults)
         // A fixture that cannot set itself up must stop the test run, not pass on another state.
         do {
@@ -153,6 +163,9 @@ enum Fixture {
                 defaults.removeObject(forKey: StoredLocal.key)
                 defaults.removeObject(forKey: consentKey)
             }
+            if let kept = consentMode.flatMap({ ["kept": 1, "outdated": 0][$0] }), let instance = Instance(storedOrigin: origin) {
+                ConsentKeeper(defaults: defaults).accept(Notice(version: kept, privacy: noticePrivacy), at: instance, on: .now)
+            }
             if localModes.contains(mode) {
                 let id = LocalAccount.make(now: .now).id
                 defaults.set(id, forKey: StoredLocal.key)
@@ -190,7 +203,7 @@ enum Fixture {
             }
             if mode != "signedOut", mode != "welcome", !local || stale {
                 try session.keep(origin: origin, token: "fixture-token")
-                if mode != "refusedAtOpen" {
+                if mode != "refusedAtOpen", mode != "staleUnreachable" {
                     session.remember(userId: userId, displayName: "Ada", media: mode != "mediaStale")
                 }
                 // A session from before the instance named its owner: `/api/me` names Ada.
@@ -202,7 +215,7 @@ enum Fixture {
         let health = UserDefaults.standard.string(forKey: "BelayHealth")
         let api = apiVersion()
         let client = FixtureClient(
-            refusesSync: mode == "expired", refusesMe: mode == "refusedAtOpen", answersSync: health == "allowed" || api.set, api: api.version,
+            refusesSync: mode == "expired", refusesMe: mode == "refusedAtOpen", meUnreachable: mode == "staleUnreachable", answersSync: health == "allowed" || api.set, api: api.version,
             loops: FixtureLoops(mode: mode))
         let loops = loopsFolder
         let watch: any WatchPublishing = recordedWatch ?? NoWatch()
@@ -264,6 +277,19 @@ enum Fixture {
     private static let localModes: Set = ["local", "localForgotten", "localForgetting", "localStaleSession", "localOrphans"]
     /// The fixture instance's kept consent, as an instance's sign-in keeps it.
     nonisolated static let consentKey = "consent.\(origin)"
+    /// The page Safari's sheet last opened, for `debug-page`; empty before any.
+    nonisolated static let shownPage = Mutex("")
+    /// The fixture's Keychain, one per launch, read by the stale session's probe.
+    nonisolated fileprivate static let secrets = FixtureSecrets()
+    /// `-BelayConsent`'s mode; nil for an instance that holds the account's consent.
+    nonisolated fileprivate static var consentMode: String? {
+        guard let mode = UserDefaults.standard.string(forKey: "BelayConsent") else { return nil }
+        guard ["none", "kept", "outdated"].contains(mode) else { preconditionFailure("-BelayConsent does not read: \(mode)") }
+        return mode
+    }
+    nonisolated fileprivate static let noticePrivacy = Privacy(
+        operator: "Club du Rocher", contact: "mailto:contact@belay.example", support: "https://belay.example/aide",
+        location: "France", backupDays: 30)
 
     /// A session started and left open, past the limit or 40 s short of it, with the weigh-in
     /// import on, so a closing and an import can each be seen.
@@ -881,7 +907,43 @@ enum Fixture {
                     .accessibilityElement()
                     .accessibilityIdentifier("debug-network")
                     .accessibilityValue(String(FixtureClient.requests.withLock { $0 }))
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-sheet")
+                    .accessibilityValue(String(FixtureSheet.opened.withLock { $0 }))
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-consent")
+                    .accessibilityValue(Self.consent())
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-stale")
+                    .accessibilityValue(Self.stale())
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-page")
+                    .accessibilityValue(shownPage.withLock { $0 })
             }
+        }
+
+        private static var defaults: UserDefaults? { UserDefaults(suiteName: "belay.fixture") }
+
+        private static func consent() -> String {
+            let kept = defaults.flatMap { defaults in
+                Instance(storedOrigin: origin).flatMap { ConsentKeeper(defaults: defaults).kept(for: $0) }
+            }
+            let server = FixtureClient.consentHeld.withLock { $0 } ?? (consentMode == nil)
+            return "kept·\(kept.map { String($0.version) } ?? "none") server·\(server ? "yes" : "no")"
+        }
+
+        private static func stale() -> String {
+            let token = secrets.read(origin: origin) != nil
+            let address = defaults?.string(forKey: StoredInstance.key) != nil
+            return "token·\(token ? "yes" : "no") address·\(address ? "yes" : "no")"
         }
     }
 
@@ -1282,8 +1344,12 @@ private nonisolated struct FixtureClient: HTTPClient {
     static let versionChecks = Mutex(0)
     /// Read by the probe: every request sent, to any host, for local mode's count of none.
     static let requests = Mutex(0)
+    /// Whether the instance holds the account's consent; nil until a consent is sent, read then from
+    /// `-BelayConsent`.
+    static let consentHeld = Mutex<Bool?>(nil)
     let refusesSync: Bool
     let refusesMe: Bool
+    let meUnreachable: Bool
     let answersSync: Bool
     let api: Int?
     let loops: FixtureLoops
@@ -1301,7 +1367,18 @@ private nonisolated struct FixtureClient: HTTPClient {
         let answer: String
         var status = 200
         if request.url?.path() == "/api/instance" { Self.versionChecks.withLock { $0 += 1 } }
+        let held = Self.consentHeld.withLock { $0 } ?? (Fixture.consentMode == nil)
         switch request.url?.path() {
+        case "/api/sync" where !held:
+            answer = #"{"error":"consent_required"}"#
+            status = 403
+        case "/api/consent" where Fixture.consentMode == "outdated" && !held:
+            answer = #"{"error":"consent_version"}"#
+            status = 409
+        case "/api/consent":
+            Self.consentHeld.withLock { $0 = true }
+            answer = ""
+            status = 204
         case "/api/sync" where refusesSync:
             answer = "{}"
             status = 401
@@ -1309,8 +1386,10 @@ private nonisolated struct FixtureClient: HTTPClient {
             answer = #"{"cursor":"fixture","workouts":[],"sets":[],"activities":[],"rejected":[],"hasMore":false}"#
         case "/api/instance":
             guard let api else { throw URLError(.timedOut) }
-            answer = #"{"app":"belay","api":\#(api),"origin":"\#(Fixture.origin)"}"#
+            let privacy = String(decoding: try JSONEncoder().encode(Fixture.noticePrivacy), as: UTF8.self)
+            answer = #"{"app":"belay","api":\#(api),"origin":"\#(Fixture.origin)","consentVersion":1,"privacy":\#(privacy)}"#
         case "/auth/native/token": answer = #"{"token":"fixture-token"}"#
+        case "/api/me" where meUnreachable: throw URLError(.notConnectedToInternet)
         case "/api/me" where refusesMe:
             answer = "{}"
             status = 401
@@ -1434,7 +1513,11 @@ private nonisolated struct FixtureHealth: HealthWriting {
 
 /// The sign-in sheet, answered at once with a code the fixture's instance takes.
 private struct FixtureSheet: SignInSheet {
+    /// Read by the probe: a test sees no sheet opened before the notice is accepted.
+    static let opened = Mutex(0)
+
     func open(_ url: URL) async -> Result<URL, SignInFailure> {
+        Self.opened.withLock { $0 += 1 }
         guard let callback = URL(string: "\(SignInFlow.callbackScheme)://signin?code=fixture") else {
             return .failure(.failed)
         }

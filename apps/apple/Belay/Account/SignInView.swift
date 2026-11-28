@@ -75,6 +75,13 @@ struct SignInView: View {
                 .accessibilityIdentifier("signin-submit")
             }
         }
+        // The notice comes next, before any sign-in; going back from it is « Refuser ».
+        .navigationDestination(isPresented: Binding(
+            get: { !account.opensTheApp && account.consentAsk != nil },
+            set: { shown in if !shown { Task { await account.refuseConsent() } } }
+        )) {
+            if let ask = account.consentAsk { ConsentView(account: account, ask: ask) }
+        }
         .onAppear {
             if address.isEmpty { address = account.lastAddress }
         }
