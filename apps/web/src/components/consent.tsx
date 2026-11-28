@@ -19,10 +19,11 @@ import { keepConsent } from "@/lib/consent";
 import { isNative } from "@/lib/platform";
 
 // What an instance tells about itself before anyone signs in (`/api/instance`).
-type Notice = {
+export type Notice = {
   version: number;
   operator: string | null;
   contact: string | null;
+  support: string | null;
   location: string | null;
   backupDays: number | null;
 };
@@ -31,7 +32,7 @@ const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !
 
 // Asked of the instance named, never of the stored one: in the app, the address is not kept until
 // the person has agreed.
-async function readNotice(origin: string): Promise<Notice> {
+export async function readNotice(origin: string): Promise<Notice> {
   const res = await fetch(isNative() ? `${origin}/api/instance` : "/api/instance", {
     credentials: isNative() ? "omit" : "same-origin",
   });
@@ -46,6 +47,7 @@ async function readNotice(origin: string): Promise<Notice> {
     version: body.consentVersion,
     operator: text(p.operator),
     contact: text(p.contact),
+    support: text(p.support),
     location: text(p.location),
     backupDays: typeof days === "number" && Number.isInteger(days) && days >= 0 ? days : null,
   };
@@ -53,7 +55,7 @@ async function readNotice(origin: string): Promise<Notice> {
 
 // A contact as the server serves it: a mailto: address or an https URL. Read again here, since the
 // app's instance is whatever was typed: any other scheme stays plain text, never a link.
-function Contact({ value }: { value: string }) {
+export function Contact({ value }: { value: string }) {
   const { t } = useTranslation();
   let url: URL;
   try {

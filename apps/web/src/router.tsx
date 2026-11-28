@@ -165,6 +165,17 @@ const consentRoute = createRoute({
     returnTo: safeReturnTo(search.returnTo),
   }),
 });
+// The instance's public pages: read signed out, linked from the stores and the consent screen.
+const privacyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/privacy",
+  component: lazyRouteComponent(() => import("./routes/privacy"), "PrivacyPage"),
+});
+const deleteAccountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/delete-account",
+  component: lazyRouteComponent(() => import("./routes/delete-account"), "DeleteAccountPage"),
+});
 const toolsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/tools",
@@ -203,6 +214,8 @@ export const routeTree = rootRoute.addChildren([
   supplementsRoute,
   healthRoute,
   consentRoute,
+  privacyRoute,
+  deleteAccountRoute,
   toolsRoute,
   equipmentRoute,
   toolRoute,
