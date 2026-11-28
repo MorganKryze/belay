@@ -86,8 +86,17 @@ export function InstanceSetup({ current, onCancel }: { current?: string; onCance
         ?.forget()
         .catch(() => {});
     }
-    // The app starts again on the stored instance, its token read before the first request.
-    location.replace("/");
+    // The tap is this sign-in's: the sheet opens now, and a success starts the app again on the
+    // stored instance. Not signed in, the tap is forgotten and the next sign-in asks again.
+    let result: Awaited<ReturnType<typeof import("./session").signIn>>;
+    try {
+      const { signIn } = await import("./session");
+      result = await signIn("/");
+    } catch {
+      result = "failed";
+    }
+    forgetConsent(origin);
+    location.replace(result === "cancelled" ? "/" : `/?signin=${result}`);
   }
 
   if (asking !== null) {

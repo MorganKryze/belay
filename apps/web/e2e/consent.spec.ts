@@ -18,6 +18,7 @@ const PRIVACY = {
 const notice = (page: Page) => page.getByRole("region", { name: "Ton accord" });
 const accept = (page: Page) => page.getByRole("button", { name: "J’accepte" });
 const refuse = (page: Page) => page.getByRole("button", { name: "Refuser" });
+const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Ton accord" });
 
 // Signed out in the browser: nobody's session, the instance's settings as given.
 async function signedOut(page: Page, privacy: Record<string, unknown> = PRIVACY) {
@@ -130,6 +131,28 @@ test("the Android app asks after the address, and Refuser goes back to it", asyn
   await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
 });
 
+test("the Android app's first run shows the notice once, from the address to the sheet", async ({
+  page,
+}) => {
+  await routeInstance(page, {
+    "/api/instance": {
+      json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1, privacy: PRIVACY },
+    },
+    "/api/me": { status: 401 },
+  });
+  await asAndroid(page, { instance: null });
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Adresse de l’instance" }).fill("belay.test");
+  await page.getByRole("button", { name: "Continuer" }).click();
+  await accept(page).click();
+  // The tap on the address step is the sign-in's own: the sheet opens with no second notice.
+  await expect.poll(() => sheetOpenedAt(page)).toContain(`${INSTANCE}/auth/native/start`);
+  await expect(heading(page)).toHaveCount(0);
+  // The sheet was closed: the next sign-in is a new one, and reads the notice again.
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await expect(heading(page)).toBeVisible();
+});
+
 for (const scheme of ["light", "dark"] as const) {
   for (const width of [360, 390, 1280]) {
     test(`axe violation: consent ${scheme} ${width}`, async ({ page }) => {
@@ -145,8 +168,6 @@ for (const scheme of ["light", "dark"] as const) {
     });
   }
 }
-
-const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Ton accord" });
 
 for (const path of [
   "/body",
