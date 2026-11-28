@@ -350,9 +350,9 @@ test.describe("on a page taller than the screen", () => {
   });
 });
 
-// Twelve preference rows outgrow 932 px: the check needs a screen the signed-out page fits.
-test.describe("signed out at 390 × 1040", () => {
-  test.use({ viewport: { width: 390, height: 1040 }, reducedMotion: "reduce" });
+// Twelve preference rows and the Aide group outgrow 1040 px: the check needs a screen the signed-out page fits.
+test.describe("signed out at 390 × 1160", () => {
+  test.use({ viewport: { width: 390, height: 1160 }, reducedMotion: "reduce" });
   test("signed out, the version line sits alone at the bottom", async ({ page }) => {
     await page.route("**/api/me", (r) => r.fulfill({ status: 401 }));
     await page.goto("/settings");

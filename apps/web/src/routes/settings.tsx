@@ -74,7 +74,7 @@ import { previewRestSound, readRestSound, setRestSound, type RestSound } from "@
 import { readTheme, setTheme, type Theme } from "@/lib/theme";
 import { readWeightUnit, setWeightUnit, type WeightUnit } from "@/lib/units";
 import { formatWeekday } from "@/lib/format";
-import { isNative, nativePlatform } from "@/lib/platform";
+import { isNative, platformName } from "@/lib/platform";
 import { useToday } from "@/lib/today";
 import { DataGroup, exportAccount } from "./settings/data-group";
 import { APP_VERSION, releaseUrl } from "@/lib/version";
@@ -297,13 +297,14 @@ export function Settings() {
         </Suspense>
       )}
 
+      <HelpGroup />
+
       {/* The page's end: sign-out and the version sit at the bottom of a page that fits, and
           follow the last group, 24 px under it at least, on a page that scrolls. */}
       <div className="mt-auto flex flex-col gap-4">
         {account.kind === "open" && <OpenAccountSettings account={account} />}
         {/* The local database never opened, so what is still waiting is unknown. */}
         {account.kind === "unavailable" && <SignOutGroup pending={null} />}
-        <HelpGroup />
         <VersionLine />
       </div>
     </section>
@@ -442,7 +443,7 @@ function HelpGroup() {
     queryFn: () => readNotice(origin),
     enabled: asking,
   }).data;
-  const platform = nativePlatform() ?? "web";
+  const platform = platformName();
   const mail = mailChoice(notice ?? null, import.meta.env.VITE_BELAY_SUPPORT ?? null, {
     subject: t("settings.reportMailSubject"),
     body: t("settings.reportMailBody", { version: APP_VERSION, platform }),
