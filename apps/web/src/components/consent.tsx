@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { STORED_DATA } from "@belay/shared/sync/stored";
 import { PageHeader } from "@/components/page-header";
 import { groupCard, groupSurface } from "@/components/surfaces";
 import { Button } from "@/components/ui/button";
@@ -133,7 +134,7 @@ function Row({
       <Icon aria-hidden className="mt-0.5 size-6 shrink-0 text-muted-foreground" />
       <div className="min-w-0">
         <p className="font-semibold">{title}</p>
-        <p className="text-(length:--text-secondary) text-muted-foreground">{children}</p>
+        <div className="text-(length:--text-secondary) text-muted-foreground">{children}</div>
       </div>
     </li>
   );
@@ -218,20 +219,17 @@ export function Consent({
             <div className="min-w-0 break-words">
               <p className="font-semibold">{new URL(origin).host}</p>
               <p className="text-(length:--text-secondary) text-muted-foreground">
-                {n.operator ? (
-                  <>
-                    {t("consent.operator")} <Contact value={n.operator} />
-                  </>
-                ) : (
-                  unset
-                )}
-                {n.contact && (
-                  <>
-                    {" · "}
-                    <Contact value={n.contact} />
-                  </>
-                )}
+                {t("consent.operator", { name: n.operatorName ?? unset })}
               </p>
+              {/* How to reach the controller, then the privacy contact, each on its own line. */}
+              {[...new Set([n.operator, n.contact])].map(
+                (reach) =>
+                  reach && (
+                    <p key={reach} className="text-(length:--text-secondary)">
+                      <Contact value={reach} />
+                    </p>
+                  ),
+              )}
             </div>
           </div>
           <p className="px-4 text-(length:--text-secondary) text-muted-foreground">
@@ -239,7 +237,15 @@ export function Consent({
           </p>
           <ul className={groupCard}>
             <Row icon={Heart} title={t("consent.whatTitle")}>
-              {t("consent.what")}
+              {/* The privacy page's own list, so the two can never say different things. */}
+              <ul
+                aria-label={t("consent.whatTitle")}
+                className="flex list-disc flex-col gap-1 pl-5"
+              >
+                {STORED_DATA.map((kind) => (
+                  <li key={kind}>{t(`privacy.stored.${kind}`)}</li>
+                ))}
+              </ul>
             </Row>
             <Row icon={Eye} title={t("consent.whoTitle")}>
               {t("consent.who")}

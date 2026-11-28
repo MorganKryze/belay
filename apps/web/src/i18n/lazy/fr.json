@@ -1127,11 +1127,10 @@
   },
   "consent": {
     "title": "Ton accord",
-    "operator": "Gérée par",
+    "operator": "Gérée par {{name}}",
     "unset": "Non renseigné par l’opérateur de cette instance.",
     "intro": "Pour synchroniser tes appareils, Belay enregistre tes données de santé sur cette instance. Rien n’est envoyé avant ton accord.",
     "whatTitle": "Ce qui est enregistré",
-    "what": "Pesées, mensurations, apports, séances, séries, activités, pas et compléments.",
     "whoTitle": "Qui peut les voir",
     "who": "Toi. La personne qui gère l’instance peut techniquement les lire et s’engage à ne pas le faire. Aucun tiers, aucune publicité.",
     "whereTitle": "Où",

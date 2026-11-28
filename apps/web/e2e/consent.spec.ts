@@ -7,6 +7,7 @@ test.use({ locale: "fr-FR" });
 
 // As the server serves them: each contact an https URL or a mailto: address, as the parser reads it.
 const PRIVACY = {
+  operatorName: "Camille Martin",
   operator: "https://camille.exemple.fr/",
   contact: "mailto:confidentialite@exemple.fr",
   support: "mailto:support@exemple.fr",
@@ -38,9 +39,16 @@ test("reads the instance's operator, contacts, place and retention before any si
   const logins = await signedOut(page);
   await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
   await expect(notice(page)).toBeVisible();
-  await expect(notice(page)).toContainText("Gérée par camille.exemple.fr");
-  await expect(notice(page)).toContainText("confidentialite@exemple.fr");
+  await expect(notice(page)).toContainText("Gérée par Camille Martin");
+  await expect(notice(page).getByRole("link", { name: "camille.exemple.fr" })).toBeVisible();
   await expect(notice(page)).toContainText("France, Roubaix (OVHcloud)");
+  // The same list as the instance's privacy page, every category of it.
+  const stored = notice(page).getByRole("list", { name: "Ce qui est enregistré" });
+  await expect(stored.getByRole("listitem")).toHaveCount(8);
+  await expect(stored).toContainText("un identifiant et un nom affiché");
+  await expect(stored).toContainText("Ton objectif de perte de poids");
+  await expect(stored).toContainText("Tes notes, en texte libre");
+  await expect(stored).toContainText("L’heure de ton accord");
   await expect(notice(page)).toContainText("puis 30 jours au plus dans les sauvegardes");
   await expect(notice(page).getByRole("link", { name: /Confidentialité/ })).toHaveAttribute(
     "href",
@@ -72,7 +80,7 @@ test("an old account meeting 403 sees the same screen", async ({ page }) => {
   const server = await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
   await page.goto("/");
   await expect(notice(page)).toBeVisible();
-  await expect(notice(page)).toContainText("Gérée par camille.exemple.fr");
+  await expect(notice(page)).toContainText("Gérée par Camille Martin");
   await accept(page).click();
   await expect(notice(page)).toBeHidden();
   await expect.poll(() => server.consent?.version).toBe(1);
@@ -81,8 +89,10 @@ test("an old account meeting 403 sees the same screen", async ({ page }) => {
 test("a setting the operator left out reads Non renseigné…", async ({ page }) => {
   await signedOut(page, {});
   await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
-  await expect(notice(page)).toContainText("Non renseigné par l’opérateur de cette instance.");
-  await expect(notice(page)).not.toContainText("Gérée par");
+  await expect(notice(page)).toContainText(
+    "Gérée par Non renseigné par l’opérateur de cette instance.",
+  );
+  await expect(notice(page).getByRole("link", { name: /exemple/ })).toHaveCount(0);
 });
 
 test("the Android app asks after the address, and Refuser goes back to it", async ({ page }) => {
