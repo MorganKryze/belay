@@ -487,6 +487,15 @@ describe("deleting an account", () => {
     expect((await b.phone.call("/api/me")).status).toBe(200);
   });
 
+  it("refuses a body over 1 KiB with 413, and deletes nothing", async () => {
+    const c = await account("delete-large");
+    const res = await c.phone.call("/api/me/delete", { account: c.user, pad: "x".repeat(2048) });
+    expect(res.status).toBe(413);
+    expect((await c.phone.call("/api/me")).status).toBe(200);
+    for (const [table, n] of Object.entries(await countsOf(c.user)))
+      expect(n, table).toBeGreaterThan(0);
+  });
+
   it("opens no session for an account deleted after its sign-in code was issued", async () => {
     const user = await upsertUser(db, { issuer, sub: "delete-code", displayName: "C" });
     const phone = await device(user);

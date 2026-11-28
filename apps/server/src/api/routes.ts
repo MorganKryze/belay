@@ -94,16 +94,20 @@ export function apiRoutes(cfg: Config, db: Db, consentVersion: number = CONSENT_
   // operator who restores a backup can erase it again. Not behind consent: withdrawing it is this.
   // The request names the account the screen shows: a browser whose session is now another
   // account's never deletes that one.
-  api.post("/me/delete", async (c) => {
-    const body = (await c.req.json().catch(() => undefined)) as { account?: unknown } | undefined;
-    if (typeof body?.account !== "string") return c.json({ error: "invalid" }, 400);
-    if (body.account !== c.get("userId")) return c.json({ error: "wrong_account" }, 409);
-    const id = await deleteAccount(db, c.get("tokenHash"));
-    if (id === null) return c.json({ error: "unauthenticated" }, 401);
-    console.log(`account deleted: ${id} at ${new Date().toISOString()}`);
-    clearSessionCookie(c, cfg);
-    return c.body(null, 204);
-  });
+  api.post(
+    "/me/delete",
+    bodyLimit({ maxSize: 1024, onError: (c) => c.json(tooLarge, 413) }),
+    async (c) => {
+      const body = (await c.req.json().catch(() => undefined)) as { account?: unknown } | undefined;
+      if (typeof body?.account !== "string") return c.json({ error: "invalid" }, 400);
+      if (body.account !== c.get("userId")) return c.json({ error: "wrong_account" }, 409);
+      const id = await deleteAccount(db, c.get("tokenHash"));
+      if (id === null) return c.json({ error: "unauthenticated" }, 401);
+      console.log(`account deleted: ${id} at ${new Date().toISOString()}`);
+      clearSessionCookie(c, cfg);
+      return c.body(null, 204);
+    },
+  );
 
   // The whole batch or nothing: an invalid change refuses the batch before anything is written.
   api.post(
