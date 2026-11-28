@@ -12,6 +12,7 @@ import {
   Info,
   Keyboard,
   Languages,
+  MessageCircle,
   ListPlus,
   Pill,
   Scale,
@@ -37,6 +38,7 @@ import { LOCALES, setLocale, type Locale } from "@/i18n";
 import { deleteAccount, logout } from "@/lib/api";
 import { readNotice } from "@/components/consent";
 import { consentOrigin } from "@/lib/consent";
+import { issueUrl, mailChoice } from "@/lib/report";
 import {
   readBrzycki,
   readFieldSources,
@@ -72,7 +74,7 @@ import { previewRestSound, readRestSound, setRestSound, type RestSound } from "@
 import { readTheme, setTheme, type Theme } from "@/lib/theme";
 import { readWeightUnit, setWeightUnit, type WeightUnit } from "@/lib/units";
 import { formatWeekday } from "@/lib/format";
-import { isNative } from "@/lib/platform";
+import { isNative, nativePlatform } from "@/lib/platform";
 import { useToday } from "@/lib/today";
 import { DataGroup, exportAccount } from "./settings/data-group";
 import { APP_VERSION, releaseUrl } from "@/lib/version";
@@ -301,6 +303,7 @@ export function Settings() {
         {account.kind === "open" && <OpenAccountSettings account={account} />}
         {/* The local database never opened, so what is still waiting is unknown. */}
         {account.kind === "unavailable" && <SignOutGroup pending={null} />}
+        <HelpGroup />
         <VersionLine />
       </div>
     </section>
@@ -425,6 +428,70 @@ function SupplementsRow({ count }: { count?: number }) {
       value={count === undefined ? undefined : t("settings.supplementsCount", { count })}
       trailing="push"
     />
+  );
+}
+
+// Aide: a report goes to GitHub or by mail, the person's choice, with the app's version and its
+// platform and nothing else. The mail choice needs a contact: the instance's, else the build's.
+function HelpGroup() {
+  const { t } = useTranslation();
+  const [asking, setAsking] = useState(false);
+  const origin = consentOrigin() ?? window.location.origin;
+  const notice = useQuery({
+    queryKey: ["notice", origin],
+    queryFn: () => readNotice(origin),
+    enabled: asking,
+  }).data;
+  const platform = nativePlatform() ?? "web";
+  const mail = mailChoice(notice ?? null, import.meta.env.VITE_BELAY_SUPPORT ?? null, {
+    subject: t("settings.reportMailSubject"),
+    body: t("settings.reportMailBody", { version: APP_VERSION, platform }),
+  });
+  const newTab = t("settings.newTab");
+  return (
+    <>
+      <GroupedList label={t("settings.help")}>
+        <RowButton
+          icon={MessageCircle}
+          label={t("settings.report")}
+          onClick={() => setAsking(true)}
+        />
+      </GroupedList>
+      {asking && (
+        <ActionSheet
+          title={t("settings.report")}
+          body={
+            <>
+              {t("settings.reportBody", { platform })}
+              {mail === null && (
+                <>
+                  <br />
+                  {t("settings.reportNoMail")}
+                </>
+              )}
+            </>
+          }
+          choices={[
+            {
+              label: t("settings.reportGithub"),
+              note: t("settings.reportGithubNote"),
+              href: issueUrl(APP_VERSION, platform),
+              newTab,
+            },
+            ...(mail
+              ? [
+                  {
+                    label: t("settings.reportMail"),
+                    href: mail.href,
+                    ...(mail.web && { newTab }),
+                  },
+                ]
+              : []),
+          ]}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </>
   );
 }
 
