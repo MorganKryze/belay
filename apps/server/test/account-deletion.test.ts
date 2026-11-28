@@ -487,13 +487,24 @@ describe("deleting an account", () => {
     expect((await b.phone.call("/api/me")).status).toBe(200);
   });
 
-  it("refuses a body over 1 KiB with 413, and deletes nothing", async () => {
+  // A body of `bytes` bytes once serialised, the pad filling what the account leaves.
+  const sized = (user: string, bytes: number) => {
+    const bare = JSON.stringify({ account: user, pad: "" }).length;
+    return { account: user, pad: "x".repeat(bytes - bare) };
+  };
+
+  it("refuses a body one byte over 1 KiB with 413, and deletes nothing", async () => {
     const c = await account("delete-large");
-    const res = await c.phone.call("/api/me/delete", { account: c.user, pad: "x".repeat(2048) });
+    const res = await c.phone.call("/api/me/delete", sized(c.user, 1025));
     expect(res.status).toBe(413);
     expect((await c.phone.call("/api/me")).status).toBe(200);
     for (const [table, n] of Object.entries(await countsOf(c.user)))
       expect(n, table).toBeGreaterThan(0);
+  });
+
+  it("accepts a body of exactly 1 KiB", async () => {
+    const c = await account("delete-at-limit");
+    expect((await c.phone.call("/api/me/delete", sized(c.user, 1024))).status).toBe(204);
   });
 
   it("opens no session for an account deleted after its sign-in code was issued", async () => {
