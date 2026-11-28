@@ -81,6 +81,17 @@ public final class AccountStore: Sendable {
     }
   }
 
+  /// Removes every local account's files in `folder` but those of `keeping`: what an erase cut
+  /// short, by a kill or a failed removal, leaves behind. Run before any local store opens.
+  /// An instance's files never name « @local. », so they stay.
+  public static func removeLocalOrphans(keeping id: String?, in folder: URL) {
+    let kept = id.map { "belay.\(encode($0))@local." }
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    for name in names where name.contains("@local.") && kept.map({ !name.hasPrefix($0) }) ?? true {
+      try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+    }
+  }
+
   /// What a failed `open` may write to the log: the error's domain and code. Its text can carry
   /// the store's path, and the path names the account and its instance.
   public static func logLabel(_ error: any Error) -> String {

@@ -166,6 +166,12 @@ enum Fixture {
                     try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.url(userId: userId, origin: url, in: folder))
                     defaults.set("1", forKey: consentKey)
                 }
+                // Another local account's store and memory, as an erase cut short leaves them.
+                if mode == "localOrphans" {
+                    let orphan = LocalAccount.make(now: .now.addingTimeInterval(-60)).id
+                    _ = try AccountStore.openLocal(id: orphan, in: folder)
+                    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: orphan, in: folder))
+                }
                 // A tool used once, so the erase has the local account's memory to remove.
                 if mode == "local" {
                     try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: id, in: folder))
@@ -251,7 +257,7 @@ enum Fixture {
         }
     }
 
-    private static let localModes: Set = ["local", "localForgotten", "localForgetting", "localStaleSession"]
+    private static let localModes: Set = ["local", "localForgotten", "localForgetting", "localStaleSession", "localOrphans"]
     /// The fixture instance's kept consent, as an instance's sign-in keeps it.
     nonisolated static let consentKey = "consent.\(origin)"
 
@@ -817,6 +823,11 @@ enum Fixture {
                 Color.clear
                     .frame(width: 1, height: 1)
                     .accessibilityElement()
+                    .accessibilityIdentifier("debug-local-orphans")
+                    .accessibilityValue(Self.orphans())
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
                     .accessibilityIdentifier("debug-instance-files")
                     .accessibilityValue(Self.instance())
             }
@@ -824,6 +835,14 @@ enum Fixture {
 
         private static var folder: URL { URL.cachesDirectory.appending(path: "BelayFixture", directoryHint: .isDirectory) }
         private static var defaults: UserDefaults? { UserDefaults(suiteName: "belay.fixture") }
+
+        /// How many local files belong to no kept local account.
+        private static func orphans() -> String {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            let id = defaults?.string(forKey: StoredLocal.key)
+            let kept = id.map { "belay.\($0)@local." }
+            return String(names.filter { name in name.contains("@local.") && !(kept.map(name.hasPrefix) ?? false) }.count)
+        }
 
         /// « store·yes tools·yes address·yes consent·yes » for what the fixture instance keeps.
         private static func instance() -> String {

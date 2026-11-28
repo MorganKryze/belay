@@ -104,7 +104,10 @@ final class AccountModel {
         self.watch = watch
         // A local account wins over a server session kept from before it: that session is never
         // opened nor handed to the watch.
-        if let id = defaults.string(forKey: StoredLocal.key), !id.isEmpty {
+        // What an erase cut short, by a kill or a failed removal, goes before any store opens.
+        let localId = defaults.string(forKey: StoredLocal.key).flatMap { $0.isEmpty ? nil : $0 }
+        AccountStore.removeLocalOrphans(keeping: localId, in: storeFolder)
+        if let id = localId {
             state = .local(LocalAccount(id: id))
         } else if let instance = storedInstance, let token = session.token(origin: instance.origin.absoluteString),
                   let userId = session.userId {

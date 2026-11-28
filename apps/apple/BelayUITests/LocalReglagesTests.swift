@@ -115,4 +115,14 @@ final class LocalReglagesTests: XCTestCase {
         XCTAssertEqual(element(app, "debug-watch-context").value as? String, "signedOut·0", "the watch is told of no session")
         XCTAssertEqual(element(app, "debug-watch-reply").value as? String, "signedOut", "and handed none")
     }
+
+    func testALaunchRemovesTheFilesOfAnotherLocalAccount() {
+        let app = launch("localOrphans")
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "local mode opens")
+        let orphans = element(app, "debug-local-orphans")
+        XCTAssertTrue(orphans.waitForExistence(timeout: 5))
+        XCTAssertEqual(orphans.value as? String, "0", "a left-over local store and its memory are gone")
+        let files = element(app, "debug-local-files").value as? String ?? ""
+        XCTAssertTrue(files.hasSuffix("id·yes") && !files.hasPrefix("files·0 "), "the current local account's files stay: \(files)")
+    }
 }

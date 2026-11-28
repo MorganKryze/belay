@@ -101,6 +101,37 @@ private func folder() -> URL {
     #expect(left.contains { $0.hasSuffix("@local.sqlite") })
   }
 
+  @Test func aSweepRemovesEveryOtherLocalAccountsFilesAndKeepsTheRest() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let current = LocalAccount.make(now: Fixture.t0).id
+    let orphan = LocalAccount.make(now: Fixture.t0.addingTimeInterval(1)).id
+    _ = try AccountStore.openLocal(id: current, in: dir)
+    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: current, in: dir))
+    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: orphan, in: dir))
+    let orphanStore = AccountStore.localFileURL(id: orphan, in: dir).path
+    for suffix in ["", "-wal", "-shm"] {
+      #expect(FileManager.default.createFile(atPath: orphanStore + suffix, contents: Data([0])))
+    }
+    let instance = try #require(URL(string: "https://belay.example"))
+    _ = try AccountStore.open(userId: "u1", origin: instance, in: dir)
+    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.url(userId: "u1", origin: instance, in: dir))
+
+    AccountStore.removeLocalOrphans(keeping: current, in: dir)
+    let left = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+    #expect(!left.contains { $0.contains(orphan) })
+    #expect(left.contains("belay.\(current)@local.sqlite"))
+    #expect(left.contains("belay.\(current)@local.tools.json"))
+    #expect(FileManager.default.fileExists(atPath: ToolMemoryFile.url(userId: "u1", origin: instance, in: dir).path))
+    #expect(left.contains { $0.hasSuffix(".sqlite") && !$0.contains("@local") })
+
+    // With no local account, every local file goes and the instance's stay.
+    AccountStore.removeLocalOrphans(keeping: nil, in: dir)
+    let after = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+    #expect(!after.contains { $0.contains("@local.") })
+    #expect(FileManager.default.fileExists(atPath: ToolMemoryFile.url(userId: "u1", origin: instance, in: dir).path))
+  }
+
   @Test func removingAStoreNeverWrittenSucceeds() throws {
     let dir = folder()
     defer { try? FileManager.default.removeItem(at: dir) }
