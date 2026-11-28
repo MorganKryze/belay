@@ -1,13 +1,20 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Download, RefreshCw, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Counts } from "@belay/shared/sync/export/changes";
+import type { ExportFile } from "@belay/shared/sync/export/format";
 import { GroupedList, RowButton } from "@/components/grouped-list";
 import { Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import { consentOrigin } from "@/lib/consent";
-import type { Preview } from "@/lib/export-file";
+import {
+  applyImport,
+  buildExport,
+  type Preview,
+  previewImport,
+  readFreshness,
+} from "@/lib/export-file";
 import { isNative } from "@/lib/platform";
 import { APP_VERSION } from "@/lib/version";
 import { type OpenAccount, usePending } from "@/sync/account";
@@ -25,15 +32,19 @@ const COUNTED = [
 ] as const satisfies readonly (keyof Counts)[];
 // Counted in days rather than entries.
 const DAYS = new Set<keyof Counts>(["intake", "steps"]);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-// When this device's last complete sync landed, kept across launches so an offline export can say
-// how fresh it is. The engine tells it on each landing, or at once when one landed before this
-// group mounted: then the time is the mount's, a little later than the landing itself.
-const syncKey = (userId: string) => `belay.lastSync.${userId}`;
+// Where the file says it comes from. The web opens instance accounts only; a local account names
+// its own id here once it exists.
+const sourceOf = (account: OpenAccount): ExportFile["source"] => ({
+  kind: "instance",
+  origin: consentOrigin() ?? window.location.origin,
+  account: account.user.id,
+});
 
-// The file leaves the device as a download in a browser. The Android app saves it through the
-// system's save picker instead: that bridge replaces this one function.
-function saveFile(name: string, text: string) {
+// The file leaves a browser as a download. The Android app will save it through the system's
+// save picker; until that lands, the export is not offered there (`native` below).
+function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
@@ -42,26 +53,13 @@ function saveFile(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-// A text that does not read whole, or a Belay file whose contents do not fit: damaged, rather
-// than someone else's file.
-function looksDamaged(text: string): boolean {
-  try {
-    const data: unknown = JSON.parse(text);
-    return typeof data === "object" && data !== null && "format" in data
-      ? data.format === "belay-export"
-      : false;
-  } catch {
-    return true;
-  }
-}
+// A text that names the export's format but does not read as one is damaged; anything else is
+// someone else's file.
+const looksDamaged = (text: string) => text.includes('"belay-export"');
 
+type Ok = Extract<Preview, { ok: true }>;
 type Chosen =
-  | {
-      kind: "preview";
-      preview: Extract<Preview, { ok: true }>;
-      exportedAt: string;
-      from: string | null;
-    }
+  | { kind: "preview"; preview: Ok; exportedAt: string; from: string | null }
   | { kind: "error"; message: string };
 
 // Réglages › Données: one file of this device's data, made here even offline, and a file taken
@@ -70,36 +68,36 @@ export function DataGroup({ account }: { account: OpenAccount }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const lang = i18n.language === "en" ? "en" : "fr";
+  const locale = lang === "fr" ? "fr-FR" : "en-GB";
   const longDate = (d: Date) =>
-    new Intl.DateTimeFormat(lang === "fr" ? "fr-FR" : "en-GB", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }).format(d);
+    new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(d);
+  // « 15 h 40 » in French, as the app writes times of day there.
+  const clock = (d: Date) =>
+    lang === "fr"
+      ? `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`
+      : new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(d);
   const userId = account.user.id;
+  const native = isNative();
+  const source = sourceOf(account);
   const pending = usePending(account).data?.total;
-  const [lastSync, setLastSync] = useState<string | null>(() =>
-    localStorage.getItem(syncKey(userId)),
-  );
-  useEffect(
-    () =>
-      account.engine.onLanded(() => {
-        const at = new Date().toISOString();
-        localStorage.setItem(syncKey(userId), at);
-        setLastSync(at);
-      }),
-    [account.engine, userId],
-  );
-  const behind = lastSync === null || (pending ?? 0) > 0;
+  const fresh = useQuery({
+    queryKey: ["local", userId, "freshness"],
+    queryFn: () => readFreshness(account.db, source.kind),
+    networkMode: "always",
+  }).data;
 
-  const [busy, setBusy] = useState<"export" | "sync" | "import" | null>(null);
-  const [said, setSaid] = useState<{ text: string; alert: boolean } | null>(null);
+  const [busy, setBusy] = useState<"export" | "sync" | "read" | "import" | null>(null);
+  const [status, setStatus] = useState("");
+  const [alert, setAlert] = useState("");
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [open, setOpen] = useState(false);
+  // A new pick mounts a new sheet, whose heading takes the focus.
+  const [pick, setPick] = useState(0);
   const exportRef = useRef<HTMLButtonElement>(null);
-  const saidRef = useRef<HTMLParagraphElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const focusSaid = useRef(false);
+  const focusStatus = useRef(false);
+  const lastRead = useRef(0);
   const [focusExport, setFocusExport] = useState(false);
   useEffect(() => {
     if (focusExport && busy === null) {
@@ -107,27 +105,25 @@ export function DataGroup({ account }: { account: OpenAccount }) {
       setFocusExport(false);
     }
   }, [focusExport, busy]);
-  // Loaded now, so the export works offline once Réglages has opened.
-  useEffect(() => void import("@/lib/export-file"), []);
 
-  const here = { origin: consentOrigin() ?? window.location.origin, account: userId };
+  const say = (text: string, failed = false) => {
+    setStatus(failed ? "" : text);
+    setAlert(failed ? text : "");
+  };
 
   async function exportData() {
     setBusy("export");
-    setSaid({ text: t("settings.data.exporting"), alert: false });
+    say(t("settings.data.exporting"));
     try {
-      const { buildExport } = await import("@/lib/export-file");
       const built = await buildExport(account.db, {
-        source: { kind: "instance", ...here },
-        // The iPhone app writes its own file natively: inside a native shell this is Android.
-        app: { platform: isNative() ? "android" : "web", version: APP_VERSION },
-        lastSync,
+        source,
+        app: { platform: "web", version: APP_VERSION },
         lang,
       });
-      saveFile(built.name, built.text);
-      setSaid({ text: t("settings.data.exported"), alert: false });
+      download(built.name, built.text);
+      say(t("settings.data.downloaded", { name: built.name.replace(/\.[^.]+$/, "") }));
     } catch {
-      setSaid({ text: t("settings.data.exportFailed"), alert: true });
+      say(t("settings.data.exportFailed"), true);
     } finally {
       setBusy(null);
     }
@@ -135,96 +131,107 @@ export function DataGroup({ account }: { account: OpenAccount }) {
 
   async function syncFirst() {
     setBusy("sync");
-    setSaid({ text: t("settings.data.syncing"), alert: false });
+    say(t("settings.data.syncing"));
     await account.engine.sync();
-    const ok = account.engine.status() === "idle";
-    setSaid(ok ? null : { text: t("settings.data.syncFailed"), alert: true });
+    if (account.engine.status() === "idle") say(t("settings.data.synced"));
+    else say(t("settings.data.syncFailed"), true);
+    await queryClient.invalidateQueries({ queryKey: ["local", userId] });
     setBusy(null);
     setFocusExport(true);
   }
 
   async function read(file: File) {
-    setSaid(null);
-    const text = await file.text();
-    const { previewImport } = await import("@/lib/export-file");
-    const preview = await previewImport(account.db, text, here);
-    if (preview.ok) {
-      const meta = JSON.parse(text) as {
-        exportedAt: string;
-        source: { kind: "instance"; origin: string } | { kind: "local" };
-      };
-      setChosen({
-        kind: "preview",
-        preview,
-        exportedAt: meta.exportedAt,
-        from: meta.source.kind === "instance" ? new URL(meta.source.origin).host : null,
+    const mine = ++lastRead.current;
+    setBusy("read");
+    say("");
+    let next: Chosen;
+    try {
+      const text = await file.text();
+      const preview = await previewImport(account.db, text, {
+        origin: source.kind === "instance" ? source.origin : undefined,
+        account: userId,
       });
-    } else {
-      const message =
-        preview.reason === "later_version"
-          ? t("settings.data.laterVersion")
-          : preview.reason === "refused"
-            ? t(preview.date ? "settings.data.refusedOn" : "settings.data.refusedRow", {
-                what: t(`settings.data.rows.${preview.kind ?? "other"}`, {
-                  defaultValue: t("settings.data.rows.other"),
-                }),
-                date: preview.date ? longDate(new Date(`${preview.date}T12:00:00`)) : "",
-              })
-            : looksDamaged(text)
-              ? t("settings.data.damaged")
-              : t("settings.data.notBelay");
-      setChosen({ kind: "error", message });
+      if (preview.ok) {
+        const meta = JSON.parse(text) as Pick<ExportFile, "exportedAt" | "source">;
+        next = {
+          kind: "preview",
+          preview,
+          exportedAt: meta.exportedAt,
+          from: meta.source.kind === "instance" ? new URL(meta.source.origin).host : null,
+        };
+      } else {
+        const message =
+          preview.reason === "later_version"
+            ? t("settings.data.laterVersion")
+            : preview.reason === "refused"
+              ? t(preview.date ? "settings.data.refusedOn" : "settings.data.refusedRow", {
+                  what: t(`settings.data.rows.${preview.kind ?? "other"}`, {
+                    defaultValue: t("settings.data.rows.other"),
+                  }),
+                  date: preview.date ? longDate(new Date(`${preview.date}T12:00:00`)) : "",
+                })
+              : looksDamaged(text)
+                ? t("settings.data.damaged")
+                : t("settings.data.notBelay");
+        next = { kind: "error", message };
+      }
+    } catch {
+      next = { kind: "error", message: t("settings.data.readFailed") };
     }
+    if (mine !== lastRead.current) return;
+    setBusy(null);
+    setChosen(next);
+    setPick((p) => p + 1);
     setOpen(true);
   }
 
-  async function importData(preview: Extract<Preview, { ok: true }>) {
+  async function importData(preview: Ok) {
     setBusy("import");
     try {
-      const { applyImport } = await import("@/lib/export-file");
-      const written = await applyImport(account.db, preview.changes);
+      const entries = await applyImport(account.db, preview.changes);
       await queryClient.invalidateQueries({ queryKey: ["local", userId] });
       account.engine.schedule();
-      setSaid({
-        text:
-          written === 0
-            ? t("settings.data.nothingNew")
-            : t("settings.data.imported", { count: written }),
-        alert: false,
-      });
+      say(t("settings.data.imported", { count: entries }));
+      focusStatus.current = true;
     } catch {
-      setSaid({ text: t("settings.data.importFailed"), alert: true });
+      say(t("settings.data.importFailed"), true);
     } finally {
       setBusy(null);
     }
-    focusSaid.current = true;
     setOpen(false);
   }
 
+  const lastSync = fresh?.lastSync ? new Date(fresh.lastSync) : null;
+  const footer = native
+    ? t("settings.data.exportSoon")
+    : fresh === undefined
+      ? undefined
+      : fresh.behind || lastSync === null
+        ? t("settings.data.behind", { date: longDate(new Date()) })
+        : longDate(lastSync) === longDate(new Date())
+          ? t("settings.data.freshToday", { time: clock(lastSync) })
+          : t("settings.data.freshOn", { date: longDate(lastSync), time: clock(lastSync) });
+  const ground = "w-fit bg-background";
   return (
     <>
       <GroupedList
         label={t("settings.data.title")}
-        footer={
-          // Plain paper under the words: the wall's cracks keep clear of text, and this line
-          // reaches the corner they are drawn in.
-          <span className="block bg-background">
-            {behind
-              ? t("settings.data.behind", { date: longDate(new Date()) })
-              : t("settings.data.fresh")}
-          </span>
-        }
+        // Plain paper under the words: the wall's cracks keep clear of text, and this line
+        // reaches the corner they are drawn in.
+        footer={footer && <span className={`block ${ground}`}>{footer}</span>}
       >
-        <RowButton
-          ref={exportRef}
-          icon={Download}
-          label={t("settings.data.export")}
-          sub={t("settings.data.exportSub")}
-          disabled={busy !== null}
-          aria-busy={busy === "export"}
-          onClick={() => void exportData()}
-        />
-        {behind && (
+        {!native && (
+          <RowButton
+            ref={exportRef}
+            icon={Download}
+            label={t("settings.data.export")}
+            sub={t("settings.data.exportSub")}
+            disabled={busy !== null}
+            aria-busy={busy === "export"}
+            onClick={() => void exportData()}
+          />
+        )}
+        {!native && fresh?.behind && (
           <RowButton
             icon={RefreshCw}
             label={t("settings.data.syncFirst")}
@@ -243,6 +250,7 @@ export function DataGroup({ account }: { account: OpenAccount }) {
           label={t("settings.data.import")}
           sub={t("settings.data.importSub")}
           disabled={busy !== null}
+          aria-busy={busy === "read"}
           onClick={() => fileRef.current?.click()}
         />
       </GroupedList>
@@ -258,24 +266,29 @@ export function DataGroup({ account }: { account: OpenAccount }) {
           if (file) void read(file);
         }}
       />
-      {/* Every step is said here: progress and results politely, a failure at once. */}
+      {/* Both stay mounted, so what they are given is said: progress and results politely, a
+          failure at once. */}
       <p
-        ref={saidRef}
+        ref={statusRef}
         tabIndex={-1}
-        role={said?.alert ? "alert" : "status"}
-        className={said ? "-mt-2 bg-background px-4 text-body outline-none" : "sr-only"}
+        role="status"
+        className={status ? `-mt-2 px-4 text-body outline-none ${ground}` : "sr-only"}
       >
-        {said?.text}
+        {status}
+      </p>
+      <p role="alert" className={alert ? `-mt-2 px-4 text-body ${ground}` : "sr-only"}>
+        {alert}
       </p>
       {chosen && (
         <Sheet
+          key={pick}
           title={t("settings.data.previewTitle")}
           open={open}
           onClose={() => {
             setChosen(null);
-            if (focusSaid.current) {
-              focusSaid.current = false;
-              requestAnimationFrame(() => saidRef.current?.focus());
+            if (focusStatus.current) {
+              focusStatus.current = false;
+              requestAnimationFrame(() => statusRef.current?.focus());
             }
           }}
         >
@@ -292,7 +305,7 @@ export function DataGroup({ account }: { account: OpenAccount }) {
           ) : (
             <ImportPreview
               chosen={chosen}
-              date={longDate(new Date(chosen.exportedAt))}
+              longDate={longDate}
               busy={busy === "import"}
               onImport={() => void importData(chosen.preview)}
             />
@@ -305,19 +318,25 @@ export function DataGroup({ account }: { account: OpenAccount }) {
 
 function ImportPreview({
   chosen,
-  date,
+  longDate,
   busy,
   onImport,
 }: {
   chosen: Extract<Chosen, { kind: "preview" }>;
-  date: string;
+  longDate: (d: Date) => string;
   busy: boolean;
   onImport: () => void;
 }) {
   const { t } = useTranslation();
   const { preview, from } = chosen;
+  const date = longDate(new Date(chosen.exportedAt));
   const kinds = COUNTED.filter((k) => preview.counts[k] > 0);
   const note = "text-(length:--text-secondary) leading-(--text-secondary--line-height)";
+  const amount = (k: keyof Counts, count: number) =>
+    DAYS.has(k) ? t("settings.data.days", { count }) : String(count);
+  // Another account's file cannot land here: its sessions would stay on this device, refused by
+  // the server. Nothing new: nothing to confirm.
+  const importable = !preview.otherAccount && preview.entries > 0;
   return (
     <>
       <p className={`${note} text-muted-foreground`}>
@@ -326,10 +345,13 @@ function ImportPreview({
           : t("settings.data.fromInstance", { date, host: from })}
       </p>
       {preview.otherAccount && (
-        <p className="flex gap-2 rounded-group bg-track p-4 text-body">
+        <div className="flex gap-2 rounded-group bg-track p-4 text-body">
           <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-destructive" />
-          <span>{t("settings.data.otherAccount")}</span>
-        </p>
+          <div className="flex flex-col gap-1">
+            <p>{t("settings.data.otherAccount")}</p>
+            <p className={note}>{t("settings.data.otherAccountWay")}</p>
+          </div>
+        </div>
       )}
       {kinds.length === 0 ? (
         <p className="text-body">{t("settings.data.empty")}</p>
@@ -338,29 +360,53 @@ function ImportPreview({
           {kinds.map((k) => (
             <div key={k} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2">
               <span className="text-body">{t(`settings.data.kinds.${k}`)}</span>
-              <span className="text-body text-muted-foreground tabular-nums">
-                {DAYS.has(k)
-                  ? t("settings.data.days", { count: preview.counts[k] })
-                  : String(preview.counts[k])}
+              <span className="text-right text-body tabular-nums">
+                {amount(k, preview.counts[k])}
+                {preview.held[k] > 0 && (
+                  <span className={`block text-muted-foreground ${note}`}>
+                    {t("settings.data.held", { amount: amount(k, preview.held[k]) })}
+                  </span>
+                )}
               </span>
             </div>
           ))}
         </GroupedList>
       )}
-      <p className="text-body">
-        {preview.overlap.count > 0
-          ? t("settings.data.overlap", { count: preview.overlap.count })
-          : t("settings.data.kept")}
-      </p>
+      {preview.overlap.count > 0 ? (
+        <details className="text-body">
+          <summary className="flex min-h-11 cursor-pointer items-center">
+            {t("settings.data.overlap", { count: preview.overlap.count })}
+          </summary>
+          <ul className={`flex flex-col gap-1 pb-2 ${note}`}>
+            {preview.overlap.values.map((v) => (
+              <li key={`${v.kind}|${v.key}|${v.field}`}>
+                {DAY.test(v.key)
+                  ? t("settings.data.valueOn", {
+                      what: t(`settings.data.values.${v.kind}`),
+                      date: longDate(new Date(`${v.key}T12:00:00`)),
+                    })
+                  : t(`settings.data.values.${v.kind}`)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <p className="text-body">{t("settings.data.kept")}</p>
+      )}
       {preview.efforts > 0 && (
         <p className={note}>{t("settings.data.efforts", { count: preview.efforts })}</p>
       )}
       {preview.refused > 0 && (
         <p className={note}>{t("settings.data.leftOut", { count: preview.refused })}</p>
       )}
-      <Button disabled={busy} aria-busy={busy} onClick={onImport}>
-        {busy ? t("settings.data.importing") : t("settings.data.importConfirm")}
-      </Button>
+      {preview.entries === 0 && !preview.otherAccount && (
+        <p className="text-body">{t("settings.data.nothingNew")}</p>
+      )}
+      {importable && (
+        <Button disabled={busy} aria-busy={busy} onClick={onImport}>
+          {busy ? t("settings.data.importing") : t("settings.data.importConfirm")}
+        </Button>
+      )}
     </>
   );
 }

@@ -530,6 +530,8 @@ describe("Settings account rows", () => {
   it("offers exactly today's account rows", async () => {
     signedIn(async () => Response.json({ redirectTo: idp }));
     await signOutButton();
+    // The sync lands here: Données says it is up to date, with no « Sync first ».
+    await screen.findByText(/^Up to date: synced at/);
     const main = screen.getByRole("main");
     const hrefs = within(main)
       .getAllByRole("link")
@@ -542,7 +544,6 @@ describe("Settings account rows", () => {
         .map((b) => b.textContent),
     ).toEqual([
       "Export my data One file with your Belay data",
-      "Sync first Nothing synced with the server yet",
       "Import your data From a file exported from Belay",
       "Sign out",
     ]);
@@ -602,8 +603,11 @@ describe("Settings sign-out", () => {
       signedIn(logout);
       const { row, sheet } = await openSheet();
       fireEvent.click(within(sheet).getByRole("button", { name: "Sign out" }));
-      const alert = await screen.findByRole("alert");
-      expect(alert.textContent).toBe("Couldn't sign you out. Check your connection and try again.");
+      // Données keeps its own alert mounted and empty.
+      const alert = await screen.findByText(
+        "Couldn't sign you out. Check your connection and try again.",
+      );
+      expect(alert.getAttribute("role")).toBe("alert");
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(row.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       await waitFor(() => expect(document.activeElement).toBe(row));
@@ -615,7 +619,9 @@ describe("Settings sign-out", () => {
     signedIn(async () => Response.json({}));
     const { sheet } = await openSheet();
     fireEvent.click(within(sheet).getByRole("button", { name: "Sign out" }));
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(
+      await screen.findByText("Couldn't sign you out. Check your connection and try again."),
+    ).toBeTruthy();
     expect(assign).not.toHaveBeenCalled();
   });
 

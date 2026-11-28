@@ -3,8 +3,10 @@ import type { Change } from "@belay/shared/sync/schema";
 import { seedId } from "@belay/shared/training/stored-program";
 import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { answer } from "@/test/answer";
 import {
   type AccountDb,
+  applyServer,
   openAccountDb,
   readExportRows,
   readOutbox,
@@ -34,8 +36,12 @@ beforeEach(async () => {
 
 afterEach(() => vi.restoreAllMocks());
 
-const exportOf = (store: AccountDb, account = OTHER, lastSync: string | null = T(0)) =>
-  buildExport(store, { source: instance(account), app, lastSync, lang: "fr", now: NOW });
+// A complete sync lands on the store at `at`, so its file is not behind.
+const synced = (store: AccountDb, at = new Date(T(0))) => applyServer(store, [], answer(), at);
+const exportOf = async (store: AccountDb, account = OTHER, sync = true) => {
+  if (sync) await synced(store);
+  return buildExport(store, { source: instance(account), app, lang: "fr", now: NOW });
+};
 const here = { origin: ORIGIN, account: ME };
 // What the store holds and queues, to show nothing was written.
 const state = async (store: AccountDb) => [await readExportRows(store), await readOutbox(store)];
@@ -43,13 +49,7 @@ const state = async (store: AccountDb) => [await readExportRows(store), await re
 describe("building the export file", () => {
   it("writes a file the reader takes back, named in the app's language", async () => {
     await recordChanges(db, [weighIn]);
-    const file = await buildExport(db, {
-      source: instance(ME),
-      app,
-      lastSync: T(0),
-      lang: "fr",
-      now: NOW,
-    });
+    const file = await buildExport(db, { source: instance(ME), app, lang: "fr", now: NOW });
     expect(file.name).toBe("Belay — tes données — 26 nov. 2026.json");
     const read = readExportFile(file.text, "UTC");
     expect(read.ok && read.file.rows).toEqual(await readExportRows(db));
@@ -57,10 +57,22 @@ describe("building the export file", () => {
   });
 
   it("says it is behind while changes are queued or no complete sync has landed", async () => {
-    expect((await exportOf(db, ME, T(0))).behind).toBe(false);
-    expect((await exportOf(db, ME, null)).behind).toBe(true);
+    expect((await exportOf(db, ME, false)).behind).toBe(true);
+    expect(await exportOf(db, ME)).toMatchObject({ behind: false, lastSync: T(0) });
     await recordChanges(db, [weighIn]);
-    expect((await exportOf(db, ME, T(0))).behind).toBe(true);
+    expect((await exportOf(db, ME, false)).behind).toBe(true);
+  });
+
+  it("keeps the time of the last sync that left nothing waiting and nothing more to pull", async () => {
+    await applyServer(db, [], answer({ hasMore: true }), new Date(T(1)));
+    expect((await exportOf(db, ME, false)).lastSync).toBeNull();
+    await recordChanges(db, [weighIn]);
+    await applyServer(db, [], answer(), new Date(T(2)));
+    expect((await exportOf(db, ME, false)).lastSync).toBeNull();
+    await applyServer(db, await readOutbox(db), answer(), new Date(T(3)));
+    const built = await exportOf(db, ME, false);
+    expect(built).toMatchObject({ behind: false, lastSync: T(3) });
+    expect(JSON.parse(built.text)).toMatchObject({ lastSync: T(3) });
   });
 
   it("counts the queue as it read the rows, whatever is sent meanwhile", async () => {
@@ -74,7 +86,7 @@ describe("building the export file", () => {
       if (this.name === "programSlots") void db.clear("outbox");
       return getAll.apply(this, args);
     });
-    const built = await exportOf(db, ME, T(0));
+    const built = await exportOf(db, ME);
     expect(JSON.parse(built.text)).toMatchObject({ rows: { weights: [{ weightKg: 80.4 }] } });
     expect(built.behind).toBe(true);
   });
@@ -95,7 +107,27 @@ describe("previewing an import", () => {
     await recordChanges(other, [weighIn]);
     await recordChanges(db, [{ ...weighIn, weightKg: 81, at: T(2) }]);
     const preview = await previewImport(db, (await exportOf(other)).text, here);
-    expect(preview).toMatchObject({ ok: true, counts: { weighIns: 1 }, overlap: { count: 1 } });
+    expect(preview).toMatchObject({
+      ok: true,
+      counts: { weighIns: 1 },
+      held: { weighIns: 1 },
+      overlap: { count: 1, values: [{ kind: "weights", key: "2026-11-20" }] },
+    });
+  });
+
+  it("counts entries as the queue does, before and after the import, and none the second time", async () => {
+    // Two measures of one day are one entry; with the weigh-in, two.
+    await recordChanges(other, [
+      weighIn,
+      { kind: "measure", date: "2026-11-20", field: "waist", value: 80, at: T(1) },
+      { kind: "measure", date: "2026-11-20", field: "neck", value: 38, at: T(1) },
+    ]);
+    const text = (await exportOf(other)).text;
+    const first = await previewImport(db, text, here);
+    expect(first).toMatchObject({ ok: true, entries: 2 });
+    if (!first.ok) return;
+    expect(await applyImport(db, first.changes)).toBe(2);
+    expect(await previewImport(db, text, here)).toMatchObject({ ok: true, entries: 0 });
   });
 
   it.each([0, 1, 2])("says how many sessions' efforts stay in the file: %i", async (n) => {

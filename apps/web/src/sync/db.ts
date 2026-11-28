@@ -746,7 +746,8 @@ export async function recordChanges(
 // What an import would do: the changes it writes and those the merge refuses, a rep range or
 // warm-ups written for another measure than the slot's. A refusal is left out, never queued, and
 // the rest still lands.
-export type Imported = { written: number; refused: number };
+// `entries`: what was written, counted as the queue counts entries (a session with its sets is one).
+export type Imported = { written: number; refused: number; entries: number };
 
 // An import or an attach: changes that carry their own times, from a file or another store. In
 // one write, all or none; each goes through the same merge as a local write, but only where it is
@@ -760,7 +761,8 @@ export async function importChanges(
   { dry = false }: { dry?: boolean } = {},
 ): Promise<Imported> {
   if (!changes.every(isValidChange)) throw new RangeError("invalid change");
-  const counts: Imported = { written: 0, refused: 0 };
+  const counts: Imported = { written: 0, refused: 0, entries: 0 };
+  const entries = new Set<string>();
   const rollback = new Error("dry run");
   try {
     await write(db, async (tx) => {
@@ -777,7 +779,9 @@ export async function importChanges(
         if (outcome === null || outcome === "kept") continue;
         await tx.objectStore("outbox").add({ change });
         counts.written++;
+        entries.add(entryOf(change));
       }
+      counts.entries = entries.size;
       if (dry) throw rollback;
     });
   } catch (error) {
@@ -793,9 +797,10 @@ export const readExportRows = async (db: AccountDb) => (await readExportState(db
 // a file look complete.
 export async function readExportState(
   db: AccountDb,
-): Promise<{ rows: ExportRows; queued: number }> {
+): Promise<{ rows: ExportRows; queued: number; lastSync: string | null }> {
   const tx = db.transaction(ALL);
   const queued = tx.objectStore("outbox").count();
+  const lastSync = tx.objectStore("meta").get("lastSync") as Promise<string | undefined>;
   const [weights, measures, intake, supplements, supplementLogs, annotations, steps] =
     await Promise.all([
       tx.objectStore("weights").getAll(),
@@ -821,6 +826,7 @@ export async function readExportState(
   ]);
   return {
     queued: await queued,
+    lastSync: (await lastSync) ?? null,
     rows: {
       weights,
       measures,
@@ -1168,6 +1174,7 @@ export async function applyServer(
   db: AccountDb,
   sent: readonly OutboxEntry[],
   response: SyncResponse,
+  now: Date = new Date(),
 ): Promise<void> {
   const tx: WriteTx = db.transaction(ALL, "readwrite");
   const done = tx.done;
@@ -1219,6 +1226,10 @@ export async function applyServer(
     if (active && (!session || session.endedAt !== null || session.removed))
       await tx.objectStore("activeSession").delete("current");
     await tx.objectStore("meta").put(response.cursor, "cursor");
+    // Nothing more to pull and nothing left to send: the store holds what the server holds, as of
+    // now. The export says how fresh it is from this.
+    if (!response.hasMore && (await tx.objectStore("outbox").count()) === 0)
+      await tx.objectStore("meta").put(now.toISOString(), "lastSync");
   } catch (error) {
     try {
       tx.abort(); // nothing of a half-applied answer stays
