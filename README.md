@@ -69,6 +69,8 @@ The iPhone app's sign-in needs the provider to put `auth_time` in the ID token
 
    - Privacy settings (all optional, served to the apps at
      `/api/instance`; empty or unset means not given):
+     `BELAY_OPERATOR_NAME` is your name or your organisation's, as the
+     controller of the data, one line of plain text (120 characters at most).
      `BELAY_OPERATOR` (who runs the instance), `BELAY_PRIVACY_CONTACT` (where
      to ask about personal data) and `BELAY_SUPPORT_CONTACT` (where to ask for
      help) are each an e-mail address or an `https` URL, and Belay refuses to

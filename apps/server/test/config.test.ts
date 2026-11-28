@@ -190,6 +190,7 @@ describe("loadConfig", () => {
 
 describe("the instance's privacy settings", () => {
   const privacyEnv = {
+    BELAY_OPERATOR_NAME: "Camille Roux",
     BELAY_OPERATOR: "https://operator.example.org",
     BELAY_PRIVACY_CONTACT: "mailto:privacy@example.org",
     BELAY_SUPPORT_CONTACT: "https://example.org/help",
@@ -218,11 +219,14 @@ describe("the instance's privacy settings", () => {
       }
     }
     expect(loadConfig(testEnv(privacyEnv)).privacy).toEqual({
+      operatorName: "Camille Roux",
       operator: "https://operator.example.org/",
       contact: "mailto:privacy@example.org",
       support: "https://example.org/help",
       location: "Paris, France",
       backupDays: 14,
+      sessionTtlDays: 30,
+      sessionMaxDays: 90,
     });
   });
 
@@ -268,6 +272,18 @@ describe("the instance's privacy settings", () => {
     }
   });
 
+  it("refuses an operator's name too long or holding a control character", () => {
+    expect(loadConfig(testEnv({ BELAY_OPERATOR_NAME: " " })).privacy.operatorName).toBeNull();
+    expect(loadConfig(testEnv({ BELAY_OPERATOR_NAME: "x".repeat(120) })).privacy.operatorName).toBe(
+      "x".repeat(120),
+    );
+    for (const value of ["x".repeat(121), "Camille\nRoux", "Camille\u0007", "Camille\u2067"]) {
+      expect(() => loadConfig(testEnv({ BELAY_OPERATOR_NAME: value })), value).toThrow(
+        "Invalid configuration:\nBELAY_OPERATOR_NAME must be one line of at most 120 characters",
+      );
+    }
+  });
+
   it("reads backup days as whole days", () => {
     expect(loadConfig(testEnv({ BELAY_BACKUP_DAYS: "" })).privacy.backupDays).toBeNull();
     expect(loadConfig(testEnv({ BELAY_BACKUP_DAYS: "0" })).privacy.backupDays).toBe(0);
@@ -291,18 +307,34 @@ describe("the instance's privacy settings", () => {
       ...probe,
       consentVersion: CONSENT_VERSION,
       privacy: {
+        operatorName: "Camille Roux",
         operator: "https://operator.example.org/",
         contact: "mailto:privacy@example.org",
         support: "https://example.org/help",
         location: "Paris, France",
         backupDays: 14,
+        sessionTtlDays: 30,
+        sessionMaxDays: 90,
       },
     });
-    const unset = await serve({ BELAY_DATA_LOCATION: "  " }).request("/api/instance");
+    const unset = await serve({
+      BELAY_DATA_LOCATION: "  ",
+      SESSION_TTL_DAYS: "7",
+      SESSION_MAX_DAYS: "21",
+    }).request("/api/instance");
     expect(await unset.json()).toEqual({
       ...probe,
       consentVersion: CONSENT_VERSION,
-      privacy: { operator: null, contact: null, support: null, location: null, backupDays: null },
+      privacy: {
+        operatorName: null,
+        operator: null,
+        contact: null,
+        support: null,
+        location: null,
+        backupDays: null,
+        sessionTtlDays: 7,
+        sessionMaxDays: 21,
+      },
     });
   });
 });

@@ -33,6 +33,7 @@ const schema = z.object({
   // Optional: the folder of exercise loops (<four digits>.mp4). Unset or blank turns media off.
   BELAY_MEDIA_DIR: z.string().optional(),
   // Optional: who runs this instance and how to reach them, shown on its privacy page.
+  BELAY_OPERATOR_NAME: z.string().optional(),
   BELAY_OPERATOR: z.string().optional(),
   BELAY_PRIVACY_CONTACT: z.string().optional(),
   BELAY_SUPPORT_CONTACT: z.string().optional(),
@@ -51,11 +52,15 @@ const schema = z.object({
 });
 
 export type Privacy = {
+  operatorName: string | null;
   operator: string | null;
   contact: string | null;
   support: string | null;
   location: string | null;
   backupDays: number | null;
+  // How long a sign-in lasts, as the privacy page states it.
+  sessionTtlDays: number;
+  sessionMaxDays: number;
 };
 
 export type Config = {
@@ -154,15 +159,14 @@ function mailto(url: URL): boolean {
 }
 
 // Shown as one line on the privacy page: no line break, no control or direction-changing character.
-const LOCATION_MAX = 200;
 const UNSAFE_TEXT = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
 
-function location(value: string | undefined): string | null {
+function oneLine(name: string, max: number, value: string | undefined): string | null {
   const text = value?.trim();
   if (!text) return null;
-  if (text.length > LOCATION_MAX || UNSAFE_TEXT.test(text)) {
+  if (text.length > max || UNSAFE_TEXT.test(text)) {
     throw new Error(
-      `Invalid configuration:\nBELAY_DATA_LOCATION must be one line of at most ${LOCATION_MAX} characters`,
+      `Invalid configuration:\n${name} must be one line of at most ${max} characters`,
     );
   }
   return text;
@@ -204,11 +208,14 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   const publicUrl = new URL(e.PUBLIC_URL);
   const mediaDir = mediaDirectory(e.BELAY_MEDIA_DIR);
   const privacy: Privacy = {
+    operatorName: oneLine("BELAY_OPERATOR_NAME", 120, e.BELAY_OPERATOR_NAME),
     operator: contact("BELAY_OPERATOR", e.BELAY_OPERATOR),
     contact: contact("BELAY_PRIVACY_CONTACT", e.BELAY_PRIVACY_CONTACT),
     support: contact("BELAY_SUPPORT_CONTACT", e.BELAY_SUPPORT_CONTACT),
-    location: location(e.BELAY_DATA_LOCATION),
+    location: oneLine("BELAY_DATA_LOCATION", 200, e.BELAY_DATA_LOCATION),
     backupDays: e.BELAY_BACKUP_DAYS ?? null,
+    sessionTtlDays: e.SESSION_TTL_DAYS,
+    sessionMaxDays: e.SESSION_MAX_DAYS,
   };
   return {
     databaseUrl: e.DATABASE_URL,
