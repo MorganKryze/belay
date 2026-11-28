@@ -89,7 +89,11 @@ import WebKit
 /// `-BelayConsent none|kept|outdated` stands an instance that holds no consent for the account, so
 /// each sync meets 403 until one is sent: with nothing kept on the phone, with a tap to its notice
 /// kept, or with a tap to an older notice, which the instance refuses. Without it the instance
-/// holds the account's consent. Its notice is version 1, run by « Club du Rocher ».
+/// holds the account's consent. Its notice is version 1, run by « Club du Rocher ». `failing` holds
+/// none and fails every post; `unreadable` holds none and serves no notice.
+/// `-BelayNoticeLocation <words>` has the notice say them for where the data is kept;
+/// `-BelayNoticeDelay <s>` delays every `/api/instance` answer; `-BelaySheet cancelOnce` has the
+/// first sign-in sheet cancelled. `staleId` keeps a token and its owner's id with no address.
 /// `staleUnreachable` keeps a token no owner was named for, with its address, on an instance whose
 /// `/api/me` is never reached, so the launch stays signed out on the sign-in.
 /// The probes `debug-sheet` count the sign-in sheets opened, `debug-consent` say the tap kept and
@@ -201,7 +205,12 @@ enum Fixture {
             } else {
                 defaults.set(origin, forKey: StoredInstance.key)
             }
-            if mode != "signedOut", mode != "welcome", !local || stale {
+            if mode == "staleId" {
+                defaults.removeObject(forKey: StoredInstance.key)
+                try session.keep(origin: origin, token: "fixture-token")
+                defaults.set(userId, forKey: "belay.user")
+            }
+            if mode != "signedOut", mode != "welcome", mode != "staleId", !local || stale {
                 try session.keep(origin: origin, token: "fixture-token")
                 if mode != "refusedAtOpen", mode != "staleUnreachable" {
                     session.remember(userId: userId, displayName: "Ada", media: mode != "mediaStale")
@@ -284,12 +293,16 @@ enum Fixture {
     /// `-BelayConsent`'s mode; nil for an instance that holds the account's consent.
     nonisolated fileprivate static var consentMode: String? {
         guard let mode = UserDefaults.standard.string(forKey: "BelayConsent") else { return nil }
-        guard ["none", "kept", "outdated"].contains(mode) else { preconditionFailure("-BelayConsent does not read: \(mode)") }
+        guard ["none", "kept", "outdated", "failing", "unreadable"].contains(mode) else { preconditionFailure("-BelayConsent does not read: \(mode)") }
         return mode
     }
-    nonisolated fileprivate static let noticePrivacy = Privacy(
-        operator: "Club du Rocher", contact: "mailto:contact@belay.example", support: "https://belay.example/aide",
-        location: "France", backupDays: 30)
+    nonisolated fileprivate static var noticePrivacy: Privacy {
+        Privacy(
+            operator: "mailto:contact@belay.example", contact: "mailto:contact@belay.example",
+            support: "https://belay.example/aide",
+            location: UserDefaults.standard.string(forKey: "BelayNoticeLocation") ?? "France", backupDays: 30,
+            operatorName: "Club du Rocher")
+    }
 
     /// A session started and left open, past the limit or 40 s short of it, with the weigh-in
     /// import on, so a closing and an import can each be seen.
@@ -943,7 +956,8 @@ enum Fixture {
         private static func stale() -> String {
             let token = secrets.read(origin: origin) != nil
             let address = defaults?.string(forKey: StoredInstance.key) != nil
-            return "token·\(token ? "yes" : "no") address·\(address ? "yes" : "no")"
+            let id = defaults?.string(forKey: "belay.user") != nil
+            return "token·\(token ? "yes" : "no") id·\(id ? "yes" : "no") address·\(address ? "yes" : "no")"
         }
     }
 
@@ -1372,6 +1386,9 @@ private nonisolated struct FixtureClient: HTTPClient {
         case "/api/sync" where !held:
             answer = #"{"error":"consent_required"}"#
             status = 403
+        case "/api/consent" where Fixture.consentMode == "failing":
+            answer = "{}"
+            status = 500
         case "/api/consent" where Fixture.consentMode == "outdated" && !held:
             answer = #"{"error":"consent_version"}"#
             status = 409
@@ -1387,7 +1404,14 @@ private nonisolated struct FixtureClient: HTTPClient {
         case "/api/instance":
             guard let api else { throw URLError(.timedOut) }
             let privacy = String(decoding: try JSONEncoder().encode(Fixture.noticePrivacy), as: UTF8.self)
-            answer = #"{"app":"belay","api":\#(api),"origin":"\#(Fixture.origin)","consentVersion":1,"privacy":\#(privacy)}"#
+            // The address check answers at once; the notice read after it waits.
+            if Self.versionChecks.withLock({ $0 }) > 1,
+               let delay = UserDefaults.standard.string(forKey: "BelayNoticeDelay").flatMap(Double.init) {
+                try await Task.sleep(for: .seconds(delay))
+            }
+            answer = Fixture.consentMode == "unreadable"
+                ? #"{"app":"belay","api":\#(api),"origin":"\#(Fixture.origin)"}"#
+                : #"{"app":"belay","api":\#(api),"origin":"\#(Fixture.origin)","consentVersion":1,"privacy":\#(privacy)}"#
         case "/auth/native/token": answer = #"{"token":"fixture-token"}"#
         case "/api/me" where meUnreachable: throw URLError(.notConnectedToInternet)
         case "/api/me" where refusesMe:
@@ -1517,7 +1541,8 @@ private struct FixtureSheet: SignInSheet {
     static let opened = Mutex(0)
 
     func open(_ url: URL) async -> Result<URL, SignInFailure> {
-        Self.opened.withLock { $0 += 1 }
+        let count = Self.opened.withLock { $0 += 1; return $0 }
+        if count == 1, UserDefaults.standard.string(forKey: "BelaySheet") == "cancelOnce" { return .failure(.cancelled) }
         guard let callback = URL(string: "\(SignInFlow.callbackScheme)://signin?code=fixture") else {
             return .failure(.failed)
         }

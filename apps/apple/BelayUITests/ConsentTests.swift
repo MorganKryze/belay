@@ -42,9 +42,11 @@ final class ConsentTests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists, "signed in before the tap")
         XCTAssertTrue(element(app, "consent-instance").label.contains("belay.example"))
         XCTAssertTrue(element(app, "consent-instance").label.contains("Club du Rocher"), "the operator is named")
-        XCTAssertTrue(
-            element(app, "consent-instance").label.contains("contact@belay.example"),
-            "the contact reads as an address, without mailto")
+        XCTAssertEqual(element(app, "consent-contact").label, "contact@belay.example", "the contact reads as an address")
+        XCTAssertGreaterThanOrEqual(element(app, "consent-contact").frame.height, 44)
+        let mailto = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "mailto:"))
+        XCTAssertEqual(mailto.count, 0, "no mailto: is shown")
+        XCTAssertTrue(element(app, "consent-what").label.contains("programmes"), "programs are listed as stored")
         element(app, "consent-accept").tap()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "signed in after the tap")
         XCTAssertEqual(value(app, "debug-sheet"), "1")
@@ -65,23 +67,47 @@ final class ConsentTests: XCTestCase {
         XCTAssertEqual(value(app, "debug-consent"), "kept·none server·no", "the older tap is forgotten")
     }
 
+    /// The banner after a 403, then its notice.
+    private func openTheNoticeFromTheBanner(_ app: XCUIApplication) {
+        let banner = app.buttons["sync-consent"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 15), "a banner says consent is needed")
+        XCTAssertFalse(app.navigationBars["Ton accord"].exists, "nothing covers the app on its own")
+        banner.tap()
+        XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 10), "the banner opens the notice")
+    }
+
     func testAnOldAccountMeeting403SeesTheNotice() {
         let app = launch("fresh", consent: "none", api: "same")
-        // Over the app, wherever it stands: Réglages is pushed under it here.
-        XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 15), "the notice shows over the app")
+        openTheNoticeFromTheBanner(app)
         XCTAssertEqual(value(app, "debug-sheet"), "0", "no new sign-in for an account already signed in")
         element(app, "consent-accept").tap()
         let gone = NSPredicate(format: "exists == false")
         XCTAssertEqual(
             XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: app.navigationBars["Ton accord"])], timeout: 10),
             .completed, "the notice goes once accepted")
-        XCTAssertTrue(app.tabBars.firstMatch.exists)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: app.buttons["sync-consent"])], timeout: 10),
+            .completed, "the banner goes once the consent is recorded")
         XCTAssertTrue(value(app, "debug-consent").hasSuffix("server·yes"), value(app, "debug-consent"))
+    }
+
+    func testAnOpenSeanceGoesOnUnderTheBanner() {
+        let app = launch("running", consent: "none", api: "same")
+        XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 15), "a banner, not a cover")
+        XCTAssertTrue(app.buttons["Reprendre"].exists, "the séance goes on")
+        app.buttons["sync-consent"].tap()
+        XCTAssertTrue(element(app, "consent-refuse").waitForExistence(timeout: 10))
+        element(app, "consent-refuse").tap()
+        XCTAssertTrue(
+            app.alerts["Termine ta séance avant de te déconnecter."].waitForExistence(timeout: 5),
+            "refusing with a séance open asks to finish it first")
+        app.alerts.buttons["OK"].tap()
+        XCTAssertFalse(app.textFields["signin-address"].exists, "still signed in")
     }
 
     func testAnOldAccountRefusingIsSignedOutHere() {
         let app = launch("fresh", consent: "none", api: "same")
-        XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 15))
+        openTheNoticeFromTheBanner(app)
         element(app, "consent-refuse").tap()
         XCTAssertTrue(app.textFields["signin-address"].waitForExistence(timeout: 10), "signed out on this phone")
         XCTAssertEqual(value(app, "debug-consent"), "kept·none server·no")
@@ -94,13 +120,90 @@ final class ConsentTests: XCTestCase {
         XCTAssertEqual(
             XCTWaiter.wait(for: [expectation(for: recorded, evaluatedWith: element(app, "debug-consent"))], timeout: 10),
             .completed, value(app, "debug-consent"))
-        XCTAssertFalse(app.navigationBars["Ton accord"].exists)
+        XCTAssertFalse(app.buttons["sync-consent"].exists)
+    }
+
+    func testAFailedPostAfterAcceptingShowsTheBannerAgain() {
+        let app = launch("fresh", consent: "failing", api: "same")
+        openTheNoticeFromTheBanner(app)
+        element(app, "consent-accept").tap()
+        let gone = NSPredicate(format: "exists == false")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: app.navigationBars["Ton accord"])], timeout: 10),
+            .completed)
+        XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 10), "the banner says it again")
+        XCTAssertEqual(value(app, "debug-consent"), "kept·1 server·no", "the tap stays for the next try")
+    }
+
+    func testAnnulerAfterAnUnreadableNoticeSignsNoOneOut() {
+        let app = launch("fresh", consent: "unreadable", api: "same")
+        let banner = app.buttons["sync-consent"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 15))
+        banner.tap()
+        XCTAssertTrue(element(app, "consent-retry").waitForExistence(timeout: 10), "a retry is offered")
+        element(app, "consent-refuse").tap()
+        XCTAssertTrue(banner.waitForExistence(timeout: 10), "back in the app, the banner still there")
+        XCTAssertFalse(app.textFields["signin-address"].exists, "still signed in")
+    }
+
+    func testEachSignInAsksAgainAfterACancelledSheet() {
+        let app = launch("welcome", consent: "none", extra: ["-BelaySheet", "cancelOnce"])
+        reachTheNotice(app)
+        element(app, "consent-accept").tap()
+        XCTAssertTrue(app.staticTexts["signin-problem"].waitForExistence(timeout: 10), "the cancel is said")
+        XCTAssertEqual(value(app, "debug-consent"), "kept·none server·no", "the tap went with the cancel")
+        app.buttons["signin-submit"].tap()
+        XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 10), "the notice shows again")
+    }
+
+    func testANoticeReadLateDoesNotFollowIntoLocalMode() {
+        let app = launch("welcome", extra: ["-BelayNoticeDelay", "8"])
+        let server = element(app, "welcome-server")
+        XCTAssertTrue(server.waitForExistence(timeout: 10))
+        server.tap()
+        let field = app.textFields["signin-address"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("belay.example")
+        app.buttons["signin-submit"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        element(app, "welcome-local").tap()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "local mode opens")
+        XCTAssertFalse(app.navigationBars["Ton accord"].waitForExistence(timeout: 10), "the late notice shows nowhere")
+        XCTAssertTrue(app.tabBars.firstMatch.exists)
+    }
+
+    func testTheTitleIsShownLarge() {
+        let app = launch("welcome")
+        reachTheNotice(app)
+        let title = app.navigationBars["Ton accord"].staticTexts["Ton accord"]
+        XCTAssertTrue(title.isHittable, "the title is on screen")
+        XCTAssertGreaterThan(title.frame.height, 30, "a large title")
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(title.frame))
+    }
+
+    func testValuesFromTheInstanceReadVerbatim() {
+        let odd = "**France** [x](https://evil.example)"
+        let app = launch("welcome", extra: ["-BelayNoticeLocation", odd])
+        reachTheNotice(app)
+        XCTAssertTrue(element(app, "consent-where").label.contains(odd), element(app, "consent-where").label)
+    }
+
+    func testReglagesSaysWithdrawingIsDeleting() {
+        let app = launch("fresh")
+        let settings = app.buttons["settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let line = element(app, "account-withdraw")
+        for _ in 0..<4 where !line.exists { app.swipeUp() }
+        XCTAssertEqual(line.label, "Retirer ton accord, c’est supprimer ton compte.")
     }
 
     func testConfidentialiteOpensTheInstancePage() {
         let app = launch("welcome")
         reachTheNotice(app)
         let privacy = element(app, "consent-privacy")
+        for _ in 0..<4 where !privacy.exists { app.swipeUp() }
         XCTAssertEqual(privacy.value as? String, "https://belay.example/privacy", "the instance's own page")
         // The row sits under the foot's buttons until the list is scrolled.
         app.swipeUp()
@@ -118,17 +221,19 @@ final class ConsentTests: XCTestCase {
             "consent-instance", "consent-what", "consent-who", "consent-where", "consent-howlong", "consent-rights",
             "consent-privacy",
         ]
-        for id in order { XCTAssertTrue(element(app, id).waitForExistence(timeout: 3), id) }
-        // The read order is the tree's order, which the query keeps.
-        let ids = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "consent-")).allElementsBoundByIndex
-            .map(\.identifier).filter(order.contains)
+        // The read order is the tree's order, which the query keeps; the list is read as it scrolls.
+        var ids: [String] = []
+        for _ in 0..<4 {
+            ids += app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH %@", "consent-")).allElementsBoundByIndex
+                .map(\.identifier).filter(order.contains)
+            if ids.contains("consent-privacy") { break }
+            app.swipeUp()
+        }
         XCTAssertEqual(ids.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, order)
         // VoiceOver reads by place on the screen: the decision comes after the notice it answers.
-        XCTAssertGreaterThan(element(app, "consent-accept").frame.minY, element(app, "consent-instance").frame.maxY)
         XCTAssertGreaterThan(element(app, "consent-refuse").frame.minY, element(app, "consent-accept").frame.minY)
-        XCTAssertTrue(app.navigationBars["Ton accord"].staticTexts["Ton accord"].exists, "the title is the bar's")
-        app.swipeUp()
+        XCTAssertGreaterThan(element(app, "consent-accept").frame.minY, element(app, "consent-privacy").frame.minY)
         XCTAssertTrue(element(app, "consent-withdraw").waitForExistence(timeout: 3))
         XCTAssertTrue(element(app, "consent-withdraw").label.contains("supprimer ton compte"), "withdrawing is said")
     }
@@ -137,13 +242,23 @@ final class ConsentTests: XCTestCase {
         // A token kept with no owner named, its instance unreachable: the phone stays signed out.
         let app = launch("staleUnreachable")
         XCTAssertTrue(app.textFields["signin-address"].waitForExistence(timeout: 10))
-        XCTAssertEqual(value(app, "debug-stale"), "token·yes address·yes")
+        XCTAssertEqual(value(app, "debug-stale"), "token·yes id·no address·yes")
         app.navigationBars.buttons.firstMatch.tap()
         let local = element(app, "welcome-local")
         XCTAssertTrue(local.waitForExistence(timeout: 5))
         local.tap()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
-        XCTAssertEqual(value(app, "debug-stale"), "token·no address·no", "a later launch could sign back in")
+        XCTAssertEqual(value(app, "debug-stale"), "token·no id·no address·no", "a later launch could sign back in")
+    }
+
+    func testLocalModeDropsAStaleUserId() {
+        let app = launch("staleId")
+        XCTAssertEqual(value(app, "debug-stale"), "token·yes id·yes address·no")
+        let local = element(app, "welcome-local")
+        XCTAssertTrue(local.waitForExistence(timeout: 10))
+        local.tap()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(value(app, "debug-stale"), "token·no id·no address·no")
     }
 
     /// The captures for a review, only when BELAY_CAPTURE names a folder.

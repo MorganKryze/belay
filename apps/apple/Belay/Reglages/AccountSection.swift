@@ -58,6 +58,11 @@ struct AccountSection: View {
             Text("Compte", tableName: "Account").textCase(nil).foregroundStyle(.ink)
         } footer: {
             VStack(spacing: 4) {
+                Text("Retirer ton accord, c’est supprimer ton compte.", tableName: "Account")
+                    .font(.footnote)
+                    .foregroundStyle(.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("account-withdraw")
                 if account.watchAppInstalled {
                     Text("Ta montre utilise cette connexion\u{202F}: te déconnecter ici la déconnecte aussi.", tableName: "Account")
                         .font(.footnote)

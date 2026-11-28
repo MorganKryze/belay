@@ -12,7 +12,7 @@ struct SignInView: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     private var busy: Bool {
-        if case .signingIn = account.state { true } else { false }
+        if case .signingIn = account.state { true } else { account.readingNotice }
     }
 
     var body: some View {

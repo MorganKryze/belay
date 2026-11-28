@@ -552,16 +552,6 @@
         }
       }
     },
-    "Pesées, mensurations, apports, séances, séries, activités, pas et compléments.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weigh-ins, measurements, intake, sessions, sets, activities, steps and supplements."
-          }
-        }
-      }
-    },
     "Qui peut les voir": {
       "localizations": {
         "en": {
@@ -692,16 +682,6 @@
         }
       }
     },
-    "Gérée par %@ · %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Run by %1$@ · %2$@"
-          }
-        }
-      }
-    },
     "Tant que ton compte existe, puis le temps des sauvegardes, non renseigné par l’opérateur de cette instance.": {
       "localizations": {
         "en": {
@@ -714,10 +694,40 @@
     },
     "Tant que ton compte existe, puis %lld jours au plus dans les sauvegardes.": {
       "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tant que ton compte existe, puis %lld jour au plus dans les sauvegardes."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tant que ton compte existe, puis %lld jours au plus dans les sauvegardes."
+                }
+              }
+            }
+          }
+        },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "While your account exists, then %lld days at most in the backups."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "While your account exists, then %lld day at most in the backups."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "While your account exists, then %lld days at most in the backups."
+                }
+              }
+            }
           }
         }
       }
@@ -738,6 +748,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "This instance’s page"
+          }
+        }
+      }
+    },
+    "Ton identifiant et ton nom affiché, ton profil (sexe, année de naissance, taille) et ton objectif, tes pesées, mensurations, apports, séances, séries, activités, pas et compléments, tes programmes et tes notes, ainsi que ton accord.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your identifier and display name, your profile (sex, birth year, height) and your target, your weigh-ins, measurements, intake, sessions, sets, activities, steps and supplements, your programs and your notes, and your consent."
+          }
+        }
+      }
+    },
+    "Ton accord est nécessaire pour synchroniser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your consent is needed to sync"
+          }
+        }
+      }
+    },
+    "Voir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Termine ta séance avant de te déconnecter.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish your session before signing out."
+          }
+        }
+      }
+    },
+    "Retirer ton accord, c’est supprimer ton compte.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdrawing your consent means deleting your account."
           }
         }
       }

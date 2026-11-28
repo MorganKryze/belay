@@ -202,7 +202,8 @@ struct RootView: View {
                 notice: SyncNotice(
                     status: account.syncStatus,
                     reconnect: { Task { await account.reconnect() } },
-                    retry: account.refresh),
+                    retry: account.refresh,
+                    consent: { Task { await account.openConsent() } }),
                 displayName: account.displayName,
                 corps: corps,
                 openPreview: { openPreview($0, in: .home) },

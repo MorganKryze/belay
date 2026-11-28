@@ -85,12 +85,14 @@ struct BelayApp: App {
                 .environment(\.contrastIncreased, Fixture.contrastIncreased)
             #endif
             .task { await account.finishSignIn() }
-            // An account already in the app whose instance asks consent: the notice covers whatever
-            // screen is open, and only its own buttons close it.
-            .fullScreenCover(isPresented: Binding(get: { account.opensTheApp && account.consentAsk != nil }, set: { _ in })) {
+            // An account already in the app whose instance asks consent, from the banner's action: a
+            // sheet over whatever screen is open. Pulled down, it decides nothing.
+            .sheet(isPresented: Binding(
+                get: { account.opensTheApp && account.consentAsk != nil },
+                set: { shown in if !shown { account.dismissConsent() } }
+            )) {
                 if let ask = account.consentAsk {
                     NavigationStack { ConsentView(account: account, ask: ask) }
-                        .interactiveDismissDisabled()
                 }
             }
             .task { await Self.eraseOldWebData() }

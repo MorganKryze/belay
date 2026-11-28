@@ -23,8 +23,14 @@ struct ConsentView: View {
             }
         }
         .navigationTitle(Text("Ton accord", tableName: "Account"))
-        .largeTitleOnly()
+        .navigationBarTitleDisplayMode(.large)
         .navigationBarBackButtonHidden(account.accepting)
+        .alert(
+            Text("Termine ta séance avant de te déconnecter.", tableName: "Account"),
+            isPresented: Binding(get: { account.sessionBlocksRefusal }, set: { account.sessionBlocksRefusal = $0 })
+        ) {
+            Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }
+        }
         .sheet(isPresented: $privacy) {
             SafariPage(url: page)
                 .ignoresSafeArea()
@@ -36,6 +42,9 @@ struct ConsentView: View {
             Section {
                 ConsentRow(symbol: "server.rack", title: Text(verbatim: host), detail: operatorLine(privacy), ink: true)
                     .accessibilityIdentifier("consent-instance")
+                if let reach = privacy.operator ?? privacy.contact {
+                    contactRow(Contact(reach))
+                }
             } footer: {
                 Text(
                     "Pour synchroniser tes appareils, Belay enregistre tes données de santé sur cette instance. Rien n’est envoyé avant ton accord.",
@@ -48,8 +57,10 @@ struct ConsentView: View {
             Section {
                 ConsentRow(
                     symbol: "heart.text.square", title: Text("Ce qui est enregistré", tableName: "Account"),
+                    // The categories of the instance's privacy page, in its order: identity, profile,
+                    // target, records, programs, notes, consent, sessions.
                     detail: Text(
-                        "Pesées, mensurations, apports, séances, séries, activités, pas et compléments.",
+                        "Ton identifiant et ton nom affiché, ton profil (sexe, année de naissance, taille) et ton objectif, tes pesées, mensurations, apports, séances, séries, activités, pas et compléments, tes programmes et tes notes, ainsi que ton accord.",
                         tableName: "Account"))
                     .accessibilityIdentifier("consent-what")
                 ConsentRow(
@@ -146,9 +157,8 @@ struct ConsentView: View {
                     }
                     .disabled(account.accepting)
                     .accessibilityIdentifier("consent-retry")
-                    Button {
-                        Task { await account.refuseConsent() }
-                    } label: {
+                    // Nothing was read, so nothing is decided: no tap forgotten, no one signed out.
+                    Button(action: account.dismissConsent) {
                         Text("Annuler", tableName: "Account")
                             .font(.headline)
                             .foregroundStyle(.ink)
@@ -164,12 +174,25 @@ struct ConsentView: View {
     /// « Gérée par <operator> · <contact> », each as the instance serves it; the contact is a link
     /// only when it is an e-mail or an https page.
     private func operatorLine(_ privacy: Privacy) -> Text {
-        let name = privacy.operator.map { Text(verbatim: $0) } ?? Self.unset
-        guard let served = privacy.contact else { return Text("Gérée par \(name)", tableName: "Account") }
-        let contact = Contact(served)
-        var shown = AttributedString(contact.shown)
-        if let link = contact.link { shown.link = link }
-        return Text("Gérée par \(name) · \(Text(shown))", tableName: "Account")
+        let name = privacy.operatorName.map { Text(verbatim: $0) } ?? Self.unset
+        return Text("Gérée par \(name)", tableName: "Account")
+    }
+
+    /// How to reach the operator, on its own row: a link for an e-mail or an https page, words
+    /// otherwise, never cut by a hyphen.
+    @ViewBuilder private func contactRow(_ contact: Contact) -> some View {
+        let words = Text(verbatim: contact.shown)
+            .font(.subheadline)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        Group {
+            if let link = contact.link {
+                Link(destination: link) { words.foregroundStyle(.mark) }
+            } else {
+                words.foregroundStyle(.ink)
+            }
+        }
+        .accessibilityIdentifier("consent-contact")
     }
 
     private func howLong(_ privacy: Privacy) -> Text {

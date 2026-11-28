@@ -10,6 +10,8 @@ struct SyncNotice: View {
     let status: SyncStatus
     let reconnect: () -> Void
     let retry: () -> Void
+    /// Opens the instance's notice, after a 403 `consent_required`.
+    var consent: () -> Void = {}
 
     var body: some View {
         switch status {
@@ -43,9 +45,15 @@ struct SyncNotice: View {
             }
         case .idle, .syncing:
             EmptyView()
-        case .consentRequired, .accountDeleted:
-            // Not a line under the screen: the notice to accept, or the deleted account's message,
-            // takes the whole screen. The queue waits meanwhile.
+        case .consentRequired:
+            // Never a block: the person keeps logging, the queue waits on the phone.
+            row(symbol: "hand.raised") {
+                Text("Ton accord est nécessaire pour synchroniser", tableName: "Account")
+            } action: {
+                button("Voir", id: "sync-consent", action: consent)
+            }
+        case .accountDeleted:
+            // Not a line under the screen: the deleted account's message takes the whole screen.
             EmptyView()
         }
     }
