@@ -381,3 +381,33 @@ test("signing out forgets a tap still kept", async ({ page }) => {
   await page.waitForLoadState("load");
   await expect.poll(() => page.evaluate(() => localStorage.getItem("belay.consent"))).toBeNull();
 });
+
+for (const width of [390, 1280]) {
+  test(`the notice shows alone at ${width} px, signed out or not`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedOut(page);
+    await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
+    await expect(notice(page)).toBeVisible();
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+    await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
+    await page.goto("/");
+    await fromBanner(page);
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+  });
+}
+
+test("the banner's Lire la notice reads as a button on its tint", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
+  await page.goto("/body");
+  const banner = page.getByRole("status").filter({ hasText: "Ton accord manque" });
+  const link = banner.getByRole("link", { name: "Lire la notice" });
+  await expect(link).toBeVisible();
+  expect(Math.round((await link.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+  const fills = await link.evaluate((a) => [
+    getComputedStyle(a).backgroundColor,
+    getComputedStyle(a.closest(".animate-drop-in")!).backgroundColor,
+  ]);
+  expect(fills[0]).not.toBe(fills[1]);
+  await expectNoAxeViolations(page);
+});

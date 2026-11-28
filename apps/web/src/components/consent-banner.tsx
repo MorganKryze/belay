@@ -1,6 +1,7 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { CircleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { groupSurface } from "@/components/surfaces";
 import { Button } from "@/components/ui/button";
 import { type OpenAccount, useAccount, useSyncStatus } from "@/sync/account";
 
@@ -22,8 +23,12 @@ function Missing({ account, pathname }: { account: OpenAccount; pathname: string
   const { t } = useTranslation();
   if (useSyncStatus(account) !== "consent") return null;
   return (
-    <div className="flex animate-drop-in items-start gap-2.5 rounded-field bg-primary-soft p-3 text-sm">
-      <CircleAlert aria-hidden className="mt-px size-5 shrink-0" />
+    // On the card's surface, so the house's grey secondary button reads as a button on it.
+    <div className={`flex animate-drop-in items-start gap-2.5 p-3 text-sm ${groupSurface}`}>
+      <CircleAlert
+        aria-hidden
+        className="mt-px size-5 shrink-0 text-primary dark:text-primary-ink"
+      />
       <div className="flex flex-col items-start gap-2">
         <p>
           <b>{t("sync.consentTitle")}</b> {t("sync.consent")}
