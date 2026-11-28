@@ -21,8 +21,9 @@ import {
   UserRound,
   Utensils,
   Weight,
+  Server,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { toISODate } from "@belay/shared/body/dates";
@@ -543,8 +544,7 @@ function OpenAccountSettings({ account }: { account: OpenAccount }) {
   return (
     settings && (
       <>
-        <AccountGroup account={account} />
-        {settings}
+        <AccountGroup account={account} signOut={settings} />
       </>
     )
   );
@@ -554,7 +554,7 @@ function OpenAccountSettings({ account }: { account: OpenAccount }) {
 // after the export is offered. Nothing on this device is erased before the server's 204 (or its
 // 410, a retry after a lost 204); a failure keeps everything and says so. An open session is
 // finished or deleted first, so no set is lost on the way.
-function AccountGroup({ account }: { account: OpenAccount }) {
+function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: ReactNode }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
@@ -600,7 +600,7 @@ function AccountGroup({ account }: { account: OpenAccount }) {
         // Plain paper under the words: the wall's cracks keep clear of text.
         footer={<span className="block w-fit bg-background">{t("settings.accountFooter")}</span>}
       >
-        <RowText label={host} detail={account.user.displayName} />
+        <RowText icon={Server} label={host} detail={account.user.displayName} />
         <RowLink
           to="/privacy"
           target="_blank"
@@ -609,6 +609,10 @@ function AccountGroup({ account }: { account: OpenAccount }) {
           label={t("settings.privacy")}
           aria-label={`${t("settings.privacy")} ${t("settings.newTab")}`}
         />
+      </GroupedList>
+      {signOut}
+      {/* Its own red row, after the sign-out, as the board sets the two destructive rows apart. */}
+      <GroupedList>
         <RowButton
           ref={rowRef}
           destructive

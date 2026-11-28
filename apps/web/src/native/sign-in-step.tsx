@@ -100,7 +100,7 @@ export function SignInStep({
       </div>
       <Link
         to="/tools"
-        className="-ml-1 inline-flex min-h-11 items-center gap-0.5 self-start font-medium text-primary"
+        className="inline-flex min-h-11 items-center gap-0.5 self-start font-medium text-primary"
       >
         {t("home.toolsLink")}
         <ChevronRight aria-hidden className="size-5" />

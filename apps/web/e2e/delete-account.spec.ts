@@ -140,7 +140,7 @@ test("while deleting, the focus is on Suppression…", async ({ page }) => {
   await expect(page.getByText(FAILED)).toBeVisible();
 });
 
-test("the Compte group names the instance and the account, links Confidentialité and holds the deletion", async ({
+test("the Compte group names the instance and the account and links Confidentialité, the deletion a row of its own after the sign-out", async ({
   page,
 }) => {
   await openSettings(page);
@@ -152,7 +152,37 @@ test("the Compte group names the instance and the account, links Confidentialit�
     "/privacy",
   );
   await expect(group).toContainText("Retirer ton accord, c’est supprimer ton compte.");
-  await expect(group.getByRole("button", { name: "Supprimer mon compte" })).toBeVisible();
+  // The instance row carries its server tile, as the other rows their icons.
+  await expect(group.getByRole("listitem").first().locator("[data-slot=row-icon]")).toHaveCount(1);
+  // The deletion is a red row of its own, after the card, its footer and the sign-out.
+  await expect(group.getByRole("button", { name: "Supprimer mon compte" })).toHaveCount(0);
+  const top = async (l: ReturnType<Page["getByRole"]>) => (await l.boundingBox())!.y;
+  const privacy = await top(group.getByRole("link", { name: /Confidentialité/ }));
+  const footer = await top(group.getByText("Retirer ton accord", { exact: false }));
+  const signOut = await top(page.getByRole("button", { name: "Se déconnecter" }));
+  const remove = await top(deleteRow(page));
+  expect(privacy).toBeLessThan(footer);
+  expect(footer).toBeLessThan(signOut);
+  expect(signOut).toBeLessThan(remove);
+});
+
+test("the deleted-account line is a tinted card above Belay, the tools link on the content edge", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const server = await openSettings(page);
+  server.deleted = true;
+  await page.goto("/");
+  const line = page.getByText(DELETED);
+  await expect(line).toBeVisible();
+  const title = page.getByRole("heading", { level: 1, name: "Belay" });
+  expect((await line.boundingBox())!.y).toBeLessThan((await title.boundingBox())!.y);
+  expect(await line.evaluate((p) => getComputedStyle(p).backgroundColor)).not.toBe(
+    "rgba(0, 0, 0, 0)",
+  );
+  const tools = page.getByRole("link", { name: "Utiliser les outils sans compte" });
+  const edge = (await title.boundingBox())!.x;
+  expect(Math.abs((await tools.boundingBox())!.x - edge)).toBeLessThanOrEqual(1);
 });
 
 test("the sheet names the backups even when their length is unknown", async ({ page }) => {

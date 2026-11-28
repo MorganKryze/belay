@@ -77,6 +77,12 @@ export function Home() {
   }
   return (
     <section className="flex flex-col gap-4">
+      {account.kind === "signed-out" && account.deleted && (
+        // A tinted card above the title, as the other notices that change what the screen holds.
+        <p role="status" className="rounded-field bg-track p-3 text-(length:--text-secondary)">
+          {t("account.deleted")}
+        </p>
+      )}
       <PageHeader
         title={
           account.kind === "unavailable"
@@ -98,16 +104,13 @@ export function Home() {
         <p role="status">{t("home.serverDown")}</p>
       )}
       {account.kind === "unavailable" && <p role="status">{t("account.unavailable")}</p>}
-      {account.kind === "signed-out" && account.deleted && (
-        <p role="status">{t("account.deleted")}</p>
-      )}
       {account.kind === "signed-out" && (
         // The browser is served by its instance: the sign-in starts at its notice.
         <SignInLink returnTo="/" />
       )}
       <Link
         to="/tools"
-        className="-ml-1 inline-flex min-h-11 items-center gap-0.5 self-start font-medium text-primary"
+        className="inline-flex min-h-11 items-center gap-0.5 self-start font-medium text-primary"
       >
         {t("home.toolsLink")}
         <ChevronRight aria-hidden className="size-5" />
