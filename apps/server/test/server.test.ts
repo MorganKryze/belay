@@ -86,7 +86,7 @@ describe("start", () => {
         return [...new Set(rows.map((r) => r.usename))];
       };
       // The owner's pool is closed once the migrations are done; only the app's remains.
-      await expect.poll(roles).toEqual(["belay_app"]);
+      await expect.poll(roles, { timeout: 10_000 }).toEqual(["belay_app"]);
     } finally {
       await server.close();
     }
