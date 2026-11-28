@@ -78,6 +78,24 @@ test("a session now another account's deletes nothing and says so", async ({ pag
   expect(await databases(page)).toContain(`belay.${ADA.id}`);
 });
 
+test("a 410 for the cookie's other account keeps this one and says so", async ({ page }) => {
+  await openSettings(page);
+  // Another tab signed this browser in as Bea, whose account is gone; this tab still shows Ada.
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "belay.lastUser",
+      JSON.stringify({ id: "0199c3a2-0000-7000-8000-0000000000b0", displayName: "Bea" }),
+    ),
+  );
+  await page.route("**/api/me/delete", (route) =>
+    route.fulfill({ status: 410, json: { error: "account_deleted" } }),
+  );
+  await deleteRow(page).click();
+  await sheet(page).getByRole("button", { name: "Supprimer", exact: true }).click();
+  await expect(page.getByText(WRONG_ACCOUNT)).toHaveAttribute("role", "alert");
+  expect(await databases(page)).toContain(`belay.${ADA.id}`);
+});
+
 test("a lost 204 then the server's 410 is done", async ({ page }) => {
   await openSettings(page);
   await page.route("**/api/me/delete", (route) =>

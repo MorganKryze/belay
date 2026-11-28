@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteAccount, postConsent } from "./api";
 import { forgetConsent, keepConsent, keptConsent } from "./consent";
+import { writeLastUser } from "@/sync/last-user";
 
 const HERE = "https://belay.example";
 const THERE = "https://other.example";
@@ -122,8 +123,15 @@ describe("deleting the account", () => {
   it("is done on 204, and on the server's 410 when a lost 204 is retried", async () => {
     answering(204);
     expect(await deleteAccount("user-ada")).toBe("deleted");
+    writeLastUser({ id: "user-ada", displayName: "Ada" });
     answering(410, { error: "account_deleted" });
     expect(await deleteAccount("user-ada")).toBe("deleted");
+  });
+
+  it("reads the server's 410 as another account's when the browser's cookie is another one's", async () => {
+    writeLastUser({ id: "user-bea", displayName: "Bea" });
+    answering(410, { error: "account_deleted" });
+    expect(await deleteAccount("user-ada")).toBe("wrong_account");
   });
 
   it("fails on a proxy's 410, a server error or offline", async () => {

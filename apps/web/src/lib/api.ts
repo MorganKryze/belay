@@ -1,4 +1,4 @@
-import { clearLastUser } from "@/sync/last-user";
+import { clearLastUser, readLastUser } from "@/sync/last-user";
 import { MEDIA_CACHE, writeMedia } from "./media-flag";
 import { apiFetch, isNative, nativeSession, readInstance } from "./platform";
 
@@ -67,7 +67,9 @@ export async function deleteAccount(
     const res = await postJson("/api/me/delete", { account });
     if (res.status === 204) return "deleted";
     const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-    if (res.status === 410 && body?.error === "account_deleted") return "deleted";
+    // Gone, as the browser's one cookie says: only this account's if the cookie is still its own.
+    if (res.status === 410 && body?.error === "account_deleted")
+      return readLastUser()?.id === account ? "deleted" : "wrong_account";
     if (res.status === 409 && body?.error === "wrong_account") return "wrong_account";
   } catch {
     // Offline: nothing deleted, said as a failure.
