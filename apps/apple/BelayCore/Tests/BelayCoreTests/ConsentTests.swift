@@ -239,10 +239,24 @@ private func notice(_ version: Int) -> Notice {
     let page = Contact("https://example.org/aide")
     #expect(page.shown == "https://example.org/aide")
     #expect(page.link == URL(string: "https://example.org/aide"))
-    for plain in ["http://example.org", "javascript:alert(1)", "tel:+33100000000", "Le club, 3 rue du Roc"] {
+    for plain in ["https:foo", "http://example.org", "javascript:alert(1)", "tel:+33100000000", "Le club, 3 rue du Roc"] {
       let contact = Contact(plain)
       #expect(contact.shown == plain)
       #expect(contact.link == nil, "\(plain)")
     }
+  }
+}
+
+@Suite struct NoticeValueTests {
+  @Test func theOperatorsNameIsReadAndAnAbsurdBackupIsUnset() throws {
+    func read(_ days: String) throws -> Privacy {
+      try JSONDecoder().decode(
+        Privacy.self, from: Data(#"{"operatorName":"Club du Rocher","operator":"mailto:a@b.org","backupDays":\#(days)}"#.utf8))
+    }
+    #expect(try read("30").operatorName == "Club du Rocher")
+    #expect(try read("30").backupDays == 30)
+    #expect(try read("-1").backupDays == nil)
+    #expect(try read("100000").backupDays == nil)
+    #expect(try read("1.5").backupDays == nil)
   }
 }

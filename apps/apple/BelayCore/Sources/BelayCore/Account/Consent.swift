@@ -14,18 +14,39 @@ public struct Notice: Sendable, Equatable {
 
 /// The instance's privacy settings, as `api/instance` serves them.
 public struct Privacy: Sendable, Equatable, Codable {
+  /// The operator's name, as `BELAY_OPERATOR_NAME` sets it: words to show, never a link.
+  public let operatorName: String?
+  /// How to reach the operator: an e-mail or an https page, read through `Contact`.
   public let `operator`: String?
   public let contact: String?
   public let support: String?
   public let location: String?
   public let backupDays: Int?
 
-  public init(operator: String?, contact: String?, support: String?, location: String?, backupDays: Int?) {
+  public init(
+    operator: String?, contact: String?, support: String?, location: String?, backupDays: Int?,
+    operatorName: String? = nil
+  ) {
+    self.operatorName = operatorName
     self.operator = `operator`
     self.contact = contact
     self.support = support
     self.location = location
-    self.backupDays = backupDays
+    self.backupDays = backupDays.flatMap { Self.backupRange.contains($0) ? $0 : nil }
+  }
+
+  /// Days of backups a notice may state: none below zero, and none past ten years, which no
+  /// operator keeps and would only be a typo. Anything else reads as unset.
+  static let backupRange = 0...3_650
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    func text(_ key: CodingKeys) -> String? {
+      (try? c.decodeIfPresent(String.self, forKey: key)).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+    }
+    self.init(
+      operator: text(.operator), contact: text(.contact), support: text(.support), location: text(.location),
+      backupDays: try? c.decodeIfPresent(Int.self, forKey: .backupDays), operatorName: text(.operatorName))
   }
 }
 
