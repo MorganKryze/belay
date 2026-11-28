@@ -53,7 +53,7 @@ private func names(_ dir: URL) throws -> Set<String> {
 @Suite struct DeleteAccountTests {
   @Test func deletingPostsOnceAndErasesOnlyOn204() async throws {
     let server = DeleteServer([{ (204, "") }])
-    #expect(await deleteAccount(token: "tok", at: instance, using: server) == .deleted)
+    #expect(await deleteAccount(userId: "ada", token: "tok", at: instance, using: server) == .deleted)
     let sent = try #require(server.requests.first)
     #expect(server.requests.count == 1)
     #expect(sent.httpMethod == "POST")
@@ -61,6 +61,9 @@ private func names(_ dir: URL) throws -> Set<String> {
     // JSON, or the server's cross-site guard answers 403, which reads as a refused token.
     #expect(sent.value(forHTTPHeaderField: "Content-Type") == "application/json")
     #expect(sent.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
+    // The account is named, so a token that turned out to be another account's deletes nothing.
+    let body = try #require(sent.httpBody)
+    #expect(try JSONSerialization.jsonObject(with: body) as? [String: String] == ["account": "ada"])
 
     // The erase takes this account's store, side files and memory, and nothing else.
     let dir = folder()
@@ -79,18 +82,30 @@ private func names(_ dir: URL) throws -> Set<String> {
   func aFailureErasesNothing(_ status: Int) async {
     // A 410 counts only with the deleted account's code: a proxy's 410 says nothing of the account.
     let server = DeleteServer([{ (status, "{}") }])
-    #expect(await deleteAccount(token: "tok", at: instance, using: server) == .failed)
+    #expect(await deleteAccount(userId: "ada", token: "tok", at: instance, using: server) == .failed)
+  }
+
+  @Test func anotherAccountsAnswerErasesNothingAndIsToldApart() async {
+    let server = DeleteServer([{ (409, #"{"error":"wrong_account"}"#) }])
+    #expect(await deleteAccount(userId: "ada", token: "tok", at: instance, using: server) == .wrongAccount)
+  }
+
+  @Test func a410CountsOnlyWithTheDeletedAccountsCode() async {
+    for body in ["{}", "", #"{"error":"gone"}"#, "<html>Gone</html>"] {
+      let server = DeleteServer([{ (410, body) }])
+      #expect(await deleteAccount(userId: "ada", token: "tok", at: instance, using: server) == .failed, "\(body)")
+    }
   }
 
   @Test func anInstanceNotReachedErasesNothing() async {
     let server = DeleteServer([{ throw URLError(.notConnectedToInternet) }])
-    #expect(await deleteAccount(token: "tok", at: instance, using: server) == .failed)
+    #expect(await deleteAccount(userId: "ada", token: "tok", at: instance, using: server) == .failed)
   }
 
   @Test func aRetryAfterALost204IsTakenAsDeleted() async {
     let server = DeleteServer([{ throw URLError(.networkConnectionLost) }, { (410, gone) }])
-    #expect(await deleteAccount(token: "tok", at: instance, using: server) == .failed)
-    #expect(await deleteAccount(token: "tok", at: instance, using: server) == .deleted)
+    #expect(await deleteAccount(userId: "ada", token: "tok", at: instance, using: server) == .failed)
+    #expect(await deleteAccount(userId: "ada", token: "tok", at: instance, using: server) == .deleted)
   }
 
   @Test func aKillAfterTheMarkIsFinishedAtLaunchAndSparesEveryOtherAccount() throws {

@@ -151,6 +151,7 @@ struct DeleteAccountView: View {
     @State private var confirming = false
     @State private var failed = false
     @State private var sessionOpen = false
+    @State private var wrongAccount = false
 
     var body: some View {
         List {
@@ -233,6 +234,11 @@ struct DeleteAccountView: View {
         } message: {
             Text("Réessaie quand le serveur répond. Rien n’a été effacé.", tableName: "Account")
         }
+        .alert(Text("Ton compte n’a pas pu être supprimé.", tableName: "Account"), isPresented: $wrongAccount) {
+            Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }
+        } message: {
+            Text("L’instance a répondu pour un autre compte que le tien. Rien n’a été effacé.", tableName: "Account")
+        }
         .alert(Text("Termine ou supprime ta séance en cours d’abord.", tableName: "Account"), isPresented: $sessionOpen) {
             Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }
         }
@@ -247,6 +253,7 @@ struct DeleteAccountView: View {
         case .deleted: break
         case .failed: failed = true
         case .sessionOpen: sessionOpen = true
+        case .wrongAccount: wrongAccount = true
         }
     }
 

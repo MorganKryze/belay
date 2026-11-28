@@ -750,6 +750,8 @@ final class AccountModel {
     /// How « Supprimer mon compte » ended.
     enum Deletion {
         case deleted, failed, sessionOpen
+        /// The instance answered for another account than the signed-in one.
+        case wrongAccount
     }
 
     /// « Supprimer mon compte »: the instance deletes the account, then this phone erases its copy
@@ -759,9 +761,10 @@ final class AccountModel {
         if hasOpenSession { return .sessionOpen }
         deleting = true
         defer { deleting = false }
-        guard await BelayCore.deleteAccount(token: account.token, at: account.instance, using: http) == .deleted,
-              case .signedIn(account) = state
-        else { return .failed }
+        let answer = await BelayCore.deleteAccount(
+            userId: account.userId, token: account.token, at: account.instance, using: http)
+        if answer == .wrongAccount { return .wrongAccount }
+        guard answer == .deleted, case .signedIn(account) = state else { return .failed }
         eraseDeleted(account, elsewhere: false)
         return .deleted
     }

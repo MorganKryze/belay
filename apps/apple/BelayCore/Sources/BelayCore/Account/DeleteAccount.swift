@@ -6,18 +6,22 @@ public enum AccountDeletion: Sendable, Equatable {
   case deleted
   /// Not reached, or not taken: nothing was deleted, so nothing is erased.
   case failed
+  /// The instance answered for another account than the one named: nothing was deleted.
+  case wrongAccount
 }
 
-/// Deletes the account behind `token` on `instance`. A 204 says it is done; so does a 410 with the
+/// Deletes `userId`'s account, the one behind `token`, on `instance`: the account is named, so a
+/// token that turned out to be another account's deletes nothing. A 204 says it is done; so does a 410 with the
 /// deleted account's code, the answer a retry meets once a first 204 was lost on the way back.
 /// Any other answer, or none, deletes nothing.
-public func deleteAccount(token: String, at instance: Instance, using client: HTTPClient) async -> AccountDeletion {
+public func deleteAccount(userId: String, token: String, at instance: Instance, using client: HTTPClient) async -> AccountDeletion {
   var http = request("api/me/delete", token: token, at: instance)
   http.httpMethod = "POST"
   // JSON, as the web sends it: the server's cross-site guard answers a form post 403, which would
   // read as a refused token.
   http.setValue("application/json", forHTTPHeaderField: "Content-Type")
-  http.httpBody = Data("{}".utf8)
+  guard let body = try? JSONSerialization.data(withJSONObject: ["account": userId]) else { return .failed }
+  http.httpBody = body
   let data: Data
   let response: HTTPURLResponse
   do {
@@ -28,6 +32,7 @@ public func deleteAccount(token: String, at instance: Instance, using client: HT
   switch response.statusCode {
   case 204: return .deleted
   case 410 where errorCode(data) == "account_deleted": return .deleted
+  case 409 where errorCode(data) == "wrong_account": return .wrongAccount
   default: return .failed
   }
 }

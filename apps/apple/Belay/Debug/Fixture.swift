@@ -1412,6 +1412,12 @@ private nonisolated struct FixtureClient: HTTPClient {
                 status = 403
                 break
             }
+            let named = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+            guard named?["account"] == Fixture.userId else {
+                answer = #"{"error":"wrong_account"}"#
+                status = 409
+                break
+            }
             Self.deleted.withLock { $0 = true }
             answer = ""
             status = 204

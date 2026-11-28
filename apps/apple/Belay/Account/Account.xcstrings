@@ -1061,6 +1061,16 @@
           }
         }
       }
+    },
+    "L’instance a répondu pour un autre compte que le tien. Rien n’a été effacé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The instance answered for another account than yours. Nothing was erased."
+          }
+        }
+      }
     }
   }
 }
