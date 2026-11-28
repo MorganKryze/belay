@@ -43,3 +43,45 @@ extension AccountStore {
       tools: ToolMemoryFile.url(userId: userId, origin: origin, in: folder), in: folder)
   }
 }
+
+/// The deleted accounts whose files this phone still has to erase, kept in the defaults until
+/// their files are marked: a mark that fails, or a kill before it, is tried again at the next
+/// launch, so a deleted account's copy never stays behind unswept once its ids are gone.
+public enum DeletedAccountErase {
+  static let key = "belay.erasing"
+
+  private struct Pending: Codable, Equatable {
+    let userId: String
+    let origin: URL
+  }
+
+  private static func pending(_ defaults: UserDefaults) -> [Pending] {
+    defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([Pending].self, from: $0) } ?? []
+  }
+
+  private static func keep(_ pending: [Pending], _ defaults: UserDefaults) {
+    guard !pending.isEmpty, let data = try? JSONEncoder().encode(pending) else {
+      return defaults.removeObject(forKey: key)
+    }
+    defaults.set(data, forKey: key)
+  }
+
+  /// Recorded before anything of `userId` on `origin` is dropped.
+  public static func begin(userId: String, origin: URL, defaults: UserDefaults) {
+    let one = Pending(userId: userId, origin: origin)
+    let all = pending(defaults)
+    if !all.contains(one) { keep(all + [one], defaults) }
+  }
+
+  /// Marks each recorded account's files, forgets those marked, then sweeps every marked file of
+  /// `folder`. Every reference to those stores must be gone. Whether nothing is left to do.
+  @discardableResult
+  public static func finish(in folder: URL, defaults: UserDefaults) -> Bool {
+    let left = pending(defaults).filter { account in
+      (try? AccountStore.markForErase(userId: account.userId, origin: account.origin, in: folder)) == nil
+    }
+    keep(left, defaults)
+    AccountStore.removeMarkedForErase(in: folder)
+    return left.isEmpty
+  }
+}

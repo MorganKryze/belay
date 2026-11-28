@@ -140,6 +140,8 @@ final class AccountModel {
         // An erase cut short after its marking ends here, before any store opens. Only marked files
         // go: an id that does not read, as before the first unlock, never removes a store.
         AccountStore.removeMarkedForErase(in: storeFolder)
+        // A deleted account whose files were not marked yet: tried again before any store opens.
+        DeletedAccountErase.finish(in: storeFolder, defaults: defaults)
         if let id = defaults.string(forKey: StoredLocal.key), !id.isEmpty {
             state = .local(LocalAccount(id: id))
         } else if let instance = storedInstance, let token = session.token(origin: instance.origin.absoluteString),
@@ -771,28 +773,24 @@ final class AccountModel {
     /// Everything of a deleted account on this phone goes: its store with its side files and the
     /// tools' memory, the loops, the token, its id and address, and the consent kept for its
     /// instance; what Belay wrote into Santé stays. The watch is told of no session from the start.
-    /// The files are marked before any id goes, so a kill midway is finished by the next launch's
-    /// sweep, and the token still kept then meets the same 410 and ends the rest.
+    /// The account is recorded as to erase before any id goes, and stays recorded until its files
+    /// are marked: a kill, or a mark that fails, is finished by a later launch.
     private func eraseDeleted(_ account: Account?, at instance: Instance, elsewhere: Bool) {
+        if let account {
+            DeletedAccountErase.begin(userId: account.userId, origin: instance.origin, defaults: defaults)
+        }
         erasedLocal = true
         // Closes the store first: an open connection would write its side files back.
         state = .signedOut(nil)
-        var marked = true
-        if let account {
-            do {
-                try AccountStore.markForErase(userId: account.userId, origin: instance.origin, in: storeFolder)
-            } catch {
-                // The token goes all the same: it names an account that no longer exists.
-                Self.log.error("deleted account's files not marked: \(AccountStore.logLabel(error), privacy: .public)")
-                marked = false
-            }
+        if !DeletedAccountErase.finish(in: storeFolder, defaults: defaults) {
+            Self.log.error("deleted account's files not marked: tried again at the next launch")
         }
+        // The token goes all the same: it names an account that no longer exists.
         forget()
         defaults.removeObject(forKey: StoredInstance.key)
         consent.forget(at: instance)
         Loops.removeAll(in: loopsFolder)
         tellWatch()
-        if marked { AccountStore.removeMarkedForErase(in: storeFolder) }
         deletedElsewhere = elsewhere
     }
 

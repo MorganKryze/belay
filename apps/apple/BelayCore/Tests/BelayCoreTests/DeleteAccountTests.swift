@@ -108,3 +108,36 @@ private func names(_ dir: URL) throws -> Set<String> {
     #expect(try names(dir) == others)
   }
 }
+
+extension DeleteAccountTests {
+  private func defaults() -> UserDefaults {
+    let name = "delete-tests-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: name)!
+    defaults.removePersistentDomain(forName: name)
+    return defaults
+  }
+
+  @Test func aMarkThatFailsIsKeptAndRetriedUntilNothingOfTheAccountRemains() throws {
+    let dir = folder()
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+      try? FileManager.default.removeItem(at: dir)
+    }
+    try accountFiles("ada", origin, in: dir)
+    try accountFiles("bob", origin, in: dir)
+    let others = try names(dir).filter { !$0.hasPrefix("belay.ada@") }
+    let kept = defaults()
+    DeletedAccountErase.begin(userId: "ada", origin: origin, defaults: kept)
+
+    // A folder that refuses renames: the mark fails, and the record that the files must go stays.
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+    #expect(!DeletedAccountErase.finish(in: dir, defaults: kept))
+    #expect(try names(dir).contains { $0.hasPrefix("belay.ada@") })
+
+    // The next launch tries again, and then nothing of the account remains.
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+    #expect(DeletedAccountErase.finish(in: dir, defaults: kept))
+    #expect(try names(dir) == others)
+    #expect(DeletedAccountErase.finish(in: dir, defaults: kept), "nothing is left to do")
+  }
+}
