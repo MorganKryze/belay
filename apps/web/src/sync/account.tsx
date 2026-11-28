@@ -176,7 +176,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             );
           }
           clearLastUser();
-          // Everything else of the account on this device (A28): the app's token, a consent
+          // Everything else of the account on this device: the app's token, a consent
           // still kept for it, the tools' memory, the loops.
           const origin = consentOrigin();
           if (origin !== null && keptConsent(origin)?.account === userId) forgetConsent(origin);

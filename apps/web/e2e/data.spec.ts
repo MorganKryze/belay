@@ -170,7 +170,7 @@ async function otherAccountsFile(browser: Browser): Promise<string> {
   file.source.account = "0199c3a2-0000-7000-8000-0000000000ff";
   return JSON.stringify(file);
 }
-const A24 =
+const OTHER_ACCOUNT =
   "Ce fichier vient d’un autre compte de cette instance\u202f: ses séances y sont encore et seront refusées ici.";
 
 test("another account's file, once that account is deleted, imports and syncs fully", async ({
@@ -181,7 +181,7 @@ test("another account's file, once that account is deleted, imports and syncs fu
   const server = await openSettings(page);
   await expect(page.getByText(/même hors ligne/)).toBeVisible();
   await choose(page, text);
-  await expect(page.getByText(A24)).toBeVisible();
+  await expect(page.getByText(OTHER_ACCOUNT)).toBeVisible();
   await page.getByRole("button", { name: "Importer", exact: true }).click();
   await expect(page.getByText("2 saisies importées.")).toBeFocused();
   await expect(page.getByText(/^À jour/)).toBeVisible();

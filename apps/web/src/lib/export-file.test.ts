@@ -17,8 +17,8 @@ import { applyImport, buildExport, previewImport } from "./export-file";
 const ORIGIN = "https://belay.example.org";
 const ME = "0199c3a2-0000-7000-8000-000000000001";
 const OTHER = "0199c3a2-0000-7000-8000-000000000002";
-const W1 = "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d01";
-const W2 = "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d02";
+const WORKOUT_1 = "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d01";
+const WORKOUT_2 = "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d02";
 const BENCH = seedId(0x101);
 const NOW = new Date(Date.UTC(2026, 10, 26, 9, 0));
 const T = (m: number) => new Date(Date.UTC(2026, 10, 20, 7, m)).toISOString();
@@ -142,7 +142,9 @@ describe("previewing an import", () => {
 
   it.each([0, 1, 2])("says how many sessions' efforts stay in the file: %i", async (n) => {
     const file = JSON.parse((await exportOf(other)).text) as { rows: Record<string, unknown> };
-    file.rows.efforts = [W1, W2].slice(0, n).map((workoutId) => ({ workoutId, floor: 6 }));
+    file.rows.efforts = [WORKOUT_1, WORKOUT_2]
+      .slice(0, n)
+      .map((workoutId) => ({ workoutId, floor: 6 }));
     const preview = await previewImport(db, JSON.stringify(file), here);
     expect(preview).toMatchObject({ ok: true, efforts: n });
   });

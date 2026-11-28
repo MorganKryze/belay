@@ -433,7 +433,7 @@ function SupplementsRow({ count }: { count?: number }) {
 }
 
 // Aide: a report goes to GitHub or by mail, the person's choice, with the app's version and its
-// platform and nothing else. The mail choice needs a contact: the instance's, else the build's.
+// platform and nothing else. The mail choice needs one of the instance's contacts.
 function HelpGroup() {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
