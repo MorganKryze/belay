@@ -19,7 +19,8 @@
     "inRange": "in your range"
   },
   "account": {
-    "unavailable": "This browser won't let Belay save on the device, so tracking isn't available here. The tools still work."
+    "unavailable": "This browser won't let Belay save on the device, so tracking isn't available here. The tools still work.",
+    "deleted": "This account was deleted: its data has been erased from this device."
   },
   "update": {
     "available": "New version available",

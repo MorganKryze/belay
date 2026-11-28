@@ -19,7 +19,8 @@
     "inRange": "dans ta fourchette"
   },
   "account": {
-    "unavailable": "Ce navigateur ne permet pas à Belay d’enregistrer sur l’appareil : le suivi n’est pas disponible ici. Les outils restent utilisables."
+    "unavailable": "Ce navigateur ne permet pas à Belay d’enregistrer sur l’appareil : le suivi n’est pas disponible ici. Les outils restent utilisables.",
+    "deleted": "Ce compte a été supprimé : ses données ont été effacées de cet appareil."
   },
   "update": {
     "available": "Nouvelle version disponible",

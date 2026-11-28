@@ -546,6 +546,7 @@ describe("Settings account rows", () => {
       "Export my data One file with your Belay data",
       "Import your data From a file exported from Belay",
       "Sign out",
+      "Delete my account",
     ]);
   });
 });

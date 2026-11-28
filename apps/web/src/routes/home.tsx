@@ -101,6 +101,9 @@ export function Home() {
         <p role="status">{t("home.serverDown")}</p>
       )}
       {account.kind === "unavailable" && <p role="status">{t("account.unavailable")}</p>}
+      {account.kind === "signed-out" && account.deleted && (
+        <p role="status">{t("account.deleted")}</p>
+      )}
       {account.kind === "signed-out" && (
         // The browser is served by its instance: the sign-in starts at its notice.
         <SignInLink returnTo="/" />

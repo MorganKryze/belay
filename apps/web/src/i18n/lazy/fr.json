@@ -238,7 +238,18 @@
         "efforts": "Effort"
       },
       "otherAccountRefusals": "Si cet autre compte existe encore, chaque saisie que le serveur refuse apparaîtra dans Réglages, sous Saisies refusées."
-    }
+    },
+    "deleteAccount": "Supprimer mon compte",
+    "deleteTitle": "Supprimer ton compte sur {{host}} ?",
+    "deleteBody": "Tout ce que tu as enregistré sera effacé du serveur, tout de suite et pour de bon. Exporte d’abord tes données pour les garder : Santé, tes fichiers et les sauvegardes de l’instance ({{days}} jours au plus) gardent leur copie.",
+    "deleteBodyNoBackup": "Tout ce que tu as enregistré sera effacé du serveur, tout de suite et pour de bon. Exporte d’abord tes données pour les garder : Santé et tes fichiers gardent leur copie.",
+    "deleteBodyAndroid": "Tout ce que tu as enregistré sera effacé du serveur, tout de suite et pour de bon. L’export arrive avec la prochaine mise à jour Android : pour garder tes données, attends-la ou exporte-les depuis le web.",
+    "deleteExportFirst": "Exporter d’abord",
+    "deleteConfirm": "Supprimer",
+    "deleteFailed": "Ton compte n’a pas pu être supprimé. Réessaie quand le serveur répond.",
+    "deleteOpenTitle": "Termine ta séance d’abord",
+    "deleteOpenBody": "Termine ou supprime ta séance en cours, puis supprime ton compte.",
+    "deleteOpenOk": "OK"
   },
   "profile": {
     "lead": "Tout est facultatif. Chaque information ne sert qu’aux outils indiqués dessous.",

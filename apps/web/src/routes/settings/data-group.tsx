@@ -55,6 +55,18 @@ function download(name: string, text: string) {
 
 // A text that names the export's format but does not read as one is damaged; anything else is
 // someone else's file.
+// The export as Réglages offers it, also before an account is deleted: built, then downloaded.
+// Returns the file's name.
+export async function exportAccount(account: OpenAccount, lang: "fr" | "en"): Promise<string> {
+  const built = await buildExport(account.db, {
+    source: sourceOf(account),
+    app: { platform: "web", version: APP_VERSION },
+    lang,
+  });
+  download(built.name, built.text);
+  return built.name;
+}
+
 const looksDamaged = (text: string) => text.includes('"belay-export"');
 
 type Ok = Extract<Preview, { ok: true }>;
@@ -117,13 +129,8 @@ export function DataGroup({ account }: { account: OpenAccount }) {
     setBusy("export");
     say(t("settings.data.exporting"));
     try {
-      const built = await buildExport(account.db, {
-        source,
-        app: { platform: "web", version: APP_VERSION },
-        lang,
-      });
-      download(built.name, built.text);
-      say(t("settings.data.downloaded", { name: built.name.replace(/\.[^.]+$/, "") }));
+      const name = await exportAccount(account, lang);
+      say(t("settings.data.downloaded", { name: name.replace(/\.[^.]+$/, "") }));
     } catch {
       say(t("settings.data.exportFailed"), true);
     } finally {

@@ -1,5 +1,6 @@
 import "@/i18n/lazy";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import {
   BellRing,
   CalendarDays,
@@ -23,6 +24,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { toISODate } from "@belay/shared/body/dates";
+import { openWorkout } from "@belay/shared/training/rules";
 import type { Change } from "@belay/shared/sync/schema";
 import type { PauseStops } from "@belay/shared/training/pause";
 import { BackLink, PageHeader } from "@/components/page-header";
@@ -31,7 +33,9 @@ import { ActionSheet } from "@/components/action-sheet";
 import { GroupedList, RowButton, RowLink, RowText } from "@/components/grouped-list";
 import { MenuRow } from "@/components/menu-row";
 import { LOCALES, setLocale, type Locale } from "@/i18n";
-import { logout } from "@/lib/api";
+import { deleteAccount, logout } from "@/lib/api";
+import { readNotice } from "@/components/consent";
+import { consentOrigin } from "@/lib/consent";
 import {
   readBrzycki,
   readFieldSources,
@@ -69,7 +73,7 @@ import { readWeightUnit, setWeightUnit, type WeightUnit } from "@/lib/units";
 import { formatWeekday } from "@/lib/format";
 import { isNative } from "@/lib/platform";
 import { useToday } from "@/lib/today";
-import { DataGroup } from "./settings/data-group";
+import { DataGroup, exportAccount } from "./settings/data-group";
 import { APP_VERSION, releaseUrl } from "@/lib/version";
 import type { LastUser } from "@/sync/last-user";
 import {
@@ -79,6 +83,7 @@ import {
   usePending,
   useRejected,
   useAnnotations,
+  useHistory,
   useSupplements,
 } from "@/sync/account";
 
@@ -454,7 +459,111 @@ function OpenAccountSettings({ account }: { account: OpenAccount }) {
   ) : data ? (
     <SignOutGroup pending={data.total} />
   ) : null;
-  return settings;
+  return (
+    settings && (
+      <>
+        {settings}
+        <DeleteAccountGroup account={account} />
+      </>
+    )
+  );
+}
+
+// Deleting the account, after the export is offered. Nothing on this device is erased before the
+// server's 204 (or 410, a retry after a lost 204); a failure keeps everything and says so. An open
+// session is finished or deleted first, so no set is lost on the way.
+function DeleteAccountGroup({ account }: { account: OpenAccount }) {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+  // Unknown until the history is read: the sheet waits for it rather than guess.
+  const history = useHistory(account).data;
+  const open =
+    history && openWorkout(history.workouts, { sets: history.sets, now: new Date() }) !== null;
+  const origin = consentOrigin() ?? window.location.origin;
+  const host = new URL(origin).host;
+  const notice = useQuery({
+    queryKey: ["notice", origin],
+    queryFn: () => readNotice(origin),
+    enabled: asking,
+  }).data;
+  // The app cannot save the file yet (the Data group hides its export there too): the export
+  // comes with the next Android update.
+  const android = isNative();
+  const remove = useMutation({
+    mutationFn: deleteAccount,
+    networkMode: "always",
+    onSuccess: async () => {
+      await account.erase();
+      await navigate({ to: "/" });
+    },
+  });
+  const busy = remove.isPending || remove.isSuccess;
+  const rowRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (remove.isError) rowRef.current?.focus();
+  }, [remove.isError]);
+  const days = notice?.backupDays;
+  return (
+    <div className="flex flex-col gap-2">
+      <GroupedList>
+        <RowButton
+          ref={rowRef}
+          destructive
+          label={t("settings.deleteAccount")}
+          disabled={busy}
+          onClick={() => setAsking(true)}
+        />
+      </GroupedList>
+      {exportFailed && (
+        <p role="alert" className="px-4 text-body">
+          {t("settings.data.exportFailed")}
+        </p>
+      )}
+      {remove.isError && (
+        <p role="alert" className="px-4 text-body">
+          {t("settings.deleteFailed")}
+        </p>
+      )}
+      {asking && open === true && (
+        <ActionSheet
+          title={t("settings.deleteOpenTitle")}
+          body={t("settings.deleteOpenBody")}
+          cancel={t("settings.deleteOpenOk")}
+          onClose={() => setAsking(false)}
+        />
+      )}
+      {asking && open === false && (
+        <ActionSheet
+          title={t("settings.deleteTitle", { host })}
+          body={
+            android
+              ? t("settings.deleteBodyAndroid")
+              : typeof days === "number" && days > 0
+                ? t("settings.deleteBody", { days })
+                : t("settings.deleteBodyNoBackup")
+          }
+          primary={
+            android
+              ? undefined
+              : {
+                  label: t("settings.deleteExportFirst"),
+                  onSelect: () =>
+                    void exportAccount(account, i18n.language === "en" ? "en" : "fr").then(
+                      () => setExportFailed(false),
+                      () => setExportFailed(true),
+                    ),
+                }
+          }
+          confirm={t("settings.deleteConfirm")}
+          busy={busy}
+          onConfirm={() => remove.mutate()}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </div>
+  );
 }
 
 // What a refused entry was, as the person entered it. A removal or a tick carries no name or day

@@ -47,7 +47,14 @@ import { contractCheck, nativeSession } from "@/lib/platform";
 import { createSyncEngine, type SyncEngine } from "./engine";
 import { clearLastUser, type LastUser, readLastUser, writeLastUser } from "./last-user";
 
-export type OpenAccount = { kind: "open"; user: LastUser; db: AccountDb; engine: SyncEngine };
+// erase: after the server's own 204 or 410 for this account's deletion, every tab drops its copy.
+export type OpenAccount = {
+  kind: "open";
+  user: LastUser;
+  db: AccountDb;
+  engine: SyncEngine;
+  erase: () => Promise<void>;
+};
 export type Account =
   | { kind: "loading" }
   // deleted: the account was deleted on the server, and this device's copy erased.
@@ -58,7 +65,9 @@ export type Account =
 const AccountContext = createContext<Account>({ kind: "loading" });
 export const useAccount = () => useContext(AccountContext);
 
-type Opened = { userId: string; db: AccountDb; engine: SyncEngine } | { userId: string };
+type Opened =
+  | { userId: string; db: AccountDb; engine: SyncEngine; erase: () => Promise<void> }
+  | { userId: string };
 
 // Every tab of this browser hears when one of them erases a deleted account.
 const CHANNEL = "belay.account";
@@ -196,7 +205,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           stop();
           db.close();
         };
-        setOpened({ userId, db, engine });
+        setOpened({ userId, db, engine, erase });
       },
       () => {
         if (!cancelled) setOpened({ userId });
@@ -214,7 +223,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     account = me.isPending ? { kind: "loading" } : { kind: "signed-out", unreachable: me.isError };
   else if (opened?.userId !== user.id) account = { kind: "loading" };
   else if (!("db" in opened)) account = { kind: "unavailable", user };
-  else account = { kind: "open", user, db: opened.db, engine: opened.engine };
+  else account = { kind: "open", user, db: opened.db, engine: opened.engine, erase: opened.erase };
   return <AccountContext value={account}>{children}</AccountContext>;
 }
 
