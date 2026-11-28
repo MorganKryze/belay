@@ -304,5 +304,9 @@ test("signing out forgets a tap still kept", async ({ page }) => {
     .getByRole("dialog")
     .getByRole("button", { name: /Se déconnecter/ })
     .click();
+  // The sign-out ends in a page load: storage is read once the home page has settled, never
+  // while the old page is being torn down.
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.waitForLoadState("load");
   await expect.poll(() => page.evaluate(() => localStorage.getItem("belay.consent"))).toBeNull();
 });
