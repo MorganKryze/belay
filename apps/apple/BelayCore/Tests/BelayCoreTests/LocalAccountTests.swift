@@ -101,35 +101,68 @@ private func folder() -> URL {
     #expect(left.contains { $0.hasSuffix("@local.sqlite") })
   }
 
-  @Test func aSweepRemovesEveryOtherLocalAccountsFilesAndKeepsTheRest() throws {
+  /// A local account's store with its side files and its tools' memory, written in `dir`.
+  private func localFiles(_ id: String, in dir: URL) throws {
+    // The memory first: its write makes the folder.
+    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: id, in: dir))
+    let store = AccountStore.localFileURL(id: id, in: dir).path
+    for suffix in ["", "-wal", "-shm"] {
+      #expect(FileManager.default.createFile(atPath: store + suffix, contents: Data([0])))
+    }
+  }
+
+  private func names(_ dir: URL) throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: dir.path)
+  }
+
+  @Test func withNoEraseMarkedTheSweepRemovesNothingEvenWithNoKeptId() throws {
     let dir = folder()
     defer { try? FileManager.default.removeItem(at: dir) }
-    let current = LocalAccount.make(now: Fixture.t0).id
-    let orphan = LocalAccount.make(now: Fixture.t0.addingTimeInterval(1)).id
-    _ = try AccountStore.openLocal(id: current, in: dir)
-    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: current, in: dir))
-    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: orphan, in: dir))
-    let orphanStore = AccountStore.localFileURL(id: orphan, in: dir).path
-    for suffix in ["", "-wal", "-shm"] {
-      #expect(FileManager.default.createFile(atPath: orphanStore + suffix, contents: Data([0])))
-    }
+    let one = LocalAccount.make(now: Fixture.t0).id
+    let two = LocalAccount.make(now: Fixture.t0.addingTimeInterval(1)).id
+    try localFiles(one, in: dir)
+    try localFiles(two, in: dir)
+    let before = Set(try names(dir))
+    // A launch before the first unlock reads no kept id: nothing may go for that.
+    AccountStore.removeMarkedForErase(in: dir)
+    #expect(Set(try names(dir)) == before)
+    #expect(before.count == 8)
+  }
+
+  @Test func markingForEraseThenSweepingRemovesOnlyThatAccountsFiles() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let erased = LocalAccount.make(now: Fixture.t0).id
+    let other = LocalAccount.make(now: Fixture.t0.addingTimeInterval(1)).id
+    try localFiles(erased, in: dir)
+    try localFiles(other, in: dir)
     let instance = try #require(URL(string: "https://belay.example"))
-    _ = try AccountStore.open(userId: "u1", origin: instance, in: dir)
-    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.url(userId: "u1", origin: instance, in: dir))
+    let instanceTools = ToolMemoryFile.url(userId: "u1", origin: instance, in: dir)
+    try ToolMemoryFile.write(ToolMemory(), to: instanceTools)
 
-    AccountStore.removeLocalOrphans(keeping: current, in: dir)
-    let left = try FileManager.default.contentsOfDirectory(atPath: dir.path)
-    #expect(!left.contains { $0.contains(orphan) })
-    #expect(left.contains("belay.\(current)@local.sqlite"))
-    #expect(left.contains("belay.\(current)@local.tools.json"))
-    #expect(FileManager.default.fileExists(atPath: ToolMemoryFile.url(userId: "u1", origin: instance, in: dir).path))
-    #expect(left.contains { $0.hasSuffix(".sqlite") && !$0.contains("@local") })
+    try AccountStore.markLocalForErase(id: erased, in: dir)
+    let marked = try names(dir).filter { $0.hasPrefix("erasing.") }
+    #expect(marked.count == 4)
+    #expect(!(try names(dir)).contains { $0.hasPrefix("belay.\(erased)@") })
 
-    // With no local account, every local file goes and the instance's stay.
-    AccountStore.removeLocalOrphans(keeping: nil, in: dir)
-    let after = try FileManager.default.contentsOfDirectory(atPath: dir.path)
-    #expect(!after.contains { $0.contains("@local.") })
-    #expect(FileManager.default.fileExists(atPath: ToolMemoryFile.url(userId: "u1", origin: instance, in: dir).path))
+    AccountStore.removeMarkedForErase(in: dir)
+    let left = try names(dir)
+    #expect(!left.contains { $0.contains(erased) })
+    #expect(left.filter { $0.contains(other) }.count == 4)
+    #expect(FileManager.default.fileExists(atPath: instanceTools.path))
+  }
+
+  @Test func anEraseCutAfterTheMarkingEndsAtTheNextLaunch() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let erased = LocalAccount.make(now: Fixture.t0).id
+    try localFiles(erased, in: dir)
+    try AccountStore.markLocalForErase(id: erased, in: dir)
+    // Killed here: the next launch's sweep ends it.
+    AccountStore.removeMarkedForErase(in: dir)
+    #expect(try names(dir).isEmpty)
+    // Marking an account with no files left succeeds.
+    try AccountStore.markLocalForErase(id: erased, in: dir)
   }
 
   @Test func removingAStoreNeverWrittenSucceeds() throws {

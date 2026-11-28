@@ -104,10 +104,10 @@ final class AccountModel {
         self.watch = watch
         // A local account wins over a server session kept from before it: that session is never
         // opened nor handed to the watch.
-        // What an erase cut short, by a kill or a failed removal, goes before any store opens.
-        let localId = defaults.string(forKey: StoredLocal.key).flatMap { $0.isEmpty ? nil : $0 }
-        AccountStore.removeLocalOrphans(keeping: localId, in: storeFolder)
-        if let id = localId {
+        // An erase cut short after its marking ends here, before any store opens. Only marked files
+        // go: an id that does not read, as before the first unlock, never removes a store.
+        AccountStore.removeMarkedForErase(in: storeFolder)
+        if let id = defaults.string(forKey: StoredLocal.key), !id.isEmpty {
             state = .local(LocalAccount(id: id))
         } else if let instance = storedInstance, let token = session.token(origin: instance.origin.absoluteString),
                   let userId = session.userId {
@@ -178,16 +178,20 @@ final class AccountModel {
     /// so does what Belay wrote into Santé. The watch is handed no session until the next sign-in.
     func eraseLocal() {
         guard case .local(let local) = state else { return }
-        defaults.removeObject(forKey: StoredLocal.key)
         erasedLocal = true
         // Closes the store first: an open connection would write its side files back.
         state = .signedOut(nil)
-        ToolMemoryFile.removeLocal(id: local.id, in: storeFolder)
+        // Marked before the id goes, so a launch only ever sweeps what an erase marked; a kill
+        // after the marking is finished by the next launch's sweep.
         do {
-            try AccountStore.removeLocal(id: local.id, in: storeFolder)
+            try AccountStore.markLocalForErase(id: local.id, in: storeFolder)
         } catch {
-            Self.log.error("local store not removed: \(AccountStore.logLabel(error), privacy: .public)")
+            // The id stays: the next launch opens what was not marked rather than lose it unseen.
+            Self.log.error("local files not marked: \(AccountStore.logLabel(error), privacy: .public)")
+            return
         }
+        defaults.removeObject(forKey: StoredLocal.key)
+        AccountStore.removeMarkedForErase(in: storeFolder)
     }
 
     /// Opens the signed-in account's store and syncs it; on failure the app says so and offers to

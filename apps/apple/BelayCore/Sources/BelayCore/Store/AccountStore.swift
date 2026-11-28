@@ -81,13 +81,29 @@ public final class AccountStore: Sendable {
     }
   }
 
-  /// Removes every local account's files in `folder` but those of `keeping`: what an erase cut
-  /// short, by a kill or a failed removal, leaves behind. Run before any local store opens.
-  /// An instance's files never name « @local. », so they stay.
-  public static func removeLocalOrphans(keeping id: String?, in folder: URL) {
-    let kept = id.map { "belay.\(encode($0))@local." }
+  /// The prefix an erase gives the files it is about to remove: only a file so named is ever
+  /// swept, so a launch that cannot read the kept id never takes a store for left over.
+  static let erasingPrefix = "erasing."
+
+  /// The erase's first step, once every reference to the store is gone: each file of the local
+  /// account `id` (the store, its side files, the tools' memory) is renamed `erasing.<name>` in
+  /// `folder`, one atomic rename each. A file not there is skipped.
+  public static func markLocalForErase(id: String, in folder: URL) throws {
+    let store = localFileURL(id: id, in: folder)
+    let files = ["", "-wal", "-shm"].map { URL(fileURLWithPath: store.path + $0) }
+      + [ToolMemoryFile.localURL(id: id, in: folder)]
+    for file in files where FileManager.default.fileExists(atPath: file.path) {
+      let marked = folder.appendingPathComponent(erasingPrefix + file.lastPathComponent)
+      if FileManager.default.fileExists(atPath: marked.path) { try FileManager.default.removeItem(at: marked) }
+      try FileManager.default.moveItem(at: file, to: marked)
+    }
+  }
+
+  /// Removes every file an erase marked in `folder`: the erase's last step, and at launch the end
+  /// of one a kill or a failure cut short. A file not so marked always stays.
+  public static func removeMarkedForErase(in folder: URL) {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-    for name in names where name.contains("@local.") && kept.map({ !name.hasPrefix($0) }) ?? true {
+    for name in names where name.hasPrefix(erasingPrefix) {
       try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
     }
   }

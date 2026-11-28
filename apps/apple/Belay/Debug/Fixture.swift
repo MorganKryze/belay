@@ -166,11 +166,15 @@ enum Fixture {
                     try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.url(userId: userId, origin: url, in: folder))
                     defaults.set("1", forKey: consentKey)
                 }
-                // Another local account's store and memory, as an erase cut short leaves them.
+                // An erase cut short after its marking, and another local account's files, unmarked,
+                // that no launch may remove.
                 if mode == "localOrphans" {
-                    let orphan = LocalAccount.make(now: .now.addingTimeInterval(-60)).id
-                    _ = try AccountStore.openLocal(id: orphan, in: folder)
-                    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: orphan, in: folder))
+                    let erased = LocalAccount.make(now: .now.addingTimeInterval(-60)).id
+                    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: erased, in: folder))
+                    _ = try AccountStore.openLocal(id: erased, in: folder)
+                    try AccountStore.markLocalForErase(id: erased, in: folder)
+                    let other = LocalAccount.make(now: .now.addingTimeInterval(-120)).id
+                    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: other, in: folder))
                 }
                 // A tool used once, so the erase has the local account's memory to remove.
                 if mode == "local" {
@@ -836,12 +840,15 @@ enum Fixture {
         private static var folder: URL { URL.cachesDirectory.appending(path: "BelayFixture", directoryHint: .isDirectory) }
         private static var defaults: UserDefaults? { UserDefaults(suiteName: "belay.fixture") }
 
-        /// How many local files belong to no kept local account.
+        /// « marked·<n> other·<n> »: files an erase marked, and local files of no kept account.
         private static func orphans() -> String {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-            let id = defaults?.string(forKey: StoredLocal.key)
-            let kept = id.map { "belay.\($0)@local." }
-            return String(names.filter { name in name.contains("@local.") && !(kept.map(name.hasPrefix) ?? false) }.count)
+            let kept = defaults?.string(forKey: StoredLocal.key).map { "belay.\($0)@local." }
+            let marked = names.filter { $0.hasPrefix("erasing.") }.count
+            let other = names.filter { name in
+                name.hasPrefix("belay.") && name.contains("@local.") && !(kept.map(name.hasPrefix) ?? false)
+            }.count
+            return "marked·\(marked) other·\(other)"
         }
 
         /// « store·yes tools·yes address·yes consent·yes » for what the fixture instance keeps.

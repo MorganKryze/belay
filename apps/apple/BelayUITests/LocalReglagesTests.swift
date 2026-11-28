@@ -123,12 +123,12 @@ final class LocalReglagesTests: XCTestCase {
         XCTAssertEqual(element(app, "debug-watch-reply").value as? String, "signedOut", "and handed none")
     }
 
-    func testALaunchRemovesTheFilesOfAnotherLocalAccount() {
+    func testALaunchEndsAnEraseCutShortAndKeepsUnmarkedFiles() {
         let app = launch("localOrphans")
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "local mode opens")
         let orphans = element(app, "debug-local-orphans")
         XCTAssertTrue(orphans.waitForExistence(timeout: 5))
-        XCTAssertEqual(orphans.value as? String, "0", "a left-over local store and its memory are gone")
+        XCTAssertEqual(orphans.value as? String, "marked·0 other·1", "what an erase marked is gone; another account's file stays")
         let files = element(app, "debug-local-files").value as? String ?? ""
         XCTAssertTrue(files.hasSuffix("id·yes") && !files.hasPrefix("files·0 "), "the current local account's files stay: \(files)")
     }
