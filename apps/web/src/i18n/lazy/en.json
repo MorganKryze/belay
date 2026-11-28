@@ -1126,6 +1126,7 @@
     "consentConfirm": "Import"
   },
   "consent": {
+    "back": "Back",
     "title": "Your consent",
     "operator": "Run by {{name}}",
     "unset": "Not provided by this instance’s operator.",

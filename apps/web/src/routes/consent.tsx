@@ -4,6 +4,7 @@ import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { openWorkout } from "@belay/shared/training/rules";
 import { ActionSheet } from "@/components/action-sheet";
 import { Consent } from "@/components/consent";
+import { BackLink } from "@/components/page-header";
 import { logout } from "@/lib/api";
 import { consentOrigin, forgetConsent } from "@/lib/consent";
 import { isNative } from "@/lib/platform";
@@ -33,6 +34,7 @@ export function ConsentPage() {
     return (
       <ConsentAgain
         account={account}
+        returnTo={returnTo}
         onDone={() => void navigate({ to: returnTo, replace: true })}
       />
     );
@@ -69,9 +71,18 @@ export function ConsentPage() {
 // this account and syncs, which sends it first; « Refuser » signs this device out, its entries kept
 // here and the account kept on the server. A séance still open is finished first, as before a
 // deletion, so signing out never leaves it running on a device nobody is signed in to.
-export function ConsentAgain({ account, onDone }: { account: OpenAccount; onDone?: () => void }) {
+export function ConsentAgain({
+  account,
+  returnTo,
+  onDone,
+}: {
+  account: OpenAccount;
+  returnTo: string;
+  onDone?: () => void;
+}) {
   const { t } = useTranslation();
-  const history = useHistory(account).data;
+  const navigate = useNavigate();
+  const history = useHistory(account);
   const [blocked, setBlocked] = useState(false);
   const origin = consentOrigin();
   if (origin === null) return null;
@@ -80,16 +91,18 @@ export function ConsentAgain({ account, onDone }: { account: OpenAccount; onDone
       <Consent
         origin={origin}
         account={account.user.id}
+        back={<BackLink to={returnTo}>{t("consent.back")}</BackLink>}
         onAccept={async () => {
           // Sent before the sync's first request; the button waits for the run.
           await account.engine.sync();
           onDone?.();
         }}
         onRefuse={async () => {
-          if (
-            history &&
-            openWorkout(history.workouts, { sets: history.sets, now: new Date() }) !== null
-          )
+          // Still being read: wait for it rather than guess. A history that cannot be read holds
+          // no séance this device could lose.
+          const read =
+            history.data ?? (history.failureCount > 0 ? undefined : (await history.refetch()).data);
+          if (read && openWorkout(read.workouts, { sets: read.sets, now: new Date() }) !== null)
             return setBlocked(true);
           forgetConsent(origin);
           await logout();
@@ -100,7 +113,11 @@ export function ConsentAgain({ account, onDone }: { account: OpenAccount; onDone
           title={t("consent.refuseOpenTitle")}
           body={t("consent.refuseOpenBody")}
           cancel={t("consent.refuseOpenOk")}
-          onClose={() => setBlocked(false)}
+          onClose={() => {
+            // Back to the séance to finish, where the notice was asked from.
+            setBlocked(false);
+            void navigate({ to: returnTo, replace: true });
+          }}
         />
       )}
     </>

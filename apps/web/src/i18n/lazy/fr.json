@@ -1126,6 +1126,7 @@
     "consentConfirm": "Importer"
   },
   "consent": {
+    "back": "Retour",
     "title": "Ton accord",
     "operator": "Gérée par {{name}}",
     "unset": "Non renseigné par l’opérateur de cette instance.",

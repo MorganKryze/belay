@@ -318,7 +318,8 @@ test("Refuser with a séance open asks to finish it first, and stays signed in",
   const asked = page.getByRole("dialog", { name: "Termine ta séance d’abord" });
   await expect(asked).toContainText("Termine ta séance avant de te déconnecter.");
   await asked.getByRole("button", { name: "OK" }).click();
-  await expect(notice(page)).toBeVisible();
+  await expect(notice(page)).toBeHidden();
+  expect(new URL(page.url()).pathname).toBe("/workout");
   expect(logouts).toEqual([]);
 });
 
@@ -410,4 +411,39 @@ test("the banner's Lire la notice reads as a button on its tint", async ({ page 
   ]);
   expect(fills[0]).not.toBe(fills[1]);
   await expectNoAxeViolations(page);
+});
+
+test("Refuser with a séance open leads back to it with no browser back, then signs out once it is finished", async ({
+  page,
+}) => {
+  await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
+  const logouts: string[] = [];
+  await page.route("**/auth/logout", (route) => {
+    logouts.push(route.request().url());
+    return route.fulfill({ json: { redirectTo: "/" } });
+  });
+  await page.goto("/workout?start=A");
+  const load = page.getByRole("textbox", { name: "Charge de la série 1, kg" }).first();
+  await expect(load).toBeVisible();
+  await fromBanner(page);
+  // The notice offers its own way back, as an installed app has no browser one.
+  await expect(page.getByRole("link", { name: "Retour" })).toBeVisible();
+  await refuse(page).click();
+  await page
+    .getByRole("dialog", { name: "Termine ta séance d’abord" })
+    .getByRole("button", { name: "OK" })
+    .click();
+  await expect(load).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/workout");
+  await load.fill("60");
+  await page.getByRole("textbox", { name: "Répétitions de la série 1" }).first().fill("8");
+  await page.getByRole("button", { name: "Valider la série 1" }).first().click();
+  await page.getByRole("button", { name: "Terminer", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Terminer la séance ?" })
+    .getByRole("button", { name: "Terminer et enregistrer" })
+    .click();
+  await fromBanner(page);
+  await refuse(page).click();
+  await expect.poll(() => logouts.length).toBe(1);
 });

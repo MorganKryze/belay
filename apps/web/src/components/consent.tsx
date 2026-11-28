@@ -146,11 +146,14 @@ function Row({
 export function Consent({
   origin,
   account,
+  back,
   onAccept,
   onRefuse,
 }: {
   origin: string;
   account?: string;
+  // A way back of the page's own, for a screen an installed app cannot leave by the browser's.
+  back?: ReactNode;
   // Either may return a promise: the screen shows it working, and a failed one says so.
   onAccept: () => void | Promise<void>;
   onRefuse: () => void | Promise<void>;
@@ -203,7 +206,7 @@ export function Consent({
 
   return (
     <section ref={top} aria-label={t("consent.title")} className="flex flex-col gap-4">
-      <PageHeader title={t("consent.title")} focusFallback />
+      <PageHeader title={t("consent.title")} back={back} focusFallback />
       {notice === "failed" && (
         <div className="flex flex-col items-start gap-2">
           <p role="alert">{t("consent.unreachable")}</p>
