@@ -20,6 +20,13 @@ const accept = (page: Page) => page.getByRole("button", { name: "J’accepte" })
 const refuse = (page: Page) => page.getByRole("button", { name: "Refuser" });
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Ton accord" });
 
+// An old account's notice, opened as the ruling has it: from the banner, the screen kept under it.
+async function fromBanner(page: Page) {
+  const banner = page.getByRole("status").filter({ hasText: "Ton accord manque" });
+  await banner.getByRole("link", { name: "Lire la notice" }).click();
+  await expect(notice(page)).toBeVisible();
+}
+
 // Signed out in the browser: nobody's session, the instance's settings as given.
 async function signedOut(page: Page, privacy: Record<string, unknown> = PRIVACY) {
   const server = await fakeServer(page, { instance: { privacy } });
@@ -80,7 +87,7 @@ test("Refuser goes back to the address and creates nothing", async ({ page }) =>
 test("an old account meeting 403 sees the same screen", async ({ page }) => {
   const server = await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
   await page.goto("/");
-  await expect(notice(page)).toBeVisible();
+  await fromBanner(page);
   await expect(notice(page)).toContainText("Gérée par Camille Martin");
   await accept(page).click();
   await expect(notice(page)).toBeHidden();
@@ -270,6 +277,7 @@ test("Refuser on an old account says so when signing out fails", async ({ page }
   await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
   await page.route("**/auth/logout", (route) => route.fulfill({ status: 500 }));
   await page.goto("/");
+  await fromBanner(page);
   await refuse(page).click();
   await expect(page.getByRole("alert")).toContainText("Déconnexion impossible");
 });
@@ -277,9 +285,41 @@ test("Refuser on an old account says so when signing out fails", async ({ page }
 test("J’accepte on an old account works once and shows it", async ({ page }) => {
   const server = await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
   await page.goto("/");
+  await fromBanner(page);
   await accept(page).click();
   await expect.poll(() => server.consent?.version).toBe(1);
   await expect(heading(page)).toBeHidden();
+});
+
+test("Accueil keeps its content under the banner for an account without consent", async ({
+  page,
+}) => {
+  await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
+  await page.goto("/");
+  await expect(page.getByRole("status").filter({ hasText: "Ton accord manque" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Bonjour Ada/ })).toBeVisible();
+  await expect(heading(page)).toHaveCount(0);
+});
+
+test("Refuser with a séance open asks to finish it first, and stays signed in", async ({
+  page,
+}) => {
+  // Its sync refused, the séance is this device's own, started here.
+  await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
+  const logouts: string[] = [];
+  await page.route("**/auth/logout", (route) => {
+    logouts.push(route.request().url());
+    return route.fulfill({ json: { redirectTo: "/" } });
+  });
+  await page.goto("/workout?start=A");
+  await expect(page.getByRole("textbox", { name: /Charge de la série 1/ }).first()).toBeVisible();
+  await fromBanner(page);
+  await refuse(page).click();
+  const asked = page.getByRole("dialog", { name: "Termine ta séance d’abord" });
+  await expect(asked).toContainText("Termine ta séance avant de te déconnecter.");
+  await asked.getByRole("button", { name: "OK" }).click();
+  await expect(notice(page)).toBeVisible();
+  expect(logouts).toEqual([]);
 });
 
 test("Confidentialité says it opens a new tab, and J’accepte is never under the tab bar", async ({

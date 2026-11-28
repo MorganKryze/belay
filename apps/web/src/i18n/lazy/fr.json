@@ -1147,6 +1147,9 @@
     "unreachable": "L’instance ne répond pas. Réessaie dans un moment.",
     "retry": "Réessayer",
     "refuseFailed": "Déconnexion impossible. Réessaie dans un moment.",
+    "refuseOpenTitle": "Termine ta séance d’abord",
+    "refuseOpenBody": "Termine ta séance avant de te déconnecter.",
+    "refuseOpenOk": "OK",
     "newTab": "(s’ouvre dans un nouvel onglet)"
   },
   "privacy": {

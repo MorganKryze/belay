@@ -1147,6 +1147,9 @@
     "unreachable": "The instance is not answering. Try again in a moment.",
     "retry": "Try again",
     "refuseFailed": "Couldn’t sign out. Try again in a moment.",
+    "refuseOpenTitle": "Finish your session first",
+    "refuseOpenBody": "Finish your session before signing out.",
+    "refuseOpenOk": "OK",
     "newTab": "(opens in a new tab)"
   },
   "privacy": {

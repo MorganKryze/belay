@@ -3,7 +3,7 @@ import { inTargetRange } from "@belay/shared/body/target";
 import { latestMovingAverage, type Weighing, weeklySummaries } from "@belay/shared/body/weighings";
 import { Link, lazyRouteComponent, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Scale } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AvatarLink } from "@/components/avatar";
 import { PageHeader } from "@/components/page-header";
@@ -23,7 +23,6 @@ import {
   type OpenAccount,
   useAccount,
   useCloseForgotten,
-  useSyncStatus,
   useTarget,
   useWeighings,
 } from "@/sync/account";
@@ -33,8 +32,6 @@ import { Pending } from "./fallbacks";
 const InstanceSetup = lazyRouteComponent(() => import("@/native/instance-setup"), "InstanceSetup");
 // Its sign-in once the instance is known.
 const SignInStep = lazyRouteComponent(() => import("@/native/sign-in-step"), "SignInStep");
-// The instance's notice for an account the server refuses for want of consent.
-const ConsentAgain = lazy(() => import("./consent").then((m) => ({ default: m.ConsentAgain })));
 
 // What the server puts in `/?signin=` when a sign-in fails (apps/server/src/auth/routes.ts).
 const SIGNIN_FAILURES = ["unavailable", "expired", "failed", "denied"] as const;
@@ -128,14 +125,6 @@ function SignedInHome({ account }: { account: OpenAccount }) {
   // Read once per visit to Accueil: Réglages changes it on another screen.
   const [trend] = useState(readHomeTrend);
   useCloseForgotten(account);
-  // An account from before consent: the server refuses its sync until it agrees.
-  if (useSyncStatus(account) === "consent") {
-    return (
-      <Suspense fallback={<Pending title={false} />}>
-        <ConsentAgain account={account} />
-      </Suspense>
-    );
-  }
   return (
     <section className="flex flex-col gap-4">
       {/* The session's tint washed over the top of the page, behind the title; it scrolls away. */}
