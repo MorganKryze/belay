@@ -30,12 +30,21 @@ describe("mailChoice", () => {
       href: "https://example.org/help",
       web: true,
     });
-    // Another scheme is no contact: the build's address, then nothing.
-    expect(m("javascript:alert(1)", null, "build@example.org")?.href).toMatch(
-      /^mailto:build@example\.org\?/,
-    );
-    expect(m("http://example.org", null, "not an address")).toBeNull();
+    // Another scheme is no contact: nothing, as the web passes no built address.
+    expect(m("javascript:alert(1)", null, null)).toBeNull();
+    expect(m("http://example.org", null, null)).toBeNull();
+    // The build's address is for local mode alone, where there is no notice.
     expect(m(null, null, null)).toBeNull();
     expect(mailChoice(null, "build@example.org", mail)?.href).toMatch(/^mailto:build@/);
+    expect(mailChoice(null, "not an address", mail)).toBeNull();
+  });
+
+  it("adds no recipient, header or field whatever the contact says", () => {
+    const m = (support: string) => mailChoice({ support, operator: null }, null, mail);
+    expect(m("mailto:help@example.org%3Fbcc%3Devil%2540x.example%26x%3D")).toBeNull();
+    expect(m("mailto:help@example.org,evil%2540x.example")).toBeNull();
+    expect(m("mailto:help@example.org?bcc=evil@x.example")).toBeNull();
+    // What is written is encoded except its one @.
+    expect(m("mailto:a+b@example.org")?.href).toMatch(/^mailto:a%2Bb@example\.org\?subject=/);
   });
 });

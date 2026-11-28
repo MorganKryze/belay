@@ -40,6 +40,16 @@ describe("Consent's contacts", () => {
     expect(mail.getAttribute("href")).toBe("mailto:confidentialite@exemple.fr");
   });
 
+  it("shows a mailto that adds a recipient as plain text", async () => {
+    serve({
+      operator: "mailto:help@example.org%3Fbcc%3Devil%2540x.example",
+      contact: "mailto:a@b.org,c@d.org",
+    });
+    show();
+    expect(await screen.findByText(/bcc/)).toBeTruthy();
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+  });
+
   it("shows a mailto that cannot be decoded as plain text", async () => {
     serve({ operator: "mailto:%E0", contact: "javascript:alert(1)" });
     show();

@@ -1,4 +1,4 @@
-import { parseContact } from "@/components/consent";
+import { ADDRESS, parseContact } from "@/components/consent";
 
 const REPOSITORY = "https://github.com/MorganKryze/belay";
 
@@ -9,9 +9,13 @@ export function issueUrl(version: string, platform: string): string {
   return `${REPOSITORY}/issues/new?body=${encodeURIComponent(body)}`;
 }
 
-export type MailChoice = { href: string; web: boolean };
+// Every character but the one @ is encoded, so nothing written here can add a recipient.
+const encodeAddress = (address: string): string => {
+  const at = address.lastIndexOf("@");
+  return `${encodeURIComponent(address.slice(0, at))}@${encodeURIComponent(address.slice(at + 1))}`;
+};
 
-const ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+export type MailChoice = { href: string; web: boolean };
 
 // Where a report by mail goes: the instance's support contact, else its operator's, else the
 // address this build carries, else nowhere. A mailto: contact gets the subject and the body; an
@@ -22,7 +26,7 @@ export function mailChoice(
   mail: { subject: string; body: string },
 ): MailChoice | null {
   const write = (address: string): MailChoice => ({
-    href: `mailto:${address}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}`,
+    href: `mailto:${encodeAddress(address)}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}`,
     web: false,
   });
   for (const value of [notice?.support, notice?.operator]) {
