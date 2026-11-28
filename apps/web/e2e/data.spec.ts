@@ -1,0 +1,211 @@
+import { readFile } from "node:fs/promises";
+import type { Change } from "@belay/shared/sync/schema";
+import { type Browser, expect, type Page, test } from "@playwright/test";
+import { expectNoAxeViolations } from "./axe";
+import { fakeServer } from "./fake-server";
+
+// Signed in as Ada, in French, on 26 November 2026.
+test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
+const NOW = new Date("2026-11-26T10:00:00+01:00");
+
+const weight = (date: string, weightKg: number, at: string): Change => ({
+  kind: "weight",
+  date,
+  weightKg,
+  at,
+});
+const MINE = [
+  weight("2026-11-20", 80.4, "2026-11-20T07:01:00.000Z"),
+  weight("2026-11-21", 80.1, "2026-11-21T07:01:00.000Z"),
+];
+
+const exportRow = (page: Page) => page.getByRole("button", { name: /^Exporter mes données/ });
+const importRow = (page: Page) => page.getByRole("button", { name: /^Importer tes données/ });
+
+async function openSettings(page: Page, options: Parameters<typeof fakeServer>[1] = {}) {
+  await page.clock.setFixedTime(NOW);
+  const server = await fakeServer(page, options);
+  await page.goto("/settings");
+  await expect(exportRow(page)).toBeVisible();
+  return server;
+}
+
+async function exportText(page: Page): Promise<{ name: string; text: string }> {
+  const download = page.waitForEvent("download");
+  await exportRow(page).click();
+  const file = await download;
+  return { name: file.suggestedFilename(), text: await readFile((await file.path())!, "utf8") };
+}
+
+// A file written by Ada's other device, which holds the two weigh-ins.
+async function adasFile(browser: Browser): Promise<string> {
+  const context = await browser.newContext({ locale: "fr-FR", timezoneId: "Europe/Paris" });
+  const page = await context.newPage();
+  await openSettings(page, { changes: MINE });
+  await expect(page.getByText(/même hors ligne/)).toBeVisible();
+  const { text } = await exportText(page);
+  await context.close();
+  return text;
+}
+
+async function choose(page: Page, text: string) {
+  const chooser = page.waitForEvent("filechooser");
+  await importRow(page).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "donnees",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(text),
+  });
+}
+
+test("downloads one file named Belay — tes données — 26 nov. 2026.json, offline too", async ({
+  page,
+  context,
+}) => {
+  const server = await openSettings(page, { changes: MINE });
+  await expect(page.getByText(/même hors ligne/)).toBeVisible();
+  server.offline = true;
+  await context.setOffline(true);
+  const { name, text } = await exportText(page);
+  expect(name).toBe("Belay — tes données — 26 nov. 2026.json");
+  const file = JSON.parse(text) as { rows: { weights: { date: string }[] } };
+  expect(file.rows.weights.map((w) => w.date).sort()).toEqual(["2026-11-20", "2026-11-21"]);
+  await expect(
+    page.getByText("Tes données Belay sont enregistrées dans tes téléchargements."),
+  ).toBeVisible();
+});
+
+test("says what this device knew and offers to sync first when changes wait", async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await fakeServer(page, { changes: MINE });
+  // No sync lands: the device holds nothing complete yet.
+  const fail = (route: import("@playwright/test").Route) => route.abort("internetdisconnected");
+  await page.route("**/api/sync", fail);
+  await page.goto("/settings");
+  await expect(
+    page.getByText("Ce fichier contient ce que cet appareil connaît au 26 novembre 2026."),
+  ).toBeVisible();
+  const syncFirst = page.getByRole("button", { name: /^Synchroniser d’abord/ });
+  await expect(syncFirst).toBeVisible();
+
+  await page.unroute("**/api/sync", fail);
+  await syncFirst.click();
+  await expect(page.getByText(/même hors ligne/)).toBeVisible();
+  await expect(syncFirst).toHaveCount(0);
+  await expect(exportRow(page)).toBeFocused();
+});
+
+test("previews counts and overlaps, then imports once; a second import changes nothing", async ({
+  page,
+  browser,
+}) => {
+  const text = await adasFile(browser);
+  // This device holds an older weigh-in of the 20th.
+  await openSettings(page, { changes: [weight("2026-11-20", 81, "2026-11-20T06:00:00.000Z")] });
+  await expect(page.getByText(/même hors ligne/)).toBeVisible();
+
+  await choose(page, text);
+  const sheet = page.getByRole("dialog", { name: "Importer ces données ?" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "Importer ces données ?" })).toBeFocused();
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Pesées" })).toHaveText(/2/);
+  await expect(
+    sheet.getByText("1 valeur existe des deux côtés : la plus récente est gardée."),
+  ).toBeVisible();
+  await sheet.getByRole("button", { name: "Importer", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText("2 saisies importées.")).toBeFocused();
+
+  await choose(page, text);
+  await expect(sheet.getByText(/Ce que cet appareil a déjà reste tel quel/)).toBeVisible();
+  await sheet.getByRole("button", { name: "Importer", exact: true }).click();
+  await expect(
+    page.getByText("Rien de nouveau : cet appareil avait déjà tout ce fichier."),
+  ).toBeFocused();
+});
+
+test("a file from another account of this instance says so before importing", async ({
+  page,
+  browser,
+}) => {
+  const file = JSON.parse(await adasFile(browser)) as { source: { account: string } };
+  file.source.account = "0199c3a2-0000-7000-8000-0000000000ff";
+  await openSettings(page);
+  await choose(page, JSON.stringify(file));
+  await expect(
+    page.getByText(
+      "Ce fichier vient d’un autre compte de cette instance : ses séances y sont encore et seront refusées ici. Supprime d’abord l’autre compte pour les déplacer.",
+    ),
+  ).toBeVisible();
+});
+
+test("names the first refused row and writes nothing", async ({ page, browser }) => {
+  const file = JSON.parse(await adasFile(browser)) as {
+    rows: { weights: { date: string; weightKg: number }[] };
+  };
+  for (const w of file.rows.weights) if (w.date === "2026-11-20") w.weightKg = 512;
+  const server = await openSettings(page);
+  await expect(page.getByText(/même hors ligne/)).toBeVisible();
+  await choose(page, JSON.stringify(file));
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(
+    "Le fichier contient une pesée du 20 novembre 2026 que Belay refuse : rien n’a été importé.",
+  );
+  await expect(page.getByRole("button", { name: "Importer", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Choisir un autre fichier" }).click();
+  await page.keyboard.press("Escape");
+  expect(server.requests.flatMap((r) => r.changes)).toEqual([]);
+});
+
+test("each unreadable file gets its own sentence", async ({ page, browser }) => {
+  const good = JSON.parse(await adasFile(browser)) as Record<string, unknown>;
+  await openSettings(page);
+  for (const [text, said] of [
+    ['{"hello":"world"}', "Ce fichier ne contient pas de données Belay."],
+    [
+      JSON.stringify({ ...good, version: 99 }),
+      "Ce fichier vient d’une version plus récente de Belay : mets l’app à jour.",
+    ],
+    [
+      JSON.stringify(good).slice(0, 80),
+      "Ce fichier est abîmé : il ne se lit pas en entier. Rien n’a été importé.",
+    ],
+  ] as const) {
+    await choose(page, text);
+    await expect(page.getByRole("alert")).toHaveText(said);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});
+
+test("no screen names a file format", async ({ page, browser }) => {
+  const text = await adasFile(browser);
+  await openSettings(page);
+  await expect(page.getByText(/json|csv/i)).toHaveCount(0);
+  await choose(page, text);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByText(/json|csv/i)).toHaveCount(0);
+});
+
+test.describe("accessibility", () => {
+  test.use({ reducedMotion: "reduce" });
+  for (const width of [390, 1280]) {
+    for (const theme of ["light", "dark"] as const) {
+      test(`Données and the import preview have no axe violation, ${width} px, ${theme}`, async ({
+        page,
+        browser,
+      }) => {
+        const text = await adasFile(browser);
+        await page.setViewportSize({ width, height: 844 });
+        await page.addInitScript((t) => localStorage.setItem("belay.theme", t), theme);
+        await openSettings(page);
+        await expectNoAxeViolations(page);
+        await choose(page, text);
+        await expect(page.getByRole("dialog")).toBeVisible();
+        await expectNoAxeViolations(page);
+      });
+    }
+  }
+});

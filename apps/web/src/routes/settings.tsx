@@ -69,6 +69,7 @@ import { readWeightUnit, setWeightUnit, type WeightUnit } from "@/lib/units";
 import { formatWeekday } from "@/lib/format";
 import { isNative } from "@/lib/platform";
 import { useToday } from "@/lib/today";
+import { DataGroup } from "./settings/data-group";
 import { APP_VERSION, releaseUrl } from "@/lib/version";
 import type { LastUser } from "@/sync/last-user";
 import {
@@ -118,6 +119,7 @@ export function Settings() {
 
       {"user" in account && <ProfileRow user={account.user} />}
       {account.kind === "open" && <RejectedEntries account={account} />}
+      {account.kind === "open" && <DataGroup account={account} />}
 
       <GroupedList label={general}>
         <MenuRow

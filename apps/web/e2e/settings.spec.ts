@@ -418,6 +418,7 @@ test.describe("at 360 px", () => {
     [
       "en-US",
       [
+        ["Data", []],
         [
           "General",
           [
@@ -455,6 +456,7 @@ test.describe("at 360 px", () => {
     [
       "fr-FR",
       [
+        ["Données", []],
         [
           "Général",
           [

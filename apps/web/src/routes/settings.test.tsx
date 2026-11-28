@@ -540,7 +540,12 @@ describe("Settings account rows", () => {
       within(main)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Sign out"]);
+    ).toEqual([
+      "Export my data One file with your Belay data",
+      "Sync first Nothing synced with the server yet",
+      "Import your data From a file exported from Belay",
+      "Sign out",
+    ]);
   });
 });
 
