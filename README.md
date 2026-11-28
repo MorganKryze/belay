@@ -129,11 +129,21 @@ The iPhone app's sign-in needs the provider to put `auth_time` in the ID token
   display name): until then `/api/sync` answers 403
   (`consent_required`). The agreement is recorded per account with its version
   and time; a new version of the notice asks again.
-- A person deletes their own account with `POST /api/me/delete`. It erases the
-  account and every row tied to it at once, and ends its sessions. The server
-  logs `account deleted: <id> at <iso time>`, and nothing else about the
-  person. Another device still signed in to that account gets 410
-  (`account_deleted`) on its next call, which lets it erase its local copy.
+- The app records an agreement with `POST /api/consent` and the body
+  `{ "version": <n>, "account": "<id>", "at": "<iso time>" }`, where `account`
+  is the signed-in account's id. It answers 204. A version other than the
+  current one gets 409 (`consent_version`), a missing account or time 400
+  (`invalid`), another account's id 409 (`wrong_account`), and a body over
+  1 KiB 413 (`too_large`).
+- A person deletes their own account with `POST /api/me/delete` and the body
+  `{ "account": "<id>" }`, the id of the account the screen shows. It erases
+  the account and every row tied to it at once, ends its sessions and answers
+  with a 204. Nothing is deleted when the request fails: a missing `account`
+  gets 400 (`invalid`), another account's id 409 (`wrong_account`), and a body
+  over 1 KiB 413 (`too_large`). The server logs
+  `account deleted: <id> at <iso time>`, and nothing else about the person.
+  Another device still signed in to that account gets 410 (`account_deleted`)
+  on its next call, this route included, which lets it erase its local copy.
 
 ### The operator's command
 
