@@ -212,6 +212,11 @@ describe("the instance's privacy settings", () => {
         "   ",
         "javascript:alert(1)",
         "mailto:privacy@example.org?subject=hi",
+        "mailto:privacy@example.org%3Fbcc%3Devil%2540x.example",
+        "mailto:privacy@example.org,evil%40x.example",
+        "mailto:privacy@example.org%2Cevil%40x.example",
+        "privacy@example.org;evil@x.example",
+        "mailto:privacy@example.org%26x%3D1",
       ]) {
         expect(() => loadConfig(testEnv({ [name]: value })), `${name}=${value}`).toThrow(
           `Invalid configuration:\n${name} must be an e-mail address or an https URL`,

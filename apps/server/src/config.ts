@@ -133,7 +133,8 @@ function mediaDirectory(value: string | undefined): string | undefined {
   );
 }
 
-const EMAIL = /^[^\s@:/?#]+@[^\s@:/?#]+\.[^\s@:/?#.]+$/;
+// One plain address: nothing that could add a recipient or a header when it opens as a link.
+const EMAIL = /^[^\s@:/?#,;%&=]+@[^\s@:/?#,;%&=]+\.[^\s@:/?#,;%&=.]+$/;
 
 // A contact the apps open as a link: one plain address (served as its mailto:), a mailto: of one
 // plain address, or an https URL with a host. Unset or empty means not given; anything else stops
