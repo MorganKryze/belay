@@ -92,7 +92,12 @@ export function apiRoutes(cfg: Config, db: Db, consentVersion: number = CONSENT_
 
   // Erases the account and every row of it at once. Only its id and the time are logged, so an
   // operator who restores a backup can erase it again. Not behind consent: withdrawing it is this.
+  // The request names the account the screen shows: a browser whose session is now another
+  // account's never deletes that one.
   api.post("/me/delete", async (c) => {
+    const body = (await c.req.json().catch(() => undefined)) as { account?: unknown } | undefined;
+    if (typeof body?.account !== "string") return c.json({ error: "invalid" }, 400);
+    if (body.account !== c.get("userId")) return c.json({ error: "wrong_account" }, 409);
     const id = await deleteAccount(db, c.get("tokenHash"));
     if (id === null) return c.json({ error: "unauthenticated" }, 401);
     console.log(`account deleted: ${id} at ${new Date().toISOString()}`);
