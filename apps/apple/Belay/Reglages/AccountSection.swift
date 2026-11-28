@@ -113,8 +113,8 @@ struct AccountSection: View {
 
 /// Réglages' Compte in local mode: « Utilisation locale », the notice that the data stays on this
 /// iPhone and rides its backup, the project's privacy text, and « Effacer les données de cet
-/// appareil », which asks first. « Connecter à un serveur » shows the way to come, not yet open:
-/// attaching this iPhone's data to an account is not built yet.
+/// appareil », which asks first. « Connecter à un serveur » shows the way to come, dimmed and
+/// said « Bientôt disponible »: attaching this iPhone's data to an account is not built yet.
 struct LocalAccountSection: View {
     let account: AccountModel
     @State private var erasing = false
@@ -136,10 +136,11 @@ struct LocalAccountSection: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("local-line")
             Button {} label: {
-                row("Connecter à un serveur", symbol: "server.rack", trailing: "chevron.forward")
+                row("Connecter à un serveur", symbol: "server.rack", trailing: nil)
             }
             .buttonStyle(.plain)
             .disabled(true)
+            .accessibilityHint(Text("Bientôt disponible", tableName: "Account"))
             .accessibilityIdentifier("local-connect")
             Button { privacy = true } label: {
                 row("Confidentialité", symbol: "hand.raised", trailing: "arrow.up.right")
@@ -176,15 +177,18 @@ struct LocalAccountSection: View {
         }
     }
 
-    private func row(_ title: LocalizedStringKey, symbol: String, trailing: String) -> some View {
+    /// A row's label; `trailing` names its end symbol, none for a row that leads nowhere yet.
+    private func row(_ title: LocalizedStringKey, symbol: String, trailing: String?) -> some View {
         HStack(spacing: 12) {
             Label { Text(title, tableName: "Account") } icon: { Image(systemName: symbol) }
                 .foregroundStyle(.ink)
             Spacer(minLength: 8)
-            Image(systemName: trailing)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.muted)
-                .accessibilityHidden(true)
+            if let trailing {
+                Image(systemName: trailing)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.muted)
+                    .accessibilityHidden(true)
+            }
         }
         .frame(maxWidth: .infinity, minHeight: 44)
         .contentShape(.rect)

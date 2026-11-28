@@ -511,6 +511,16 @@
           }
         }
       }
+    },
+    "Bientôt disponible": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coming soon"
+          }
+        }
+      }
     }
   }
 }
