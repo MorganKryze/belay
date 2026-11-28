@@ -318,8 +318,8 @@ test("Refuser with a séance open asks to finish it first, and stays signed in",
   const asked = page.getByRole("dialog", { name: "Termine ta séance d’abord" });
   await expect(asked).toContainText("Termine ta séance avant de te déconnecter.");
   await asked.getByRole("button", { name: "OK" }).click();
+  await expect(page).toHaveURL(/\/workout$/);
   await expect(notice(page)).toBeHidden();
-  expect(new URL(page.url()).pathname).toBe("/workout");
   expect(logouts).toEqual([]);
 });
 
