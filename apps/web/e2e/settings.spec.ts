@@ -176,17 +176,17 @@ test("the sign-out label sits centred alone in its group", async ({ page }) => {
   await expect(row.locator("svg")).toHaveCount(0);
 });
 
-test("red marks only the sign-out and deletion rows and their actions", async ({ page }) => {
+test("red marks only the deletion and sign-out rows and their actions", async ({ page }) => {
   await openSettings(page);
   await settled(page);
   await expect(signOut(page)).toBeVisible();
   const red = await destructive(page);
-  expect(await paintedIn(page, red)).toEqual(["Sign out", "Delete my account"]);
+  expect(await paintedIn(page, red)).toEqual(["Delete my account", "Sign out"]);
   await signOut(page).click();
   const sheet = page.getByRole("dialog", { name: "Sign out?" });
   await expect(sheet).toBeVisible();
   await settled(page);
-  expect(await paintedIn(page, red)).toEqual(["Sign out", "Delete my account", "Sign out"]);
+  expect(await paintedIn(page, red)).toEqual(["Delete my account", "Sign out", "Sign out"]);
   await expect(sheet.getByRole("button", { name: "Sign out" })).toHaveCSS("color", red);
 });
 
@@ -275,17 +275,13 @@ test.describe("at 390 px", () => {
   }
 });
 
-// The page's end: sign-out, the deletion and the version close Réglages, reached at the end of
-// the scroll. Réglages may outgrow one screen; the version line stays last, under the deletion.
+// The page's end: sign-out and the version close Réglages, reached at the end of the scroll.
+// Réglages may outgrow one screen; the version line stays last, under the sign-out group.
 // A build made outside a release shows its version as plain text, without the notes link.
 const versionLine = (page: Page) => page.locator("main > section p", { hasText: /^Belay / });
 const box = async (locator: ReturnType<Page["locator"]>) => (await locator.boundingBox())!;
 const signOutCard = (page: Page) =>
   signOut(page).locator("xpath=ancestor::*[contains(@class, 'rounded-group')][1]");
-const lastCard = (page: Page) =>
-  page
-    .getByRole("button", { name: "Delete my account" })
-    .locator("xpath=ancestor::*[contains(@class, 'rounded-group')][1]");
 
 // Signed out, the page fits: the version line sits on the shell column's bottom padding.
 const columnPadding = (page: Page) =>
@@ -320,7 +316,7 @@ for (const viewport of [
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await expect(versionLine(page)).toBeInViewport();
       const version = await box(versionLine(page));
-      const card = await box(lastCard(page));
+      const card = await box(signOutCard(page));
       expect(Math.abs(version.y - (card.y + card.height) - 16)).toBeLessThanOrEqual(1);
       const last = await page
         .locator("main > section")

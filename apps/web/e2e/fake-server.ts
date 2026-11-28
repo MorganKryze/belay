@@ -46,6 +46,8 @@ export async function fakeServer(
   const state = {
     offline: false,
     session: "live" as "live" | "expired",
+    // The account the session belongs to: another one when a test signs this browser in elsewhere.
+    user: ADA.id,
     consent,
     deleted,
     requests: [] as SyncRequest[],
@@ -436,6 +438,11 @@ export async function fakeServer(
     if (state.offline) return route.abort("internetdisconnected");
     if (state.deleted) return route.fulfill(gone);
     if (state.session === "expired") return route.fulfill({ status: 401 });
+    const body = route.request().postDataJSON() as { account?: unknown } | null;
+    if (typeof body?.account !== "string")
+      return route.fulfill({ status: 400, json: { error: "invalid" } });
+    if (body.account !== state.user)
+      return route.fulfill({ status: 409, json: { error: "wrong_account" } });
     state.deleted = true;
     return route.fulfill({ status: 204 });
   });

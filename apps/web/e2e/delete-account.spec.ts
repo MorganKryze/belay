@@ -11,6 +11,8 @@ const CAPTURES = process.env.BELAY_CAPTURES;
 const deleteRow = (page: Page) => page.getByRole("button", { name: "Supprimer mon compte" });
 const sheet = (page: Page) => page.getByRole("dialog", { name: /^Supprimer ton compte sur / });
 const FAILED = "Ton compte n’a pas pu être supprimé. Réessaie quand le serveur répond.";
+const WRONG_ACCOUNT =
+  "Ton compte n’a pas été supprimé\u202f: l’instance a répondu pour un autre compte. Recharge la page.";
 const DELETED = "Ce compte a été supprimé\u202f: ses données ont été effacées de cet appareil.";
 
 async function openSettings(page: Page) {
@@ -65,6 +67,95 @@ test("a failure erases nothing and says so", async ({ page }) => {
   await expect(page).toHaveURL(/\/settings$/);
   expect(await databases(page)).toContain(`belay.${ADA.id}`);
   await expect(deleteRow(page)).toBeEnabled();
+});
+
+test("a session now another account's deletes nothing and says so", async ({ page }) => {
+  const server = await openSettings(page);
+  server.user = "0199c3a2-0000-7000-8000-0000000000b0";
+  await deleteRow(page).click();
+  await sheet(page).getByRole("button", { name: "Supprimer", exact: true }).click();
+  await expect(page.getByText(WRONG_ACCOUNT)).toHaveAttribute("role", "alert");
+  expect(await databases(page)).toContain(`belay.${ADA.id}`);
+});
+
+test("a lost 204 then the server's 410 is done", async ({ page }) => {
+  await openSettings(page);
+  await page.route("**/api/me/delete", (route) =>
+    route.fulfill({ status: 410, json: { error: "account_deleted" } }),
+  );
+  await deleteRow(page).click();
+  await sheet(page).getByRole("button", { name: "Supprimer", exact: true }).click();
+  await expect(page.getByText(DELETED)).toBeVisible();
+  await expect.poll(() => databases(page)).not.toContain(`belay.${ADA.id}`);
+});
+
+for (const [name, answer] of [
+  ["offline", "abort"],
+  ["a proxy's 410 page", 410],
+] as const) {
+  test(`${name} is a failure that erases nothing`, async ({ page }) => {
+    await openSettings(page);
+    await page.route("**/api/me/delete", (route) =>
+      answer === "abort"
+        ? route.abort("internetdisconnected")
+        : route.fulfill({ status: answer, contentType: "text/html", body: "<p>Gone</p>" }),
+    );
+    await deleteRow(page).click();
+    await sheet(page).getByRole("button", { name: "Supprimer", exact: true }).click();
+    await expect(page.getByText(FAILED)).toHaveAttribute("role", "alert");
+    expect(await databases(page)).toContain(`belay.${ADA.id}`);
+  });
+}
+
+test("while deleting, the focus is on Suppression…", async ({ page }) => {
+  await openSettings(page);
+  let answer!: () => void;
+  await page.route("**/api/me/delete", async (route) => {
+    await new Promise<void>((r) => (answer = r));
+    await route.fulfill({ status: 500 });
+  });
+  await deleteRow(page).click();
+  await sheet(page).getByRole("button", { name: "Supprimer", exact: true }).click();
+  const working = page.getByRole("status").filter({ hasText: "Suppression…" });
+  await expect(working).toBeFocused();
+  answer();
+  await expect(page.getByText(FAILED)).toBeVisible();
+});
+
+test("the Compte group names the instance and the account, links Confidentialité and holds the deletion", async ({
+  page,
+}) => {
+  await openSettings(page);
+  const group = page.getByRole("region", { name: "Compte" });
+  await expect(group).toContainText("localhost:4173");
+  await expect(group).toContainText("Ada");
+  await expect(group.getByRole("link", { name: /Confidentialité/ })).toHaveAttribute(
+    "href",
+    "/privacy",
+  );
+  await expect(group).toContainText("Retirer ton accord, c’est supprimer ton compte.");
+  await expect(group.getByRole("button", { name: "Supprimer mon compte" })).toBeVisible();
+});
+
+test("the sheet names the backups even when their length is unknown", async ({ page }) => {
+  await openSettings(page);
+  await deleteRow(page).click();
+  await expect(sheet(page)).toContainText(
+    "les sauvegardes de l’instance, jusqu’à ce qu’elles expirent, gardent leur copie",
+  );
+});
+
+test("a history that cannot be read still opens the sheet", async ({ page }) => {
+  await page.addInitScript(() => {
+    const getAll = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function (...args) {
+      if (this.name === "workouts") throw new DOMException("refused", "UnknownError");
+      return getAll.apply(this, args);
+    };
+  });
+  await openSettings(page);
+  await deleteRow(page).click();
+  await expect(sheet(page)).toBeVisible();
 });
 
 test("a deletion made elsewhere erases this device and says so", async ({ page }) => {

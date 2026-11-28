@@ -242,14 +242,19 @@
     "deleteAccount": "Supprimer mon compte",
     "deleteTitle": "Supprimer ton compte sur {{host}} ?",
     "deleteBody": "Tout ce que tu as enregistré sera effacé du serveur, tout de suite et pour de bon. Exporte d’abord tes données pour les garder : Santé, tes fichiers et les sauvegardes de l’instance ({{days}} jours au plus) gardent leur copie.",
-    "deleteBodyNoBackup": "Tout ce que tu as enregistré sera effacé du serveur, tout de suite et pour de bon. Exporte d’abord tes données pour les garder : Santé et tes fichiers gardent leur copie.",
-    "deleteBodyAndroid": "Tout ce que tu as enregistré sera effacé du serveur, tout de suite et pour de bon. L’export arrive avec la prochaine mise à jour Android : pour garder tes données, attends-la ou exporte-les depuis le web.",
+    "deleteBodyNoBackup": "Tout ce que tu as enregistré sera effacé du serveur, tout de suite et pour de bon. Exporte d’abord tes données pour les garder : Santé, tes fichiers et les sauvegardes de l’instance, jusqu’à ce qu’elles expirent, gardent leur copie.",
+    "deleteBodyAndroid": "Tout ce que tu as enregistré sera effacé du serveur, tout de suite et pour de bon. L’export arrive avec la prochaine mise à jour Android : pour garder tes données, attends-la ou exporte-les depuis le web. Les sauvegardes de l’instance gardent leur copie jusqu’à ce qu’elles expirent.",
     "deleteExportFirst": "Exporter d’abord",
     "deleteConfirm": "Supprimer",
     "deleteFailed": "Ton compte n’a pas pu être supprimé. Réessaie quand le serveur répond.",
     "deleteOpenTitle": "Termine ta séance d’abord",
     "deleteOpenBody": "Termine ou supprime ta séance en cours, puis supprime ton compte.",
-    "deleteOpenOk": "OK"
+    "deleteOpenOk": "OK",
+    "accountGroup": "Compte",
+    "privacy": "Confidentialité",
+    "accountFooter": "Retirer ton accord, c’est supprimer ton compte.",
+    "deleteWrongAccount": "Ton compte n’a pas été supprimé : l’instance a répondu pour un autre compte. Recharge la page.",
+    "deleting": "Suppression…"
   },
   "profile": {
     "lead": "Tout est facultatif. Chaque information ne sert qu’aux outils indiqués dessous.",

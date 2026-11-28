@@ -213,3 +213,17 @@ for (const scheme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("a sign-in whose token cannot be kept forgets the tap and says it failed", async ({
+  page,
+}) => {
+  await asIPhone(page, { authenticate: { url: "belay://auth?code=c1" }, tokenRefused: true });
+  await routeInstance(page, {
+    "/api/me": { status: 401 },
+    "POST /auth/native/token": { json: { token: TOKEN } },
+  });
+  await launch(page);
+  await agreeAndSignIn(page);
+  await expect(page.getByRole("alert")).toHaveText("La connexion n’a pas abouti. Réessaie.");
+  expect(await kept(page)).toBeNull();
+});

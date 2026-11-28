@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteAccount, postConsent } from "./api";
 import { forgetConsent, keepConsent, keptConsent } from "./consent";
 
@@ -6,9 +6,12 @@ const HERE = "https://belay.example";
 const THERE = "https://other.example";
 const AT = "2026-11-26T08:00:00.000Z";
 
+// A minute after the tap, unless a test says otherwise.
+beforeEach(() => vi.useFakeTimers({ now: Date.parse(AT) + 60_000, toFake: ["Date"] }));
 afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("the consent kept on this device", () => {
@@ -29,6 +32,17 @@ describe("the consent kept on this device", () => {
     expect(keptConsent(HERE)).toEqual({ version: 1, at: AT });
     keepConsent(HERE, 1, AT, "user-ada");
     expect(keptConsent(HERE)).toEqual({ version: 1, at: AT, account: "user-ada" });
+  });
+
+  it("forgets a tap no sign-in claimed within 10 minutes, and keeps a claimed one", () => {
+    keepConsent(HERE, 1, AT);
+    keepConsent(THERE, 1, AT, "user-ada");
+    vi.setSystemTime(Date.parse(AT) + 10 * 60_000);
+    expect(keptConsent(HERE)).toEqual({ version: 1, at: AT });
+    vi.setSystemTime(Date.parse(AT) + 10 * 60_000 + 1);
+    expect(keptConsent(HERE)).toBeNull();
+    expect(localStorage.getItem("belay.consent")).not.toContain(HERE);
+    expect(keptConsent(THERE)).toEqual({ version: 1, at: AT, account: "user-ada" });
   });
 
   it("reads nothing from an unreadable entry", () => {
@@ -90,21 +104,44 @@ describe("recording the kept consent", () => {
 });
 
 describe("deleting the account", () => {
-  it("is done on 204, and on 410 when a lost 204 is retried", async () => {
-    for (const status of [204, 410]) {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async () => new Response(null, { status })),
-      );
-      await expect(deleteAccount()).resolves.toBeUndefined();
-    }
+  const answering = (status: number, json?: unknown) => {
+    const fetchMock = vi.fn(async () =>
+      json === undefined ? new Response(null, { status }) : Response.json(json, { status }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+
+  it("names the account the screen shows", async () => {
+    const fetchMock = answering(204);
+    await deleteAccount("user-ada");
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ account: "user-ada" });
   });
 
-  it("throws on any other answer, so the screen can say it failed", async () => {
+  it("is done on 204, and on the server's 410 when a lost 204 is retried", async () => {
+    answering(204);
+    expect(await deleteAccount("user-ada")).toBe("deleted");
+    answering(410, { error: "account_deleted" });
+    expect(await deleteAccount("user-ada")).toBe("deleted");
+  });
+
+  it("fails on a proxy's 410, a server error or offline", async () => {
+    answering(410);
+    expect(await deleteAccount("user-ada")).toBe("failed");
+    answering(500);
+    expect(await deleteAccount("user-ada")).toBe("failed");
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(null, { status: 500 })),
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
     );
-    await expect(deleteAccount()).rejects.toThrow();
+    expect(await deleteAccount("user-ada")).toBe("failed");
+  });
+
+  it("says when the session is another account's (409 wrong_account)", async () => {
+    answering(409, { error: "wrong_account" });
+    expect(await deleteAccount("user-ada")).toBe("wrong_account");
   });
 });

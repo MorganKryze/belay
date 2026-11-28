@@ -32,12 +32,21 @@ function writeAll(kept: Kept): void {
 export const consentOrigin = (): string | null =>
   isNative() ? readInstance() : window.location.origin;
 
+// A tap no sign-in has claimed serves the sign-in it was given for, which ends well within this:
+// an older one is forgotten, so a sign-in opened some other way never posts it.
+const UNCLAIMED_MS = 10 * 60_000;
+
 export function keptConsent(origin: string): KeptConsent | null {
   const kept = readAll()[origin];
   if (typeof kept !== "object" || kept === null) return null;
   const { version, at, account } = kept as Record<string, unknown>;
   if (typeof version !== "number" || typeof at !== "string") return null;
-  return typeof account === "string" ? { version, at, account } : { version, at };
+  if (typeof account === "string") return { version, at, account };
+  if (!(Date.now() - Date.parse(at) <= UNCLAIMED_MS)) {
+    forgetConsent(origin);
+    return null;
+  }
+  return { version, at };
 }
 
 export function keepConsent(origin: string, version: number, at: string, account?: string): void {

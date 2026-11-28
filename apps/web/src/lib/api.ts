@@ -57,11 +57,22 @@ export async function postConsent(
   return "unreached";
 }
 
-// Erases the account on the server. 410 means it is already gone: a retry after a lost 204.
-export async function deleteAccount(): Promise<void> {
-  const res = await postJson("/api/me/delete", {});
-  if (res.status !== 204 && res.status !== 410)
-    throw new Error(`POST /api/me/delete: ${res.status}`);
+// Erases the account the screen shows on the server. The server's 410 means it is already gone:
+// a retry after a lost 204. 409 `wrong_account`: the session is now another account's, and
+// nothing was deleted. Anything else, a proxy's page or the network, deleted nothing known.
+export async function deleteAccount(
+  account: string,
+): Promise<"deleted" | "wrong_account" | "failed"> {
+  try {
+    const res = await postJson("/api/me/delete", { account });
+    if (res.status === 204) return "deleted";
+    const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+    if (res.status === 410 && body?.error === "account_deleted") return "deleted";
+    if (res.status === 409 && body?.error === "wrong_account") return "wrong_account";
+  } catch {
+    // Offline: nothing deleted, said as a failure.
+  }
+  return "failed";
 }
 
 export async function fetchMe(): Promise<Me | null> {

@@ -36,8 +36,14 @@ export function ConsentPage() {
       onAccept={async () => {
         if (!isNative())
           return location.assign(`/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
-        const { signIn } = await import("@/native/session");
-        const result = await signIn(returnTo);
+        let result: Awaited<ReturnType<typeof import("@/native/session").signIn>>;
+        try {
+          const { signIn } = await import("@/native/session");
+          result = await signIn(returnTo);
+        } catch {
+          // The module would not load, or the phone refused to keep the token.
+          result = "failed";
+        }
         // Not signed in: the tap served only this sign-in, and the next one asks again.
         forgetConsent(origin);
         if (result !== "cancelled") location.assign(`/?signin=${result}`);

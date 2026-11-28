@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BellRing,
+  Hand,
   CalendarDays,
   Check,
   CirclePause,
@@ -462,52 +463,72 @@ function OpenAccountSettings({ account }: { account: OpenAccount }) {
   return (
     settings && (
       <>
+        <AccountGroup account={account} />
         {settings}
-        <DeleteAccountGroup account={account} />
       </>
     )
   );
 }
 
-// Deleting the account, after the export is offered. Nothing on this device is erased before the
-// server's 204 (or 410, a retry after a lost 204); a failure keeps everything and says so. An open
-// session is finished or deleted first, so no set is lost on the way.
-function DeleteAccountGroup({ account }: { account: OpenAccount }) {
+// Compte: the instance and the account, the instance's privacy page, and deleting the account
+// after the export is offered. Nothing on this device is erased before the server's 204 (or its
+// 410, a retry after a lost 204); a failure keeps everything and says so. An open session is
+// finished or deleted first, so no set is lost on the way.
+function AccountGroup({ account }: { account: OpenAccount }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
-  // Unknown until the history is read: the sheet waits for it rather than guess.
-  const history = useHistory(account).data;
+  // Unknown until the history is read: the sheet waits for it rather than guess. A history that
+  // cannot be read holds no session this device could lose, so the sheet opens.
+  const history = useHistory(account);
+  // From its first failed read, not after the retries.
   const open =
-    history && openWorkout(history.workouts, { sets: history.sets, now: new Date() }) !== null;
+    history.failureCount > 0
+      ? false
+      : history.data &&
+        openWorkout(history.data.workouts, { sets: history.data.sets, now: new Date() }) !== null;
   const origin = consentOrigin() ?? window.location.origin;
   const host = new URL(origin).host;
-  const notice = useQuery({
-    queryKey: ["notice", origin],
-    queryFn: () => readNotice(origin),
-    enabled: asking,
-  }).data;
+  // Asked at once, so the sheet names the backups' length as soon as it opens.
+  const notice = useQuery({ queryKey: ["notice", origin], queryFn: () => readNotice(origin) }).data;
   // The app cannot save the file yet (the Data group hides its export there too): the export
   // comes with the next Android update.
   const android = isNative();
   const remove = useMutation({
-    mutationFn: deleteAccount,
+    mutationFn: () => deleteAccount(account.user.id),
     networkMode: "always",
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (result !== "deleted") return;
       await account.erase();
       await navigate({ to: "/" });
     },
   });
-  const busy = remove.isPending || remove.isSuccess;
+  const outcome = remove.isPending ? "pending" : remove.data;
+  const busy = outcome === "pending" || outcome === "deleted";
   const rowRef = useRef<HTMLButtonElement>(null);
+  const workingRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (remove.isError) rowRef.current?.focus();
-  }, [remove.isError]);
+    if (outcome === "pending") workingRef.current?.focus();
+    else if (outcome === "failed" || outcome === "wrong_account") rowRef.current?.focus();
+  }, [outcome]);
   const days = notice?.backupDays;
   return (
     <div className="flex flex-col gap-2">
-      <GroupedList>
+      <GroupedList
+        label={t("settings.accountGroup")}
+        // Plain paper under the words: the wall's cracks keep clear of text.
+        footer={<span className="block w-fit bg-background">{t("settings.accountFooter")}</span>}
+      >
+        <RowText label={host} detail={account.user.displayName} />
+        <RowLink
+          to="/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          icon={Hand}
+          label={t("settings.privacy")}
+          aria-label={`${t("settings.privacy")} ${t("settings.newTab")}`}
+        />
         <RowButton
           ref={rowRef}
           destructive
@@ -516,14 +537,19 @@ function DeleteAccountGroup({ account }: { account: OpenAccount }) {
           onClick={() => setAsking(true)}
         />
       </GroupedList>
+      {outcome === "pending" && (
+        <p ref={workingRef} tabIndex={-1} role="status" className="px-4 text-body">
+          {t("settings.deleting")}
+        </p>
+      )}
       {exportFailed && (
         <p role="alert" className="px-4 text-body">
           {t("settings.data.exportFailed")}
         </p>
       )}
-      {remove.isError && (
+      {(outcome === "failed" || outcome === "wrong_account") && (
         <p role="alert" className="px-4 text-body">
-          {t("settings.deleteFailed")}
+          {t(outcome === "failed" ? "settings.deleteFailed" : "settings.deleteWrongAccount")}
         </p>
       )}
       {asking && open === true && (

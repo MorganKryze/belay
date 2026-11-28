@@ -210,7 +210,8 @@ describe("the current account", () => {
 });
 
 describe("the account's consent", () => {
-  const AT = "2026-11-26T08:00:00.000Z";
+  // Tapped just before the sign-in: an unclaimed tap lasts 10 minutes.
+  const AT = new Date().toISOString();
   const urls = (api: ReturnType<typeof fakeApi>) =>
     api.fetchMock.mock.calls.map(([input]) => String(input));
 
@@ -440,7 +441,8 @@ describe("an account deleted elsewhere", () => {
 });
 
 describe("one cookie for every tab", () => {
-  const AT = "2026-11-26T08:00:00.000Z";
+  // Tapped just before the sign-in: an unclaimed tap lasts 10 minutes.
+  const AT = new Date().toISOString();
 
   it("keeps the database when a 410 comes while the browser's account is another one", async () => {
     await weighIn(ADA.id);

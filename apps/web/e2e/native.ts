@@ -24,6 +24,8 @@ type PhoneOptions = {
   token?: string | null;
   // The sign-in sheet: closed by the person, or coming back to this address.
   authenticate?: "cancel" | { url: string };
+  // The Keychain or the store refusing the token the sign-in brought.
+  tokenRefused?: boolean;
   // Health on this phone: there or not, the write access the system grants once asked (both
   // allowed by default), and the body-mass readings other apps wrote. On Android, also the history
   // permission as Health Connect first answers it, and whether its screen grants it once asked.
@@ -47,13 +49,14 @@ async function asPhone(
     instance = INSTANCE,
     token = null,
     authenticate = "cancel",
+    tokenRefused = false,
     health,
     textScale,
     contrast,
   }: PhoneOptions,
 ): Promise<void> {
   await page.addInitScript(
-    ({ platform, instance, token, authenticate, health, textScale, contrast }) => {
+    ({ platform, instance, token, authenticate, tokenRefused, health, textScale, contrast }) => {
       type Kept = { origin: string; token: string };
       const TOKEN = "belay.fake.token";
       if (sessionStorage.getItem("belay.fake.seeded") === null) {
@@ -148,7 +151,10 @@ async function asPhone(
           readToken: async ({ origin }: { origin: string }) => ({
             token: kept()?.origin === origin ? kept()!.token : null,
           }),
-          writeToken: async (o: Kept) => sessionStorage.setItem(TOKEN, JSON.stringify(o)),
+          writeToken: async (o: Kept) => {
+            if (tokenRefused) throw new Error("token refused");
+            sessionStorage.setItem(TOKEN, JSON.stringify(o));
+          },
           clearToken: async () => sessionStorage.removeItem(TOKEN),
           authenticate: async ({ url }: { url: string }) => {
             sessionStorage.setItem("belay.fake.sheet", url);
@@ -207,7 +213,7 @@ async function asPhone(
           plugins[plugin]![method]!(options),
       };
     },
-    { platform, instance, token, authenticate, health, textScale, contrast },
+    { platform, instance, token, authenticate, tokenRefused, health, textScale, contrast },
   );
 }
 
