@@ -89,7 +89,7 @@ final class DeleteAccountTests: XCTestCase {
         alert.buttons["Supprimer"].firstMatch.tap()
         let failed = app.alerts["Ton compte n’a pas pu être supprimé."]
         XCTAssertTrue(failed.waitForExistence(timeout: 10), "the failure is said")
-        XCTAssertTrue(failed.staticTexts["Réessaie quand le serveur répond. Rien n’a été effacé."].exists)
+        XCTAssertTrue(failed.staticTexts["Réessaie quand le serveur répond. Rien n’a été effacé sur cet iPhone."].exists)
         failed.buttons["OK"].tap()
         XCTAssertTrue(app.navigationBars["Supprimer mon compte"].exists, "the page stays")
         XCTAssertEqual(element(app, "debug-instance-files").value as? String, kept, "nothing was erased")
@@ -118,6 +118,14 @@ final class DeleteAccountTests: XCTestCase {
         XCTAssertEqual(element(app, "debug-watch-reply").value as? String, "signedOut", "the watch is handed no session")
         gone.buttons["OK"].tap()
         XCTAssertTrue(element(app, "welcome-local").waitForExistence(timeout: 5), "on the first screen")
+    }
+
+    func testALaunchAfterAKillMidEraseOpensNoDeletedSession() {
+        let app = launch("killed")
+        XCTAssertTrue(element(app, "welcome-local").waitForExistence(timeout: 10), "the first screen, never the deleted account")
+        XCTAssertTrue(comesToRead(app, "debug-instance-files", none), "the erase is finished")
+        XCTAssertEqual(element(app, "debug-stale").value as? String, "token·no id·no address·no")
+        XCTAssertEqual(element(app, "debug-watch-reply").value as? String, "signedOut")
     }
 
     /// The captures for a review, only when BELAY_CAPTURE names a folder.

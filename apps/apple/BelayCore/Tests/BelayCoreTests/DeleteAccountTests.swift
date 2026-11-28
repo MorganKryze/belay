@@ -156,3 +156,61 @@ extension DeleteAccountTests {
     #expect(DeletedAccountErase.finish(in: dir, defaults: kept), "nothing is left to do")
   }
 }
+
+/// A server that holds `/api/me/delete` until the test lets the 204 through.
+private final class HeldServer: HTTPClient, Sendable {
+  private let gate = Mutex<CheckedContinuation<Void, Never>?>(nil)
+  private let arrived = Mutex(false)
+
+  var waiting: Bool { arrived.withLock { $0 } }
+
+  func release() { gate.withLock { $0?.resume(); $0 = nil } }
+
+  func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    await withCheckedContinuation { continuation in
+      gate.withLock { $0 = continuation }
+      arrived.withLock { $0 = true }
+    }
+    return (Data(), HTTPURLResponse(url: request.url!, statusCode: 204, httpVersion: nil, headerFields: nil)!)
+  }
+}
+
+extension DeleteAccountTests {
+  private func freshDefaults() -> UserDefaults {
+    let name = "delete-held-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: name)!
+    defaults.removePersistentDomain(forName: name)
+    return defaults
+  }
+
+  @Test func a204ThatComesAfterTheAccountLeftTheScreenStillErasesItsFiles() async throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try accountFiles("ada", origin, in: dir)
+    try accountFiles("bob", origin, in: dir)
+    let others = try names(dir).filter { !$0.hasPrefix("belay.ada@") }
+    let name = "delete-held-\(UUID().uuidString)"
+    let kept = UserDefaults(suiteName: name)!
+    kept.removePersistentDomain(forName: name)
+    let server = HeldServer()
+    let deletion = Task {
+      await deleteAccount(userId: "ada", token: "tok", at: instance, using: server, recordingIn: DeletionRecord(defaults: UserDefaults(suiteName: name)!))
+    }
+    while !server.waiting { await Task.yield() }
+    // Meanwhile the person signed out, or another account opened: nothing names ada any more.
+    server.release()
+    #expect(await deletion.value == .deleted)
+    #expect(DeletedAccountErase.isPending(userId: "ada", origin: origin, defaults: kept), "recorded as soon as it is deleted")
+    #expect(DeletedAccountErase.finish(in: dir, defaults: kept))
+    #expect(try names(dir) == others)
+    #expect(kept.data(forKey: DeletedAccountErase.key) == nil, "nothing is left to erase")
+  }
+
+  @Test func aSessionKeptForAnAccountStillToEraseIsNamedDead() {
+    let kept = freshDefaults()
+    DeletedAccountErase.begin(userId: "ada", origin: origin, defaults: kept)
+    #expect(DeletedAccountErase.isPending(userId: "ada", origin: origin, defaults: kept))
+    #expect(!DeletedAccountErase.isPending(userId: "bob", origin: origin, defaults: kept))
+    #expect(!DeletedAccountErase.isPending(userId: "ada", origin: URL(string: "https://other.example.org")!, defaults: kept))
+  }
+}

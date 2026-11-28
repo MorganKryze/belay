@@ -103,7 +103,8 @@ import WebKit
 /// `-BelayDelete ok|failing|elsewhere` keeps the account's tools' memory and a consent tap beside
 /// its store and stands an instance that deletes the account on `/api/me/delete`, then answers 410
 /// to every call; that fails every deletion; or that deleted the account before the launch, so
-/// `/api/me` and the sync meet 410 at once.
+/// `/api/me` and the sync meet 410 at once. `killed` has a deletion recorded and its session still
+/// kept, as a kill between the two leaves them.
 ///
 /// `oldWebData` stands for the launch before the update: `doneToday`'s store, with a cookie, local
 /// storage and a database in the web view's data, and the erase not run, so the next launch, on
@@ -171,10 +172,17 @@ enum Fixture {
             if mode != "keep" {
                 defaults.removeObject(forKey: StoredLocal.key)
                 defaults.removeObject(forKey: consentKey)
+                // A deletion an earlier test left to erase.
+                defaults.removeObject(forKey: "belay.erasing")
             }
             if deleteMode != nil, let url = URL(string: origin) {
                 try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.url(userId: userId, origin: url, in: folder))
                 defaults.set("1", forKey: consentKey)
+            }
+            // `killed`: a deletion recorded, then a kill before the session was dropped.
+            if deleteMode == "killed", let url = URL(string: origin) {
+                _ = try AccountStore.open(userId: userId, origin: url, in: folder)
+                DeletedAccountErase.begin(userId: userId, origin: url, defaults: defaults)
             }
             if let kept = consentMode.flatMap({ ["kept": 1, "outdated": 0][$0] }), let instance = Instance(storedOrigin: origin) {
                 ConsentKeeper(defaults: defaults).accept(Notice(version: kept, privacy: noticePrivacy), at: instance, on: .now)

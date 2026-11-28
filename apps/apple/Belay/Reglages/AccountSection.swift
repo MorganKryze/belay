@@ -218,6 +218,8 @@ struct DeleteAccountView: View {
         .listRowBackground(Color.surface)
         .navigationTitle(Text("Supprimer mon compte", tableName: "Account"))
         .navigationBarTitleDisplayMode(.inline)
+        // The answer decides what this phone erases: the page stays until it comes.
+        .navigationBarBackButtonHidden(account.deleting)
         .alert(
             Text("Supprimer ton compte sur \(account.lastAddress)\u{202F}?", tableName: "Account"), isPresented: $confirming
         ) {
@@ -232,7 +234,7 @@ struct DeleteAccountView: View {
         .alert(Text("Ton compte n’a pas pu être supprimé.", tableName: "Account"), isPresented: $failed) {
             Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }
         } message: {
-            Text("Réessaie quand le serveur répond. Rien n’a été effacé.", tableName: "Account")
+            Text("Réessaie quand le serveur répond. Rien n’a été effacé sur cet iPhone.", tableName: "Account")
         }
         .alert(Text("Ton compte n’a pas pu être supprimé.", tableName: "Account"), isPresented: $wrongAccount) {
             Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }

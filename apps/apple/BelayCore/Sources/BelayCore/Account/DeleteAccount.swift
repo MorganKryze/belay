@@ -13,8 +13,22 @@ public enum AccountDeletion: Sendable, Equatable {
 /// Deletes `userId`'s account, the one behind `token`, on `instance`: the account is named, so a
 /// token that turned out to be another account's deletes nothing. A 204 says it is done; so does a 410 with the
 /// deleted account's code, the answer a retry meets once a first 204 was lost on the way back.
-/// Any other answer, or none, deletes nothing.
-public func deleteAccount(userId: String, token: String, at instance: Instance, using client: HTTPClient) async -> AccountDeletion {
+/// Any other answer, or none, deletes nothing. A deletion is recorded in `defaults` as soon as it
+/// is known, before the caller acts on it, so whatever the screen did meanwhile, the account's files
+/// are erased.
+public func deleteAccount(
+  userId: String, token: String, at instance: Instance, using client: HTTPClient, recordingIn record: DeletionRecord? = nil
+) async -> AccountDeletion {
+  let answer = await postDeletion(userId: userId, token: token, at: instance, using: client)
+  if answer == .deleted, let record {
+    DeletedAccountErase.begin(userId: userId, origin: instance.origin, defaults: record.defaults)
+  }
+  return answer
+}
+
+private func postDeletion(userId: String, token: String, at instance: Instance, using client: HTTPClient) async
+  -> AccountDeletion
+{
   var http = request("api/me/delete", token: token, at: instance)
   http.httpMethod = "POST"
   // JSON, as the web sends it: the server's cross-site guard answers a form post 403, which would
@@ -49,6 +63,14 @@ extension AccountStore {
   }
 }
 
+/// The defaults a deletion is recorded in, carried across the request's suspension.
+public struct DeletionRecord: @unchecked Sendable {
+  // UserDefaults is documented thread-safe.
+  let defaults: UserDefaults
+
+  public init(defaults: UserDefaults) { self.defaults = defaults }
+}
+
 /// The deleted accounts whose files this phone still has to erase, kept in the defaults until
 /// their files are marked: a mark that fails, or a kill before it, is tried again at the next
 /// launch, so a deleted account's copy never stays behind unswept once its ids are gone.
@@ -69,6 +91,12 @@ public enum DeletedAccountErase {
       return defaults.removeObject(forKey: key)
     }
     defaults.set(data, forKey: key)
+  }
+
+  /// Whether `userId` on `origin` is a deleted account whose erase is not finished: a session kept
+  /// for it is dead, and is dropped rather than opened.
+  public static func isPending(userId: String, origin: URL, defaults: UserDefaults) -> Bool {
+    pending(defaults).contains(Pending(userId: userId, origin: origin))
   }
 
   /// Recorded before anything of `userId` on `origin` is dropped.

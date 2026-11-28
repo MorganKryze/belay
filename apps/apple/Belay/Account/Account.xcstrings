@@ -952,16 +952,6 @@
         }
       }
     },
-    "Réessaie quand le serveur répond. Rien n’a été effacé.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try again when the server responds. Nothing was erased."
-          }
-        }
-      }
-    },
     "Supprimer": {
       "localizations": {
         "en": {
@@ -1068,6 +1058,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The instance answered for another account than yours. Nothing was erased."
+          }
+        }
+      }
+    },
+    "Réessaie quand le serveur répond. Rien n’a été effacé sur cet iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again when the server responds. Nothing was erased on this iPhone."
           }
         }
       }
