@@ -77,6 +77,13 @@ final class LocalReglagesTests: XCTestCase {
                        "no file of the local account and no id stay: \(files.value ?? "")")
         XCTAssertEqual(element(app, "debug-network").value as? String, "0", "erasing asks no instance")
 
+        // A relaunch finds nothing of the local account either.
+        app.terminate()
+        let again = XCUIApplication.fixture("keep")
+        let left = element(again, "debug-local-files")
+        XCTAssertTrue(left.waitForExistence(timeout: 10))
+        XCTAssertEqual(left.value as? String, "files·0 id·no")
+
     }
 
     private func launch(_ fixture: String, watch: Bool = false) -> XCUIApplication {
