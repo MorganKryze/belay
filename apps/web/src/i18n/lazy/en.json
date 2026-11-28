@@ -156,7 +156,7 @@
       "previewTitle": "Import this data?",
       "fromInstance": "Exported on {{date}} from {{host}}",
       "fromLocal": "Exported on {{date}} from a device in local mode",
-      "otherAccount": "This file comes from another account on this instance: its sessions are still there and will be refused here. Delete the other account first to move them.",
+      "otherAccount": "This file comes from another account on this instance: its sessions are still there and will be refused here.",
       "coming": "What comes in",
       "empty": "This file holds no entries.",
       "kinds": {
@@ -216,7 +216,6 @@
       "freshToday": "Up to date: synced at {{time}}. The file is made on this device, even offline.",
       "freshOn": "Up to date: synced on {{date}} at {{time}}. The file is made on this device, even offline.",
       "readFailed": "This file couldn't be read: nothing was imported. Try again.",
-      "otherAccountWay": "To keep this data, import this file into the account it came from, or into Belay in local mode.",
       "held": "{{amount}} already here",
       "valueOn": "{{what}} on {{date}}",
       "values": {
@@ -237,7 +236,8 @@
         "target": "Target",
         "profile": "Profile",
         "efforts": "Effort"
-      }
+      },
+      "otherAccountRefusals": "If that other account still exists, each entry the server refuses will show in Settings, under Refused entries."
     }
   },
   "profile": {

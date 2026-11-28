@@ -4,6 +4,7 @@ import {
   changesFromRows,
   type Counts,
   countsOf,
+  type ExportRows,
   type Overlap,
   overlapCount,
 } from "@belay/shared/sync/export/changes";
@@ -85,6 +86,24 @@ export type Preview =
     }
   | Extract<ReadExport, { ok: false }>;
 
+// A row's key in its table: its id, or its day (with its supplement for a tick).
+const keyOf = (row: object): string => {
+  const r = row as { id?: string; supplementId?: string; date?: string };
+  return r.id ?? `${r.supplementId ?? ""}|${r.date ?? ""}`;
+};
+
+// The file's rows this device already holds, by key, whatever their contents.
+function presentIn(here: ExportRows, file: ExportRows): ExportRows {
+  const out: Record<string, unknown> = { ...file };
+  for (const [kind, list] of Object.entries(file)) {
+    const mine = (here as Record<string, unknown>)[kind];
+    if (!Array.isArray(list) || !Array.isArray(mine)) continue;
+    const keys = new Set(mine.map((r: object) => keyOf(r)));
+    out[kind] = list.filter((r: object) => keys.has(keyOf(r)));
+  }
+  return out as ExportRows;
+}
+
 // Everything the confirmation shows, nothing written: the import is run and rolled back.
 export async function previewImport(
   db: AccountDb,
@@ -101,7 +120,7 @@ export async function previewImport(
   return {
     ok: true,
     counts: countsOf(rows),
-    held: countsOf(current),
+    held: countsOf(presentIn(current, rows)),
     overlap: overlapCount(current, rows),
     otherAccount:
       source.kind === "instance" &&

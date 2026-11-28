@@ -17,7 +17,7 @@ import {
 } from "@/lib/export-file";
 import { isNative } from "@/lib/platform";
 import { APP_VERSION } from "@/lib/version";
-import { type OpenAccount, usePending } from "@/sync/account";
+import { type OpenAccount, usePending, useSyncStatus } from "@/sync/account";
 
 const COUNTED = [
   "sessions",
@@ -80,6 +80,8 @@ export function DataGroup({ account }: { account: OpenAccount }) {
   const native = isNative();
   const source = sourceOf(account);
   const pending = usePending(account).data?.total;
+  // While a sync runs, its end decides: offering one then would only flash the row in and out.
+  const syncing = useSyncStatus(account) === "syncing";
   const fresh = useQuery({
     queryKey: ["local", userId, "freshness"],
     queryFn: () => readFreshness(account.db, source.kind),
@@ -231,7 +233,7 @@ export function DataGroup({ account }: { account: OpenAccount }) {
             onClick={() => void exportData()}
           />
         )}
-        {!native && fresh?.behind && (
+        {!native && fresh?.behind && (!syncing || busy === "sync") && (
           <RowButton
             icon={RefreshCw}
             label={t("settings.data.syncFirst")}
@@ -334,9 +336,11 @@ function ImportPreview({
   const note = "text-(length:--text-secondary) leading-(--text-secondary--line-height)";
   const amount = (k: keyof Counts, count: number) =>
     DAYS.has(k) ? t("settings.data.days", { count }) : String(count);
-  // Another account's file cannot land here: its sessions would stay on this device, refused by
-  // the server. Nothing new: nothing to confirm.
-  const importable = !preview.otherAccount && preview.entries > 0;
+  // Another account's file imports: once that account is deleted its ids are free; while it
+  // lives, the server refuses each change it still holds and Réglages lists them.
+  const importable = preview.entries > 0;
+  // Nothing new only when the file brings something and this device has all of it.
+  const nothingNew = preview.entries === 0 && preview.refused === 0 && kinds.length > 0;
   return (
     <>
       <p className={`${note} text-muted-foreground`}>
@@ -349,7 +353,7 @@ function ImportPreview({
           <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-destructive" />
           <div className="flex flex-col gap-1">
             <p>{t("settings.data.otherAccount")}</p>
-            <p className={note}>{t("settings.data.otherAccountWay")}</p>
+            <p className={note}>{t("settings.data.otherAccountRefusals")}</p>
           </div>
         </div>
       )}
@@ -399,9 +403,7 @@ function ImportPreview({
       {preview.refused > 0 && (
         <p className={note}>{t("settings.data.leftOut", { count: preview.refused })}</p>
       )}
-      {preview.entries === 0 && !preview.otherAccount && (
-        <p className="text-body">{t("settings.data.nothingNew")}</p>
-      )}
+      {nothingNew && <p className="text-body">{t("settings.data.nothingNew")}</p>}
       {importable && (
         <Button disabled={busy} aria-busy={busy} onClick={onImport}>
           {busy ? t("settings.data.importing") : t("settings.data.importConfirm")}

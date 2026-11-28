@@ -115,6 +115,16 @@ describe("previewing an import", () => {
     });
   });
 
+  it("counts as already here only the file's rows this device holds", async () => {
+    await recordChanges(other, [weighIn]);
+    await recordChanges(db, [
+      { ...weighIn, weightKg: 81, at: T(2) },
+      { ...weighIn, date: "2026-11-19", at: T(2) },
+    ]);
+    const preview = await previewImport(db, (await exportOf(other)).text, here);
+    expect(preview).toMatchObject({ ok: true, held: { weighIns: 1 } });
+  });
+
   it("counts entries as the queue does, before and after the import, and none the second time", async () => {
     // Two measures of one day are one entry; with the weigh-in, two.
     await recordChanges(other, [

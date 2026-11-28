@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { Change } from "@belay/shared/sync/schema";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
-import { fakeServer } from "./fake-server";
+import { fakeServer, refuseChanges } from "./fake-server";
 import { asAndroid } from "./native";
 
 // Signed in as Ada, in French, on 26 November 2026.
@@ -164,21 +164,47 @@ test("previews counts and overlaps, then imports once; a second import changes n
   await expect(sheet.getByRole("button", { name: "Importer", exact: true })).toHaveCount(0);
 });
 
-test("a file from another account of this instance cannot be imported, and says where it can", async ({
+// The file of an account deleted since: its ids are free again on the instance.
+async function otherAccountsFile(browser: Browser): Promise<string> {
+  const file = JSON.parse(await adasFile(browser)) as { source: { account: string } };
+  file.source.account = "0199c3a2-0000-7000-8000-0000000000ff";
+  return JSON.stringify(file);
+}
+const A24 =
+  "Ce fichier vient d’un autre compte de cette instance\u202f: ses séances y sont encore et seront refusées ici.";
+
+test("another account's file, once that account is deleted, imports and syncs fully", async ({
   page,
   browser,
 }) => {
-  const file = JSON.parse(await adasFile(browser)) as { source: { account: string } };
-  file.source.account = "0199c3a2-0000-7000-8000-0000000000ff";
+  const text = await otherAccountsFile(browser);
+  const server = await openSettings(page);
+  await expect(page.getByText(/même hors ligne/)).toBeVisible();
+  await choose(page, text);
+  await expect(page.getByText(A24)).toBeVisible();
+  await page.getByRole("button", { name: "Importer", exact: true }).click();
+  await expect(page.getByText("2 saisies importées.")).toBeFocused();
+  await expect(page.getByText(/^À jour/)).toBeVisible();
+  expect(server.requests.flatMap((r) => r.changes).filter((c) => c.kind === "weight")).toHaveLength(
+    2,
+  );
+  await expect(page.getByRole("heading", { name: "Saisies refusées" })).toHaveCount(0);
+});
+
+test("another account's file, while that account lives, shows what the server refused", async ({
+  page,
+  browser,
+}) => {
+  const text = await otherAccountsFile(browser);
   await openSettings(page);
-  await choose(page, JSON.stringify(file));
-  await expect(
-    page.getByText(
-      "Ce fichier vient d’un autre compte de cette instance : ses séances y sont encore et seront refusées ici. Supprime d’abord l’autre compte pour les déplacer.",
-    ),
-  ).toBeVisible();
-  await expect(page.getByText(/importe ce fichier dans le compte d’où il vient/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Importer", exact: true })).toHaveCount(0);
+  await expect(page.getByText(/même hors ligne/)).toBeVisible();
+  // The instance still holds those ids for their owner: it answers each change as unknown.
+  await refuseChanges(page, "unknown");
+  await choose(page, text);
+  await page.getByRole("button", { name: "Importer", exact: true }).click();
+  await expect(page.getByText("2 saisies importées.")).toBeFocused();
+  const refused = page.getByRole("region", { name: "Saisies refusées" });
+  await expect(refused.getByText(/^Pesée du/)).toHaveCount(2);
 });
 
 test("names the first refused row and writes nothing", async ({ page, browser }) => {

@@ -156,7 +156,7 @@
       "previewTitle": "Importer ces données ?",
       "fromInstance": "Exportées le {{date}} depuis {{host}}",
       "fromLocal": "Exportées le {{date}} depuis un appareil en mode local",
-      "otherAccount": "Ce fichier vient d’un autre compte de cette instance : ses séances y sont encore et seront refusées ici. Supprime d’abord l’autre compte pour les déplacer.",
+      "otherAccount": "Ce fichier vient d’un autre compte de cette instance : ses séances y sont encore et seront refusées ici.",
       "coming": "Ce qui arrive",
       "empty": "Ce fichier ne contient aucune saisie.",
       "kinds": {
@@ -216,7 +216,6 @@
       "freshToday": "À jour : synchronisé à {{time}}. Le fichier est fait sur cet appareil, même hors ligne.",
       "freshOn": "À jour : synchronisé le {{date}} à {{time}}. Le fichier est fait sur cet appareil, même hors ligne.",
       "readFailed": "Ce fichier n’a pas pu être lu : rien n’a été importé. Réessaie.",
-      "otherAccountWay": "Pour garder ces données, importe ce fichier dans le compte d’où il vient, ou dans Belay en mode local.",
       "held": "{{amount}} déjà ici",
       "valueOn": "{{what}} du {{date}}",
       "values": {
@@ -237,7 +236,8 @@
         "target": "Objectif",
         "profile": "Profil",
         "efforts": "Effort"
-      }
+      },
+      "otherAccountRefusals": "Si cet autre compte existe encore, chaque saisie que le serveur refuse apparaîtra dans Réglages, sous Saisies refusées."
     }
   },
   "profile": {
