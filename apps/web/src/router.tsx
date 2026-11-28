@@ -1,4 +1,5 @@
 import { isToolId, type ToolId } from "@belay/shared/tools/catalog";
+import { safeReturnTo } from "@/lib/return-to";
 import { isSessionCode } from "@belay/shared/training/workout";
 import {
   createRootRoute,
@@ -161,12 +162,7 @@ const consentRoute = createRoute({
   path: "/consent",
   component: lazyRouteComponent(() => import("./routes/consent"), "ConsentPage"),
   validateSearch: (search: Record<string, unknown>): { returnTo: string } => ({
-    returnTo:
-      typeof search.returnTo === "string" &&
-      search.returnTo.startsWith("/") &&
-      !search.returnTo.startsWith("//")
-        ? search.returnTo
-        : "/",
+    returnTo: safeReturnTo(search.returnTo),
   }),
 });
 const toolsRoute = createRoute({

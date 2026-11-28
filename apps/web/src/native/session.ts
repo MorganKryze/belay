@@ -6,6 +6,7 @@ import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { Haptics, NotificationType } from "@capacitor/haptics";
 import { keptConsent } from "@/lib/consent";
 import { setHaptics } from "@/lib/haptic";
+import { safeReturnTo } from "@/lib/return-to";
 import { nativePlatform, readInstance, setNativeSession } from "@/lib/platform";
 import { fireHaptic } from "./haptics";
 import { BelayNative } from "./plugin";
@@ -36,8 +37,8 @@ const inApp = (url: URL): boolean => {
   return url.protocol === here.protocol && url.host === here.host;
 };
 const safe = (path: string): string => {
-  if (!path.startsWith("/") || path.startsWith("//") || /[\p{Cc}\\]/u.test(path)) return "/";
-  return inApp(new URL(path, location.href)) ? path : "/";
+  const kept = safeReturnTo(path);
+  return inApp(new URL(kept, location.href)) ? kept : "/";
 };
 
 export async function signIn(returnTo: string): Promise<SignInResult> {
@@ -110,7 +111,7 @@ export async function install(): Promise<void> {
       // Never a sign-in without a tap on the instance's notice kept first.
       const origin = readInstance();
       if (origin === null || keptConsent(origin) === null) {
-        location.assign(`/consent?returnTo=${encodeURIComponent(returnTo)}`);
+        location.assign(`/consent?returnTo=${encodeURIComponent(safeReturnTo(returnTo))}`);
         return;
       }
       void signIn(returnTo).then((result) => {
