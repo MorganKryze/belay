@@ -44,6 +44,15 @@ describe("mailChoice", () => {
     expect(m("mailto:help@example.org%3Fbcc%3Devil%2540x.example%26x%3D")).toBeNull();
     expect(m("mailto:help@example.org,evil%2540x.example")).toBeNull();
     expect(m("mailto:help@example.org?bcc=evil@x.example")).toBeNull();
+    expect(m("mailto:a@b.co%EF%BC%8Cevil%EF%BC%A0x.yz")).toBeNull();
+    expect(m("mailto:a@b.co%EF%BC%9Fbcc%EF%BC%9Devil%EF%BC%A0x.yz")).toBeNull();
+    expect(m("mailto:a@b.co%00")).toBeNull();
+    expect(m("mailto:a@b.co%E2%80%AE")).toBeNull();
+    expect(m("mailto:a@b.co#bcc=evil")).toBeNull();
+    expect(m("https://user:pw@example.org/")).toBeNull();
+    expect(m("https://user@example.org/")).toBeNull();
+    expect(m("mailto:a@caf%C3%A9.fr")).not.toBeNull();
+    expect(m("mailto:first.last+tag@mail.sub.example.co.uk")).not.toBeNull();
     // What is written is encoded except its one @.
     expect(m("mailto:a+b@example.org")?.href).toMatch(/^mailto:a%2Bb@example\.org\?subject=/);
   });

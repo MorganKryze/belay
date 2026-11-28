@@ -63,6 +63,13 @@ export async function readNotice(origin: string): Promise<Notice> {
 // One plain address: nothing in it can add a recipient, a header or a field when it opens as a link.
 export const ADDRESS = /^[^\s@:/?#,;%&=<>"]+@[^\s@:/?#,;%&=<>"]+\.[^\s@:/?#,;%&=<>".]+$/;
 
+// Plain as written: no control or format character, and no look-alike that normalises to one of
+// the characters above (a full-width comma or @).
+export const plainAddress = (address: string): boolean =>
+  ADDRESS.test(address) &&
+  !/[\p{Cc}\p{Cf}]/u.test(address) &&
+  address === address.normalize("NFKC");
+
 // A contact as the server serves it: a mailto: address or an https URL. Read again here, since the
 // app's instance is whatever was typed: any other scheme is no link, and is shown as plain text.
 export function parseContact(value: string): { href: string; label: string; web: boolean } | null {
@@ -75,13 +82,18 @@ export function parseContact(value: string): { href: string; label: string; web:
   if (url.protocol === "mailto:") {
     try {
       const label = decodeURIComponent(url.pathname);
-      if (url.search !== "" || url.hash !== "" || !ADDRESS.test(label)) return null;
+      if (url.search !== "" || url.hash !== "" || !plainAddress(label)) return null;
       return { href: url.href, label, web: false };
     } catch {
       return null; // a malformed escape (mailto:%E0) stays plain text
     }
   }
-  if (url.protocol === "https:" && url.hostname !== "")
+  if (
+    url.protocol === "https:" &&
+    url.hostname !== "" &&
+    url.username === "" &&
+    url.password === ""
+  )
     return {
       href: url.href,
       label: `${url.host}${url.pathname === "/" ? "" : url.pathname}`,

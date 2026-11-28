@@ -1,4 +1,4 @@
-import { ADDRESS, parseContact } from "@/components/consent";
+import { parseContact, plainAddress } from "@/components/consent";
 
 const REPOSITORY = "https://github.com/MorganKryze/belay";
 
@@ -33,7 +33,7 @@ export function mailChoice(
     const link = value ? parseContact(value) : null;
     if (link === null) continue;
     if (link.web) return { href: link.href, web: true };
-    if (ADDRESS.test(link.label)) return write(link.label);
+    if (plainAddress(link.label)) return write(link.label);
   }
-  return built !== null && ADDRESS.test(built) ? write(built) : null;
+  return built !== null && plainAddress(built) ? write(built) : null;
 }

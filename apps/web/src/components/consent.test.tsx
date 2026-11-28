@@ -50,6 +50,16 @@ describe("Consent's contacts", () => {
     expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
   });
 
+  it("shows look-alike, control and credential contacts as plain text", async () => {
+    serve({
+      operator: "mailto:a@b.co%EF%BC%8Cevil%EF%BC%A0x.yz",
+      contact: "https://user:pw@example.org/",
+    });
+    show();
+    expect(await screen.findByText(/evil/)).toBeTruthy();
+    expect(document.querySelector('a[href^="mailto:"], a[href*="user"]')).toBeNull();
+  });
+
   it("shows a mailto that cannot be decoded as plain text", async () => {
     serve({ operator: "mailto:%E0", contact: "javascript:alert(1)" });
     show();
