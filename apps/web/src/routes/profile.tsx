@@ -1,4 +1,5 @@
 import "@/i18n/lazy";
+import { SignInLink } from "@/components/sign-in-link";
 import { birthYearRange } from "@belay/shared/body/profile";
 import { isTargetRange, TARGET_BOUNDS, type TargetRange } from "@belay/shared/body/target";
 import type { ProfileChange } from "@belay/shared/sync/schema";
@@ -49,11 +50,7 @@ export function Profile() {
       {account.kind === "signed-out" && (
         <>
           <p>{t("body.signedOut")}</p>
-          <Button asChild className="self-start">
-            <a href={`/auth/login?returnTo=${encodeURIComponent("/settings/profile")}`}>
-              {t("home.signIn")}
-            </a>
-          </Button>
+          <SignInLink returnTo="/settings/profile" className="self-start" />
         </>
       )}
     </section>

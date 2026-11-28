@@ -1,14 +1,15 @@
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { fakeServer } from "./fake-server";
-import { asAndroid, INSTANCE, routeInstance } from "./native";
+import { asAndroid, INSTANCE, routeInstance, sheetOpenedAt } from "./native";
 
 test.use({ locale: "fr-FR" });
 
+// As the server serves them: each contact an https URL or a mailto: address, as the parser reads it.
 const PRIVACY = {
-  operator: "Camille Roux",
-  contact: "confidentialite@exemple.fr",
-  support: "support@exemple.fr",
+  operator: "https://camille.exemple.fr/",
+  contact: "mailto:confidentialite@exemple.fr",
+  support: "mailto:support@exemple.fr",
   location: "France, Roubaix (OVHcloud)",
   backupDays: 30,
 };
@@ -35,9 +36,9 @@ test("reads the instance's operator, contacts, place and retention before any si
   page,
 }) => {
   const logins = await signedOut(page);
-  await page.getByRole("button", { name: "Se connecter" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
   await expect(notice(page)).toBeVisible();
-  await expect(notice(page)).toContainText("Gérée par Camille Roux");
+  await expect(notice(page)).toContainText("Gérée par camille.exemple.fr");
   await expect(notice(page)).toContainText("confidentialite@exemple.fr");
   await expect(notice(page)).toContainText("France, Roubaix (OVHcloud)");
   await expect(notice(page)).toContainText("puis 30 jours au plus dans les sauvegardes");
@@ -59,10 +60,10 @@ test("reads the instance's operator, contacts, place and retention before any si
 
 test("Refuser goes back to the address and creates nothing", async ({ page }) => {
   const logins = await signedOut(page);
-  await page.getByRole("button", { name: "Se connecter" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
   await refuse(page).click();
   await expect(notice(page)).toBeHidden();
-  await expect(page.getByRole("button", { name: "Se connecter" })).toBeFocused();
+  await expect(page.getByRole("main").getByRole("link", { name: "Se connecter" })).toBeVisible();
   expect(logins).toHaveLength(0);
   expect(await page.evaluate(() => localStorage.getItem("belay.consent"))).toBeNull();
 });
@@ -71,7 +72,7 @@ test("an old account meeting 403 sees the same screen", async ({ page }) => {
   const server = await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
   await page.goto("/");
   await expect(notice(page)).toBeVisible();
-  await expect(notice(page)).toContainText("Gérée par Camille Roux");
+  await expect(notice(page)).toContainText("Gérée par camille.exemple.fr");
   await accept(page).click();
   await expect(notice(page)).toBeHidden();
   await expect.poll(() => server.consent?.version).toBe(1);
@@ -79,7 +80,7 @@ test("an old account meeting 403 sees the same screen", async ({ page }) => {
 
 test("a setting the operator left out reads Non renseigné…", async ({ page }) => {
   await signedOut(page, {});
-  await page.getByRole("button", { name: "Se connecter" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
   await expect(notice(page)).toContainText("Non renseigné par l’opérateur de cette instance.");
   await expect(notice(page)).not.toContainText("Gérée par");
 });
@@ -98,9 +99,22 @@ test("the Android app asks after the address, and Refuser goes back to it", asyn
   await expect(field).toHaveValue("belay.test");
   await page.getByRole("button", { name: "Continuer" }).click();
   await expect(notice(page)).toContainText("belay.test");
+  // Back is the address step too.
+  await page.goBack();
+  await expect(field).toHaveValue("belay.test");
+  await page.getByRole("button", { name: "Continuer" }).click();
+  await expect(notice(page)).toContainText("belay.test");
+  // A tap kept from before goes with a refusal.
+  await page.evaluate((o) => {
+    localStorage.setItem(
+      "belay.consent",
+      JSON.stringify({ [o]: { version: 1, at: "2026-11-01T00:00:00.000Z" } }),
+    );
+  }, INSTANCE);
   await refuse(page).click();
   await expect(field).toHaveValue("belay.test");
   expect(await page.evaluate(() => localStorage.getItem("belay.instance"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("belay.consent"))).toBeNull();
   await page.getByRole("button", { name: "Continuer" }).click();
   await accept(page).click();
   await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
@@ -112,8 +126,8 @@ for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height: 900 });
       await signedOut(page);
-      await page.getByRole("button", { name: "Se connecter" }).click();
-      await expect(notice(page)).toContainText("Camille Roux");
+      await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
+      await expect(notice(page)).toContainText("camille.exemple.fr");
       await expectNoAxeViolations(page);
       for (const b of [accept(page), refuse(page)]) {
         expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -121,3 +135,132 @@ for (const scheme of ["light", "dark"] as const) {
     });
   }
 }
+
+const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Ton accord" });
+
+for (const path of [
+  "/body",
+  "/workouts?tab=history",
+  "/settings/profile",
+  "/settings/supplements",
+]) {
+  test(`Se connecter on ${path} shows the notice first`, async ({ page }) => {
+    const logins = await signedOut(page);
+    await page.goto(path);
+    await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
+    await expect(heading(page)).toBeVisible();
+    expect(logins).toHaveLength(0);
+    await accept(page).click();
+    await expect.poll(() => logins.length).toBe(1);
+    expect(new URL(logins[0]!).searchParams.get("returnTo")).toBe(
+      new URL(path, "http://x").pathname,
+    );
+  });
+}
+
+test("the Android sign-in step shows the notice before any sign-in", async ({ page }) => {
+  await routeInstance(page, {
+    "/api/instance": {
+      json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1, privacy: PRIVACY },
+    },
+    "/api/me": { status: 401 },
+  });
+  await asAndroid(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await expect(heading(page)).toBeVisible();
+  expect(await sheetOpenedAt(page)).toBeNull();
+});
+
+test("Refuser forgets a tap kept from before", async ({ page }) => {
+  await signedOut(page);
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "belay.consent",
+      JSON.stringify({ [location.origin]: { version: 1, at: "2026-11-01T00:00:00.000Z" } }),
+    ),
+  );
+  await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
+  await refuse(page).click();
+  await expect(heading(page)).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem("belay.consent"))).toBeNull();
+});
+
+test("contacts show without mailto:, as links, and never a javascript: one", async ({ page }) => {
+  await signedOut(page, { ...PRIVACY, operator: "javascript:alert(1)" });
+  await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
+  await expect(notice(page)).toContainText("confidentialite@exemple.fr");
+  await expect(notice(page)).not.toContainText("mailto:");
+  const mail = notice(page).getByRole("link", { name: "confidentialite@exemple.fr" });
+  await expect(mail).toHaveAttribute("href", "mailto:confidentialite@exemple.fr");
+  await expect(mail).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(notice(page).locator('a[href^="javascript:"]')).toHaveCount(0);
+});
+
+test("the notice opens with focus on its title, and Back returns to where it was asked", async ({
+  page,
+}) => {
+  await signedOut(page);
+  await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
+  await expect(heading(page)).toBeFocused();
+  await page.goBack();
+  await expect(heading(page)).toBeHidden();
+  await expect(page.getByRole("main").getByRole("link", { name: "Se connecter" })).toBeVisible();
+});
+
+test("an account without consent is told on every screen and led to the notice", async ({
+  page,
+}) => {
+  await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
+  await page.goto("/body");
+  const banner = page.getByRole("status").filter({ hasText: "Ton accord manque" });
+  await expect(banner).toBeVisible();
+  await banner.getByRole("link", { name: "Lire la notice" }).click();
+  await expect(heading(page)).toBeFocused();
+});
+
+test("an unreachable instance can be asked again", async ({ page }) => {
+  await signedOut(page);
+  let fail = true;
+  await page.route("**/api/instance", (route) =>
+    fail
+      ? route.abort("internetdisconnected")
+      : route.fulfill({ json: { consentVersion: 1, privacy: PRIVACY } }),
+  );
+  await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(accept(page)).toBeDisabled();
+  fail = false;
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await expect(accept(page)).toBeEnabled();
+});
+
+test("Refuser on an old account says so when signing out fails", async ({ page }) => {
+  await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
+  await page.route("**/auth/logout", (route) => route.fulfill({ status: 500 }));
+  await page.goto("/");
+  await refuse(page).click();
+  await expect(page.getByRole("alert")).toContainText("Déconnexion impossible");
+});
+
+test("J’accepte on an old account works once and shows it", async ({ page }) => {
+  const server = await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
+  await page.goto("/");
+  await accept(page).click();
+  await expect.poll(() => server.consent?.version).toBe(1);
+  await expect(heading(page)).toBeHidden();
+});
+
+test("Confidentialité says it opens a new tab, and J’accepte is never under the tab bar", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedOut(page);
+  await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
+  await expect(
+    notice(page).getByRole("link", { name: /Confidentialité.*nouvel onglet/ }),
+  ).toBeVisible();
+  await accept(page).scrollIntoViewIfNeeded();
+  await accept(page).click({ trial: true, timeout: 3000 });
+  await refuse(page).click({ trial: true, timeout: 3000 });
+});

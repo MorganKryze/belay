@@ -155,6 +155,20 @@ const healthRoute = createRoute({
   },
   component: lazyRouteComponent(() => import("./routes/health"), "HealthPage"),
 });
+// The instance's notice, before any sign-in (routes/consent.tsx).
+const consentRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/consent",
+  component: lazyRouteComponent(() => import("./routes/consent"), "ConsentPage"),
+  validateSearch: (search: Record<string, unknown>): { returnTo: string } => ({
+    returnTo:
+      typeof search.returnTo === "string" &&
+      search.returnTo.startsWith("/") &&
+      !search.returnTo.startsWith("//")
+        ? search.returnTo
+        : "/",
+  }),
+});
 const toolsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/tools",
@@ -192,6 +206,7 @@ export const routeTree = rootRoute.addChildren([
   profileRoute,
   supplementsRoute,
   healthRoute,
+  consentRoute,
   toolsRoute,
   equipmentRoute,
   toolRoute,

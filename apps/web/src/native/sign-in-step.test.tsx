@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
+import { keepConsent } from "@/lib/consent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { setNativeSession, writeInstance } from "@/lib/platform";
@@ -26,6 +27,8 @@ vi.mock("@capacitor/local-notifications", () => ({
 beforeEach(async () => {
   indexedDB = new IDBFactory();
   writeInstance("https://belay.test");
+  // A tap on the instance's notice already kept: the sign-in goes straight to the sheet.
+  keepConsent("https://belay.test", 1, "2026-11-01T00:00:00.000Z");
   setNativeSession({ token: () => null, forget: async () => {} });
   await i18n.changeLanguage("fr");
 });

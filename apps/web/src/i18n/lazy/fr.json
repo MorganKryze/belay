@@ -1001,7 +1001,7 @@
   },
   "consent": {
     "title": "Ton accord",
-    "operator": "Gérée par {{name}}",
+    "operator": "Gérée par",
     "unset": "Non renseigné par l’opérateur de cette instance.",
     "intro": "Pour synchroniser tes appareils, Belay enregistre tes données de santé sur cette instance. Rien n’est envoyé avant ton accord.",
     "whatTitle": "Ce qui est enregistré",
@@ -1019,6 +1019,9 @@
     "privacyHint": "La page complète de cette instance",
     "accept": "J’accepte",
     "refuse": "Refuser",
-    "unreachable": "L’instance ne répond pas. Réessaie dans un moment."
+    "unreachable": "L’instance ne répond pas. Réessaie dans un moment.",
+    "retry": "Réessayer",
+    "refuseFailed": "Déconnexion impossible. Réessaie dans un moment.",
+    "newTab": "(s’ouvre dans un nouvel onglet)"
   }
 }

@@ -1,4 +1,5 @@
 import "@/i18n/lazy";
+import { SignInLink } from "@/components/sign-in-link";
 import { newId } from "@belay/shared";
 import {
   isCreatineName,
@@ -47,11 +48,7 @@ export function Supplements() {
       {account.kind === "signed-out" && (
         <>
           <p>{t("body.signedOut")}</p>
-          <Button asChild className="self-start">
-            <a href={`/auth/login?returnTo=${encodeURIComponent("/settings/supplements")}`}>
-              {t("home.signIn")}
-            </a>
-          </Button>
+          <SignInLink returnTo="/settings/supplements" className="self-start" />
         </>
       )}
     </section>

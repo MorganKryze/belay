@@ -1001,7 +1001,7 @@
   },
   "consent": {
     "title": "Your consent",
-    "operator": "Run by {{name}}",
+    "operator": "Run by",
     "unset": "Not provided by this instance’s operator.",
     "intro": "To sync your devices, Belay stores your health data on this instance. Nothing is sent before you agree.",
     "whatTitle": "What is stored",
@@ -1019,6 +1019,9 @@
     "privacyHint": "This instance’s full page",
     "accept": "I agree",
     "refuse": "Decline",
-    "unreachable": "The instance is not answering. Try again in a moment."
+    "unreachable": "The instance is not answering. Try again in a moment.",
+    "retry": "Try again",
+    "refuseFailed": "Couldn’t sign out. Try again in a moment.",
+    "newTab": "(opens in a new tab)"
   }
 }

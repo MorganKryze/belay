@@ -10,6 +10,14 @@ const DENIED =
   "Ton compte n’a pas accès à Belay. Demande l’accès à la personne qui gère cette instance.";
 
 async function launch(page: Page, path = "/") {
+  // A tap on the instance's notice already kept: these tests begin at the sheet.
+  await page.addInitScript((origin) => {
+    if (localStorage.getItem("belay.consent") === null)
+      localStorage.setItem(
+        "belay.consent",
+        JSON.stringify({ [origin]: { version: 1, at: "2026-11-01T00:00:00.000Z" } }),
+      );
+  }, INSTANCE);
   await page.goto(path);
   await expect(page.locator(".launch")).toBeHidden();
   await expect(page.getByRole("heading", { level: 1, name: "Belay" })).toBeVisible();

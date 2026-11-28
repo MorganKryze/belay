@@ -3,13 +3,14 @@
 import "@/i18n/lazy";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AvatarLink } from "@/components/avatar";
 import { Consent } from "@/components/consent";
 import { FieldError } from "@/components/field-error";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { forgetConsent } from "@/lib/consent";
 import { nativeSession, writeInstance } from "@/lib/platform";
 import { checkAddress, probeInstance } from "./address";
 
@@ -42,6 +43,15 @@ export function InstanceSetup({ current, onCancel }: { current?: string; onCance
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
+  useEffect(() => {
+    if (asking === null) return;
+    const leave = () => {
+      setAsking(null);
+      requestAnimationFrame(() => input.current?.focus());
+    };
+    window.addEventListener("popstate", leave);
+    return () => window.removeEventListener("popstate", leave);
+  }, [asking]);
   const errorId = `${id}-error`;
 
   const fail = (reason: Failure) => {
@@ -62,6 +72,8 @@ export function InstanceSetup({ current, onCancel }: { current?: string; onCance
     if ("error" in probe) return fail(probe.error);
     // The instance's notice comes next; the address is kept only once the person has agreed.
     setBusy(false);
+    // A step of its own in the history: Back returns to the address, as « Refuser » does.
+    history.pushState({ consent: probe.origin }, "");
     setAsking(probe.origin);
   }
 
@@ -84,9 +96,9 @@ export function InstanceSetup({ current, onCancel }: { current?: string; onCance
         origin={asking}
         onAccept={() => void agreed(asking)}
         onRefuse={() => {
-          // Back to the address, as typed, to change it or leave.
-          setAsking(null);
-          requestAnimationFrame(() => input.current?.focus());
+          // Back to the address, as typed, to change it or leave; no earlier tap stays.
+          forgetConsent(asking);
+          history.back();
         }}
       />
     );

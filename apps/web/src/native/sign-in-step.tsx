@@ -2,13 +2,14 @@
 // opens the system sign-in sheet; « Changer d’instance » opens « Ton instance » again. Loaded on
 // the phone only.
 import "@/i18n/lazy";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AvatarLink } from "@/components/avatar";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { keptConsent } from "@/lib/consent";
 import { readInstance } from "@/lib/platform";
 import { InstanceSetup } from "./instance-setup";
 import type { SignInResult } from "./session";
@@ -28,6 +29,7 @@ export function SignInStep({ failure, unreachable }: { failure?: Failure; unreac
   const signInButton = useRef<HTMLButtonElement>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const back = useRef(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     // Back from « Ton instance », on the link that opened it.
@@ -39,6 +41,11 @@ export function SignInStep({ failure, unreachable }: { failure?: Failure; unreac
 
   async function press() {
     if (busy) return;
+    // No tap kept for this instance: its notice comes first, and signs in once agreed.
+    if (keptConsent(origin) === null) {
+      void navigate({ to: "/consent", search: { returnTo: "/" } });
+      return;
+    }
     setBusy(true);
     setShown(undefined);
     let result: SignInResult;

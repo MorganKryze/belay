@@ -3,19 +3,17 @@ import { inTargetRange } from "@belay/shared/body/target";
 import { latestMovingAverage, type Weighing, weeklySummaries } from "@belay/shared/body/weighings";
 import { Link, lazyRouteComponent, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Scale } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AvatarLink } from "@/components/avatar";
 import { PageHeader } from "@/components/page-header";
+import { SignInLink } from "@/components/sign-in-link";
 import { DomainChip } from "@/components/domain";
 import { cardSurface, sectionLabel } from "@/components/surfaces";
 import { SyncBanner } from "@/components/sync-banner";
 import { TodayCard } from "@/components/today-card";
 import { TodaySession } from "@/components/today-session";
 import { TrendFigure } from "@/components/trend-figure";
-import { Button } from "@/components/ui/button";
-import { logout } from "@/lib/api";
-import { consentOrigin } from "@/lib/consent";
 import { formatWeekday } from "@/lib/format";
 import { readHomeTrend, readRangePill } from "@/lib/home-trend";
 import { isNative, readInstance } from "@/lib/platform";
@@ -34,9 +32,8 @@ import { Pending } from "./fallbacks";
 const InstanceSetup = lazyRouteComponent(() => import("@/native/instance-setup"), "InstanceSetup");
 // Its sign-in once the instance is known.
 const SignInStep = lazyRouteComponent(() => import("@/native/sign-in-step"), "SignInStep");
-// The instance's notice, asked before the sign-in, or when the server refuses an account that
-// never agreed.
-const Consent = lazy(() => import("@/components/consent").then((m) => ({ default: m.Consent })));
+// The instance's notice for an account the server refuses for want of consent.
+const ConsentAgain = lazy(() => import("./consent").then((m) => ({ default: m.ConsentAgain })));
 
 // What the server puts in `/?signin=` when a sign-in fails (apps/server/src/auth/routes.ts).
 const SIGNIN_FAILURES = ["unavailable", "expired", "failed", "denied"] as const;
@@ -58,9 +55,6 @@ export function Home() {
     }
   }, [signin, navigate]);
   const account = useAccount();
-  // The browser is served by its instance: « Se connecter » shows its notice first.
-  const [asking, setAsking] = useState(false);
-  const signIn = useRef<HTMLButtonElement>(null);
 
   if (account.kind === "open") return <SignedInHome account={account} />;
   if (isNative() && readInstance() === null) {
@@ -77,21 +71,6 @@ export function Home() {
     return (
       <Suspense fallback={<Pending title={false} />}>
         <SignInStep failure={failure} unreachable={account.unreachable} />
-      </Suspense>
-    );
-  }
-  if (asking && account.kind === "signed-out") {
-    return (
-      <Suspense fallback={<Pending title={false} />}>
-        <Consent
-          origin={window.location.origin}
-          onAccept={() => location.assign(`/auth/login?returnTo=${encodeURIComponent("/")}`)}
-          onRefuse={() => {
-            setAsking(false);
-            // Back on the button that asked, once it is drawn again.
-            requestAnimationFrame(() => signIn.current?.focus());
-          }}
-        />
       </Suspense>
     );
   }
@@ -119,9 +98,8 @@ export function Home() {
       )}
       {account.kind === "unavailable" && <p role="status">{t("account.unavailable")}</p>}
       {account.kind === "signed-out" && (
-        <Button ref={signIn} type="button" onClick={() => setAsking(true)}>
-          {t("home.signIn")}
-        </Button>
+        // The browser is served by its instance: the sign-in starts at its notice.
+        <SignInLink returnTo="/" />
       )}
       <Link
         to="/tools"
@@ -144,7 +122,13 @@ function SignedInHome({ account }: { account: OpenAccount }) {
   const [trend] = useState(readHomeTrend);
   useCloseForgotten(account);
   // An account from before consent: the server refuses its sync until it agrees.
-  if (useSyncStatus(account) === "consent") return <ConsentAgain account={account} />;
+  if (useSyncStatus(account) === "consent") {
+    return (
+      <Suspense fallback={<Pending title={false} />}>
+        <ConsentAgain account={account} />
+      </Suspense>
+    );
+  }
   return (
     <section className="flex flex-col gap-4">
       {/* The session's tint washed over the top of the page, behind the title; it scrolls away. */}
@@ -214,23 +198,5 @@ function TrendCard({
         />
       </Link>
     </section>
-  );
-}
-
-// The same notice for a signed-in account the server holds no consent for. « J'accepte » keeps it
-// for this account, sent before the next sync; « Refuser » signs this device out, its entries kept
-// here and the account kept on the server.
-function ConsentAgain({ account }: { account: OpenAccount }) {
-  const origin = consentOrigin();
-  if (origin === null) return null;
-  return (
-    <Suspense fallback={<Pending title={false} />}>
-      <Consent
-        origin={origin}
-        account={account.user.id}
-        onAccept={() => account.engine.schedule()}
-        onRefuse={() => void logout().catch(() => {})}
-      />
-    </Suspense>
   );
 }

@@ -42,7 +42,10 @@
     "offlineEntries_one": "{{count}} saisie en attente, envoyée dès le retour du réseau. Tout est gardé sur ce téléphone.",
     "offlineEntries_other": "{{count}} saisies en attente, envoyées dès le retour du réseau. Tout est gardé sur ce téléphone.",
     "expiredEntries_one": "{{count}} saisie attend d’être envoyée.",
-    "expiredEntries_other": "{{count}} saisies attendent d’être envoyées."
+    "expiredEntries_other": "{{count}} saisies attendent d’être envoyées.",
+    "consentTitle": "Ton accord manque.",
+    "consent": "Rien n’est synchronisé tant que tu n’as pas accepté la notice de cette instance.",
+    "consentLink": "Lire la notice"
   },
   "trend": {
     "title": "Ta tendance",

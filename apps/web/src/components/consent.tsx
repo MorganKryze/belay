@@ -51,6 +51,28 @@ async function readNotice(origin: string): Promise<Notice> {
   };
 }
 
+// A contact as the server serves it: a mailto: address or an https URL. Read again here, since the
+// app's instance is whatever was typed: any other scheme stays plain text, never a link.
+function Contact({ value }: { value: string }) {
+  const url = URL.parse(value);
+  const label =
+    url?.protocol === "mailto:"
+      ? decodeURIComponent(url.pathname)
+      : url?.protocol === "https:" && url.hostname !== ""
+        ? `${url.host}${url.pathname === "/" ? "" : url.pathname}`
+        : null;
+  if (url === null || label === null) return <>{value}</>;
+  return (
+    <a
+      href={url.href}
+      rel="noopener noreferrer"
+      className="text-primary underline dark:text-primary-ink"
+    >
+      {label}
+    </a>
+  );
+}
+
 function Row({
   icon: Icon,
   title,
@@ -82,14 +104,19 @@ export function Consent({
 }: {
   origin: string;
   account?: string;
-  onAccept: () => void;
-  onRefuse: () => void;
+  // Either may return a promise: the screen shows it working, and a failed one says so.
+  onAccept: () => void | Promise<void>;
+  onRefuse: () => void | Promise<void>;
 }) {
   const { t } = useTranslation();
   const top = useRef<HTMLElement>(null);
   const [notice, setNotice] = useState<Notice | "failed" | null>(null);
+  const [asked, setAsked] = useState(0);
+  const [acting, setActing] = useState<"accept" | "refuse" | null>(null);
+  const [refuseFailed, setRefuseFailed] = useState(false);
   useEffect(() => {
     let current = true;
+    setNotice(null);
     readNotice(origin).then(
       (n) => current && setNotice(n),
       () => current && setNotice("failed"),
@@ -97,22 +124,47 @@ export function Consent({
     return () => {
       current = false;
     };
-  }, [origin]);
+  }, [origin, asked]);
   // The screen replaces the one before: focus starts at its title.
   useEffect(() => top.current?.querySelector("h1")?.focus(), []);
   const unset = t("consent.unset");
   const n = notice === "failed" ? null : notice;
 
-  function agree() {
-    if (!n) return;
+  async function agree() {
+    if (!n || acting) return;
     keepConsent(origin, n.version, new Date().toISOString(), account);
-    onAccept();
+    setActing("accept");
+    try {
+      await onAccept();
+    } finally {
+      setActing(null);
+    }
+  }
+
+  async function decline() {
+    if (acting) return;
+    setActing("refuse");
+    setRefuseFailed(false);
+    try {
+      await onRefuse();
+    } catch {
+      setRefuseFailed(true);
+    } finally {
+      setActing(null);
+    }
   }
 
   return (
     <section ref={top} aria-label={t("consent.title")} className="flex flex-col gap-4">
-      <PageHeader title={t("consent.title")} />
-      {notice === "failed" && <p role="alert">{t("consent.unreachable")}</p>}
+      <PageHeader title={t("consent.title")} focusFallback />
+      {notice === "failed" && (
+        <div className="flex flex-col items-start gap-2">
+          <p role="alert">{t("consent.unreachable")}</p>
+          <Button type="button" variant="secondary" onClick={() => setAsked((k) => k + 1)}>
+            {t("consent.retry")}
+          </Button>
+        </div>
+      )}
       {n && (
         <>
           <div className={`flex items-start gap-3 px-4 py-3 ${groupSurface}`}>
@@ -120,8 +172,19 @@ export function Consent({
             <div className="min-w-0 break-words">
               <p className="font-semibold">{new URL(origin).host}</p>
               <p className="text-(length:--text-secondary) text-muted-foreground">
-                {n.operator ? t("consent.operator", { name: n.operator }) : unset}
-                {n.contact && ` · ${n.contact}`}
+                {n.operator ? (
+                  <>
+                    {t("consent.operator")} <Contact value={n.operator} />
+                  </>
+                ) : (
+                  unset
+                )}
+                {n.contact && (
+                  <>
+                    {" · "}
+                    <Contact value={n.contact} />
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -150,12 +213,15 @@ export function Consent({
           <a
             href={isNative() ? `${origin}/privacy` : "/privacy"}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className={`flex min-h-11 items-center gap-3 px-4 py-3 ${groupSurface}`}
           >
             <Hand aria-hidden className="size-6 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1">
-              <span className="block font-semibold">{t("consent.privacy")}</span>
+              <span className="block font-semibold">
+                {t("consent.privacy")}
+                <span className="sr-only"> {t("consent.newTab")}</span>
+              </span>
               <span className="block text-(length:--text-secondary) text-muted-foreground">
                 {t("consent.privacyHint")}
               </span>
@@ -164,10 +230,23 @@ export function Consent({
           </a>
         </>
       )}
-      <Button type="button" disabled={!n} busy={notice === null} onClick={agree}>
+      {refuseFailed && <p role="alert">{t("consent.refuseFailed")}</p>}
+      <Button
+        type="button"
+        disabled={!n || acting !== null}
+        busy={notice === null || acting === "accept"}
+        onClick={() => void agree()}
+      >
         {t("consent.accept")}
       </Button>
-      <Button type="button" variant="text" onClick={onRefuse} className="self-center">
+      <Button
+        type="button"
+        variant="text"
+        disabled={acting !== null}
+        busy={acting === "refuse"}
+        onClick={() => void decline()}
+        className="self-center"
+      >
         {t("consent.refuse")}
       </Button>
     </section>

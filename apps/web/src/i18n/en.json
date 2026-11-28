@@ -42,7 +42,10 @@
     "offlineEntries_one": "{{count}} entry waiting, sent as soon as the network is back. Everything is kept on this phone.",
     "offlineEntries_other": "{{count}} entries waiting, sent as soon as the network is back. Everything is kept on this phone.",
     "expiredEntries_one": "{{count}} entry is waiting to be sent.",
-    "expiredEntries_other": "{{count}} entries are waiting to be sent."
+    "expiredEntries_other": "{{count}} entries are waiting to be sent.",
+    "consentTitle": "Your consent is missing.",
+    "consent": "Nothing syncs until you accept this instance’s notice.",
+    "consentLink": "Read the notice"
   },
   "trend": {
     "title": "Your trend",

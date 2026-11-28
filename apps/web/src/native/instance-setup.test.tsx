@@ -258,14 +258,14 @@ describe("Accueil signed out", () => {
     const { fetchMock } = fakeApi();
     renderRoute("/");
     expect(await screen.findByRole("heading", { level: 1, name: "Ton instance" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Se connecter" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Se connecter" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("in a browser, still offers the sign-in", async () => {
     fakeApi();
     renderRoute("/");
-    expect(await screen.findByRole("button", { name: "Se connecter" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Se connecter" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Ton instance" })).toBeNull();
   });
 });

@@ -25,12 +25,9 @@ describe("Home", () => {
   it("offers sign-in and the tools when nobody is signed in", async () => {
     fakeApi({ me: null });
     renderRoute("/");
-    // The instance's notice comes first, before any sign-in.
-    fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
-    expect(
-      await screen.findByRole("heading", { name: "Your consent", level: 1 }, { timeout: 4000 }),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    // The sign-in starts at the instance's notice.
+    const link = await screen.findByRole("link", { name: "Sign in" });
+    expect(link.getAttribute("href")).toBe("/consent?returnTo=%2F");
     expect(screen.getByRole("heading", { name: "Belay", level: 1 })).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Use the tools without an account" }).getAttribute("href"),
@@ -83,7 +80,7 @@ describe("Home", () => {
     vi.setSystemTime(new Date(2026, 9, 7, 7, 30));
     fakeApi({ me: null });
     renderRoute("/");
-    await screen.findByRole("button", { name: "Sign in" });
+    await screen.findByRole("link", { name: "Sign in" });
     expect(screen.queryByText("Wednesday, October 7")).toBeNull();
   });
 
@@ -141,13 +138,13 @@ describe("Home sign-in failure", () => {
     ["failed", "Sign-in didn't work. Please try again."],
     ["denied", "Your account doesn't have access to Belay. Ask the person who runs this instance."],
   ])(
-    "?signin=%s shows a localized alert, with the Sign in button still there",
+    "?signin=%s shows a localized alert, with the Sign in link still there",
     async (reason, text) => {
       fakeApi({ me: null });
       renderRoute(`/?signin=${reason}`);
       const alert = await screen.findByRole("alert");
       expect(alert.textContent).toBe(text);
-      expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
+      expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
     },
   );
 
@@ -180,7 +177,7 @@ describe("Home sign-in failure", () => {
   it("ignores an unknown reason: no message, and the param is dropped anyway", async () => {
     fakeApi({ me: null });
     const router = renderRoute("/?signin=<b>hacked</b>");
-    await screen.findByRole("button", { name: "Sign in" });
+    await screen.findByRole("link", { name: "Sign in" });
     await waitFor(() => expect(router.history.location.search).toBe(""));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(/hacked/)).toBeNull();
