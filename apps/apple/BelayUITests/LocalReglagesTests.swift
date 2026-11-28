@@ -78,4 +78,41 @@ final class LocalReglagesTests: XCTestCase {
         XCTAssertEqual(element(app, "debug-network").value as? String, "0", "erasing asks no instance")
 
     }
+
+    private func launch(_ fixture: String, watch: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture]
+            + (watch ? ["-BelayWatch", "installed"] : [])
+        app.launchFixture()
+        return app
+    }
+
+    private func erase(_ app: XCUIApplication) {
+        compte(app)
+        element(app, "local-erase").tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Effacer"].firstMatch.tap()
+        // The first screen, which opens on sign-in when an instance's address is kept.
+        let closed = NSPredicate(format: "exists == false")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [expectation(for: closed, evaluatedWith: app.tabBars.firstMatch)], timeout: 10), .completed,
+            "the app closes on the first screen")
+    }
+
+    func testErasingKeepsWhatBelongsToAnInstanceAndHandsTheWatchNoSession() {
+        let app = launch("localStaleSession", watch: true)
+        let instance = element(app, "debug-instance-files")
+        XCTAssertTrue(instance.waitForExistence(timeout: 10))
+        let kept = "store·yes tools·yes address·yes consent·yes"
+        XCTAssertEqual(instance.value as? String, kept, "the fixture keeps an instance's files beside the local account")
+        erase(app)
+        let gone = NSPredicate(format: "value == %@", "files·0 id·no")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: element(app, "debug-local-files"))], timeout: 5),
+            .completed)
+        XCTAssertEqual(instance.value as? String, kept, "an instance's store, memory, address and consent stay")
+        XCTAssertEqual(element(app, "debug-watch-context").value as? String, "signedOut·0", "the watch is told of no session")
+        XCTAssertEqual(element(app, "debug-watch-reply").value as? String, "signedOut", "and handed none")
+    }
 }

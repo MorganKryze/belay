@@ -57,6 +57,9 @@ final class AccountModel {
     private var openedFor: Account?
     /// The local account the open store belongs to; nil while none is.
     private var openedLocal: LocalAccount?
+    /// The local account was erased in this launch: a server session kept from before it is not
+    /// handed to the watch until the phone signs in or starts local mode again.
+    private var erasedLocal = false
     private var engine: SyncEngine?
     private var following: Task<Void, Never>?
     /// A sign-in again is under way: a second tap waits for its sheet.
@@ -131,6 +134,7 @@ final class AccountModel {
     /// the file, queue included, for that account's next sign-in. Every change of state passes
     /// here, so the watch is told of each one.
     private func followState() {
+        if case .signedIn = state { erasedLocal = false }
         tellWatch()
         switch state {
         case .signedIn(let account):
@@ -161,19 +165,18 @@ final class AccountModel {
     func startLocal() {
         guard case .signedOut = state else { return }
         let local = LocalAccount.make(now: Date())
+        erasedLocal = false
         defaults.set(local.id, forKey: StoredLocal.key)
         state = .local(local)
     }
 
     /// « Effacer les données de cet appareil »: the local store with its side files, the tools'
-    /// memory, the local id and any consent kept go, then the first screen shows. What Belay wrote
-    /// into Santé stays there.
+    /// memory and the local id go, then the first screen shows. What an instance keeps stays, and
+    /// so does what Belay wrote into Santé. The watch is handed no session until the next sign-in.
     func eraseLocal() {
         guard case .local(let local) = state else { return }
         defaults.removeObject(forKey: StoredLocal.key)
-        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("consent.") {
-            defaults.removeObject(forKey: key)
-        }
+        erasedLocal = true
         // Closes the store first: an open connection would write its side files back.
         state = .signedOut(nil)
         ToolMemoryFile.removeLocal(id: local.id, in: storeFolder)
@@ -480,6 +483,7 @@ final class AccountModel {
     /// with, or signed out.
     func watchReply() -> [String: String] {
         if case .local(let local) = state { return local.handoverReply }
+        if erasedLocal { return ["v": Handover.version, "state": "signedOut"] }
         return Handover.reply(session: session, origin: storedInstance?.origin.absoluteString)
     }
 
@@ -542,7 +546,7 @@ final class AccountModel {
     /// instance names only now becomes one the watch can be handed.
     private func tellWatch() {
         // A session kept from before local mode is never handed: the watch is told there is none.
-        if isLocal { return watch.publish(["v": Handover.version]) }
+        if isLocal || erasedLocal { return watch.publish(["v": Handover.version]) }
         watch.publish(Handover.state(session: session, origin: storedInstance?.origin.absoluteString))
     }
 

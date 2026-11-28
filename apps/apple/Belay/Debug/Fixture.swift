@@ -149,12 +149,22 @@ enum Fixture {
                 model.refresh()
                 try prepare(mode, model: model, store: store, workoutId: id)
             }
-            if mode != "keep" { defaults.removeObject(forKey: StoredLocal.key) }
+            if mode != "keep" {
+                defaults.removeObject(forKey: StoredLocal.key)
+                defaults.removeObject(forKey: consentKey)
+            }
             if localModes.contains(mode) {
                 let id = LocalAccount.make(now: .now).id
                 defaults.set(id, forKey: StoredLocal.key)
                 if mode == "localForgotten" || mode == "localForgetting" {
                     try prepareForgotten(mode, store: AccountStore.openLocal(id: id, in: folder))
+                }
+                // What an instance keeps beside the local account: its store, its memory and a
+                // consent, none of which the erase may touch.
+                if mode == "localStaleSession" {
+                    _ = try AccountStore.open(userId: userId, origin: url, in: folder)
+                    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.url(userId: userId, origin: url, in: folder))
+                    defaults.set("1", forKey: consentKey)
                 }
                 // A tool used once, so the erase has the local account's memory to remove.
                 if mode == "local" {
@@ -242,6 +252,8 @@ enum Fixture {
     }
 
     private static let localModes: Set = ["local", "localForgotten", "localForgetting", "localStaleSession"]
+    /// The fixture instance's kept consent, as an instance's sign-in keeps it.
+    nonisolated static let consentKey = "consent.\(origin)"
 
     /// A session started and left open, past the limit or 40 s short of it, with the weigh-in
     /// import on, so a closing and an import can each be seen.
@@ -802,7 +814,27 @@ enum Fixture {
                     .accessibilityElement()
                     .accessibilityIdentifier("debug-local-files")
                     .accessibilityValue(Self.read())
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-instance-files")
+                    .accessibilityValue(Self.instance())
             }
+        }
+
+        private static var folder: URL { URL.cachesDirectory.appending(path: "BelayFixture", directoryHint: .isDirectory) }
+        private static var defaults: UserDefaults? { UserDefaults(suiteName: "belay.fixture") }
+
+        /// « store·yes tools·yes address·yes consent·yes » for what the fixture instance keeps.
+        private static func instance() -> String {
+            guard let url = URL(string: origin) else { return "" }
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            let store = names.contains { $0.hasSuffix(".sqlite") && !$0.contains("@local.") }
+            let tools = FileManager.default.fileExists(atPath: ToolMemoryFile.url(userId: userId, origin: url, in: folder).path)
+            let address = defaults?.string(forKey: StoredInstance.key) != nil
+            let consent = defaults?.string(forKey: consentKey) != nil
+            func yes(_ b: Bool) -> String { b ? "yes" : "no" }
+            return "store·\(yes(store)) tools·\(yes(tools)) address·\(yes(address)) consent·\(yes(consent))"
         }
 
         private static func read() -> String {
