@@ -1073,7 +1073,7 @@
     "exportFirst": "L’app te propose d’abord d’exporter tes données.",
     "erasedTitle": "Ce qui est effacé, tout de suite",
     "records": "Tout ce que tu as enregistré sur cette instance",
-    "recordsList": "Séances, séries, pesées, mensurations, apports, activités, pas, compléments, programmes",
+    "recordsList": "Tout ce que la page Confidentialité liste, sans exception",
     "sessions": "Tes connexions",
     "sessionsHint": "Tes appareils encore connectés effacent leur copie à leur prochain contact.",
     "staysTitle": "Ce qui reste",
@@ -1086,8 +1086,8 @@
     "filesHint": "Ils sont sur ton appareil",
     "lockedTitle": "Tu ne peux plus te connecter ?",
     "locked": "Écris à l’opérateur : il supprime le compte pour toi",
-    "offline_one": "Un appareil resté hors ligne plus de {{count}} jour garde la sienne : efface-la sur cet appareil-là.",
-    "offline_other": "Un appareil resté hors ligne plus de {{count}} jours garde la sienne : efface-la sur cet appareil-là.",
+    "offline_one": "Un appareil resté hors ligne plus de {{count}} jour, ou moins s’il a atteint la durée maximale d’une connexion, garde la sienne : efface-la sur cet appareil-là.",
+    "offline_other": "Un appareil resté hors ligne plus de {{count}} jours, ou moins s’il a atteint la durée maximale d’une connexion, garde la sienne : efface-la sur cet appareil-là.",
     "log": "Une ligne dans le journal de l’instance",
     "logHint": "« account deleted », l’identifiant interne du compte et l’heure, rien d’autre sur toi : elle sert à effacer de nouveau ton compte si une sauvegarde est restaurée"
   }

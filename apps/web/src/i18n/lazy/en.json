@@ -1073,7 +1073,7 @@
     "exportFirst": "The app first offers to export your data.",
     "erasedTitle": "What is erased, right away",
     "records": "Everything you recorded on this instance",
-    "recordsList": "Sessions, sets, weigh-ins, measurements, intake, activities, steps, supplements, programs",
+    "recordsList": "Everything the Privacy page lists, without exception",
     "sessions": "Your sign-ins",
     "sessionsHint": "Your devices still signed in erase their copy the next time they reach the instance.",
     "staysTitle": "What stays",
@@ -1086,8 +1086,8 @@
     "filesHint": "They are on your device",
     "lockedTitle": "Can’t sign in any more?",
     "locked": "Write to the operator: they delete the account for you",
-    "offline_one": "A device offline for more than {{count}} day keeps its copy: erase it on that device.",
-    "offline_other": "A device offline for more than {{count}} days keeps its copy: erase it on that device.",
+    "offline_one": "A device offline for more than {{count}} day, or less if it reached a sign-in’s longest life, keeps its copy: erase it on that device.",
+    "offline_other": "A device offline for more than {{count}} days, or less if it reached a sign-in’s longest life, keeps its copy: erase it on that device.",
     "log": "One line in the instance’s log",
     "logHint": "“account deleted”, the account’s internal identifier and the time, nothing else about you: it lets the operator erase your account again if a backup is restored"
   }
