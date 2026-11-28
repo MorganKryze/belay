@@ -18,7 +18,15 @@ type Failure = Exclude<SignInResult, "cancelled">;
 // Splits « Sur {{host}} » around the host, so the host takes its emphasis in any language order.
 const MARK = "\u0000";
 
-export function SignInStep({ failure, unreachable }: { failure?: Failure; unreachable: boolean }) {
+export function SignInStep({
+  failure,
+  unreachable,
+  deleted,
+}: {
+  failure?: Failure;
+  unreachable: boolean;
+  deleted?: boolean;
+}) {
   const { t } = useTranslation();
   // Accueil shows this step only once an instance is stored.
   const origin = readInstance()!;
@@ -69,6 +77,7 @@ export function SignInStep({ failure, unreachable }: { failure?: Failure; unreac
       </PageHeader>
       {shown && <p role="alert">{t(`signin.${shown}`)}</p>}
       {unreachable && <p role="status">{t("home.serverDown")}</p>}
+      {deleted && <p role="status">{t("account.deleted")}</p>}
       <div className="flex flex-col">
         <Button onClick={press}>{t("home.signIn")}</Button>
         {/* The change sits next to what it changes; when the host leaves it no room, it drops to

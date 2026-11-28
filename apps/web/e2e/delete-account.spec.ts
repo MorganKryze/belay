@@ -221,6 +221,27 @@ test("on Android the export is not offered yet, and the sheet says so", async ({
   await expect(sheet(page).getByRole("button", { name: "Exporter d’abord" })).toHaveCount(0);
 });
 
+for (const how of ["here", "elsewhere"] as const) {
+  test(`on Android a deletion made ${how} lands on the sign-in step and says so`, async ({
+    page,
+    baseURL,
+  }) => {
+    await asAndroid(page, { instance: baseURL!, token: "a".repeat(43) });
+    const server = await fakeServer(page);
+    await page.goto("/settings");
+    await expect(deleteRow(page)).toBeVisible();
+    if (how === "here") {
+      await deleteRow(page).click();
+      await sheet(page).getByRole("button", { name: "Supprimer", exact: true }).click();
+    } else {
+      server.deleted = true;
+      await page.goto("/");
+    }
+    await expect(page.getByText(DELETED)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+  });
+}
+
 test.describe("look", () => {
   test.use({ reducedMotion: "reduce" });
   for (const theme of ["light", "dark"] as const) {

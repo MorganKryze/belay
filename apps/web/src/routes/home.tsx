@@ -74,7 +74,7 @@ export function Home() {
   if (isNative() && account.kind === "signed-out") {
     return (
       <Suspense fallback={<Pending title={false} />}>
-        <SignInStep failure={failure} unreachable={account.unreachable} />
+        <SignInStep failure={failure} unreachable={account.unreachable} deleted={account.deleted} />
       </Suspense>
     );
   }
