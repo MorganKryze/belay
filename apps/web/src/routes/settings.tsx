@@ -438,13 +438,17 @@ function HelpGroup() {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
   const origin = consentOrigin() ?? window.location.origin;
-  const notice = useQuery({
-    queryKey: ["notice", origin],
+  const read = useQuery({
+    // Its own key: the Compte group's reading retries, and an error must show at once here.
+    queryKey: ["notice", origin, "report"],
     queryFn: () => readNotice(origin),
     enabled: asking,
-  }).data;
+    retry: false,
+  });
   const platform = platformName();
-  const mail = mailChoice(notice ?? null, import.meta.env.VITE_BELAY_SUPPORT ?? null, {
+  // The build's own address (VITE_BELAY_SUPPORT) is for local mode, which the web does not have:
+  // here only the instance's contacts count.
+  const mail = mailChoice(read.data ?? null, null, {
     subject: t("settings.reportMailSubject"),
     body: t("settings.reportMailBody", { version: APP_VERSION, platform }),
   });
@@ -464,11 +468,19 @@ function HelpGroup() {
           body={
             <>
               {t("settings.reportBody", { platform })}
-              {mail === null && (
+              {read.isError ? (
                 <>
                   <br />
-                  {t("settings.reportNoMail")}
+                  {t("settings.reportRetry")}
                 </>
+              ) : (
+                read.data &&
+                mail === null && (
+                  <>
+                    <br />
+                    {t("settings.reportNoMail")}
+                  </>
+                )
               )}
             </>
           }
@@ -479,7 +491,7 @@ function HelpGroup() {
               href: issueUrl(APP_VERSION, platform),
               newTab,
             },
-            ...(mail
+            ...(read.data && mail
               ? [
                   {
                     label: t("settings.reportMail"),

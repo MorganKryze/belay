@@ -61,6 +61,7 @@
     "reportGithubNote": "GitHub account needed",
     "reportMail": "By email",
     "reportNoMail": "This instance gives no email address.",
+    "reportRetry": "The instance's contacts could not be read. Try again in a moment.",
     "reportMailSubject": "A problem in Belay",
     "reportMailBody": "Belay {{version}}\n{{platform}}\n\nWhat happened:\n",
     "tracking": "Tracking",

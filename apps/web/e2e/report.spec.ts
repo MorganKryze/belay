@@ -55,6 +55,36 @@ test("hides the mail choice with a plain line when no contact exists", async ({ 
   await expect(sheet(page).getByRole("link", { name: /Sur GitHub/ })).toBeVisible();
 });
 
+test("shows neither the mail choice nor the missing-address line while the contacts load", async ({
+  page,
+}) => {
+  await fakeServer(page);
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route("**/api/instance", async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  await page.goto("/settings");
+  await row(page).click();
+  await expect(sheet(page).getByRole("link", { name: /Sur GitHub/ })).toBeVisible();
+  await expect(sheet(page).getByRole("link", { name: "Par e-mail" })).toHaveCount(0);
+  await expect(sheet(page)).not.toContainText("ne donne pas");
+  release();
+  await expect(sheet(page).getByRole("link", { name: "Par e-mail" })).toHaveCount(0);
+  await expect(sheet(page)).toContainText("ne donne pas d’adresse e-mail");
+});
+
+test("says the contacts could not be read, rather than that there is none", async ({ page }) => {
+  await fakeServer(page);
+  await page.route("**/api/instance", (route) => route.fulfill({ status: 500 }));
+  await page.goto("/settings");
+  await row(page).click();
+  await expect(sheet(page)).toContainText("n’ont pas pu être lues");
+  await expect(sheet(page)).not.toContainText("ne donne pas");
+  await expect(sheet(page).getByRole("link", { name: "Par e-mail" })).toHaveCount(0);
+});
+
 test("refuses a support contact of another scheme", async ({ page }) => {
   await open(page, "javascript:alert(1)");
   await expect(sheet(page).getByRole("link", { name: "Par e-mail" })).toHaveCount(0);

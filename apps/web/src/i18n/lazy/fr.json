@@ -61,6 +61,7 @@
     "reportGithubNote": "Compte GitHub nécessaire",
     "reportMail": "Par e-mail",
     "reportNoMail": "Cette instance ne donne pas d’adresse e-mail.",
+    "reportRetry": "Les coordonnées de l’instance n’ont pas pu être lues. Réessaie dans un instant.",
     "reportMailSubject": "Problème dans Belay",
     "reportMailBody": "Belay {{version}}\n{{platform}}\n\nCe qui s’est passé\u202f:\n",
     "tracking": "Suivi",
