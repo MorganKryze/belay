@@ -611,7 +611,7 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
         />
       </GroupedList>
       {signOut}
-      {/* Its own red row, after the sign-out, as the board sets the two destructive rows apart. */}
+      {/* Its own red row, after the sign-out: the two destructive actions stand apart. */}
       <GroupedList>
         <RowButton
           ref={rowRef}
