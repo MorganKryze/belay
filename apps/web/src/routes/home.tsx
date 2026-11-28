@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { AvatarLink } from "@/components/avatar";
 import { PageHeader } from "@/components/page-header";
 import { SignInLink } from "@/components/sign-in-link";
+import { consentOrigin, forgetConsent } from "@/lib/consent";
 import { DomainChip } from "@/components/domain";
 import { cardSurface, sectionLabel } from "@/components/surfaces";
 import { SyncBanner } from "@/components/sync-banner";
@@ -51,6 +52,9 @@ export function Home() {
     // Also strips an unknown value. Replaced, not pushed, so Back never returns to it and a
     // reload does not show the message again.
     if (signin !== undefined) {
+      // A sign-in that failed or was cancelled at the provider keeps no tap: the next one asks.
+      const origin = isSigninFailure(signin) ? consentOrigin() : null;
+      if (origin !== null) forgetConsent(origin);
       void navigate({ to: "/", search: (prev) => ({ ...prev, signin: undefined }), replace: true });
     }
   }, [signin, navigate]);

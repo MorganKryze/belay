@@ -38,6 +38,8 @@ export function ConsentPage() {
           return location.assign(`/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
         const { signIn } = await import("@/native/session");
         const result = await signIn(returnTo);
+        // Not signed in: the tap served only this sign-in, and the next one asks again.
+        forgetConsent(origin);
         if (result !== "cancelled") location.assign(`/?signin=${result}`);
       }}
       onRefuse={() => {

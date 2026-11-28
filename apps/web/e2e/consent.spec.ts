@@ -272,3 +272,37 @@ for (const path of ["/workouts", "/workout", "/settings", "/tools"]) {
     await expect(page.getByRole("status").filter({ hasText: "Ton accord manque" })).toBeVisible();
   });
 }
+
+test("a sign-in cancelled at the provider forgets the tap, and the next one shows the notice again", async ({
+  page,
+}) => {
+  const logins = await signedOut(page);
+  await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
+  await accept(page).click();
+  await expect.poll(() => logins.length).toBe(1);
+  // The provider sends the person back without a session.
+  await page.goto("/?signin=denied");
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("belay.consent"))).toBeNull();
+  await page.getByRole("main").getByRole("link", { name: "Se connecter" }).click();
+  await expect(notice(page)).toBeVisible();
+  expect(logins).toHaveLength(1);
+});
+
+test("signing out forgets a tap still kept", async ({ page }) => {
+  await fakeServer(page);
+  await page.route("**/auth/logout", (route) => route.fulfill({ json: { redirectTo: "/" } }));
+  await page.goto("/settings");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "belay.consent",
+      JSON.stringify({ [location.origin]: { version: 1, at: "2026-11-01T00:00:00.000Z" } }),
+    ),
+  );
+  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Se déconnecter/ })
+    .click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("belay.consent"))).toBeNull();
+});

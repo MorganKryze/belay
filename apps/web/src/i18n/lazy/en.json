@@ -1024,8 +1024,7 @@
     "signIn": {
       "intro": "Sign in to find your sessions and tracking on this phone.",
       "on": "On {{host}}",
-      "change": "Change instance",
-      "busy": "Signing in…"
+      "change": "Change instance"
     },
     "activity": {
       "done": "Every set done",

@@ -1024,8 +1024,7 @@
     "signIn": {
       "intro": "Connecte-toi pour retrouver tes séances et ton suivi sur ce téléphone.",
       "on": "Sur {{host}}",
-      "change": "Changer d’instance",
-      "busy": "Connexion…"
+      "change": "Changer d’instance"
     },
     "activity": {
       "done": "Toutes les séries faites",

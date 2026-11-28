@@ -234,51 +234,23 @@ describe("signing in through the system sheet", () => {
 describe("the page's sign-in links and vibrations", () => {
   beforeEach(() => keepConsent(ORIGIN, 1, "2026-11-01T00:00:00.000Z"));
 
-  it("with no tap kept on the notice, a sign-in link goes to it, never to the sheet", async () => {
-    localStorage.removeItem("belay.consent");
-    document.body.innerHTML = `<a id="in" href="/auth/login?returnTo=%2Fbody">Se connecter</a>`;
-    const { install } = await load();
-    await install();
-    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
-    document.querySelector("#in")!.dispatchEvent(click);
-    expect(click.defaultPrevented).toBe(true);
-    expect(assign).toHaveBeenCalledWith("/consent?returnTo=%2Fbody");
-    expect(plugin.authenticate).not.toHaveBeenCalled();
-  });
-
-  it("a click on a sign-in link of this app (none elsewhere) runs the native sign-in with its returnTo and shows a failure on Accueil", async () => {
+  it("a sign-in link of this app (none elsewhere) goes to the notice, a tap kept from before included", async () => {
     document.body.innerHTML = `
-      <a id="in" href="/auth/login?returnTo=%2Fworkouts"><span>Se connecter</span></a>
+      <a id="in" href="/auth/login?returnTo=%2Fbody"><span>Se connecter</span></a>
       <a id="out" href="/settings">Réglages</a>
       <a id="elsewhere" href="https://other.example/auth/login">Ailleurs</a>`;
-    plugin.authenticate.mockResolvedValue({ url: "belay://auth?error=denied" });
     const { install } = await load();
     await install();
-
     for (const id of ["#out", "#elsewhere"]) {
       const other = new MouseEvent("click", { bubbles: true, cancelable: true });
       document.querySelector(id)!.dispatchEvent(other);
       expect(other.defaultPrevented).toBe(false);
     }
-    expect(plugin.authenticate).not.toHaveBeenCalled();
-
     const click = new MouseEvent("click", { bubbles: true, cancelable: true });
     document.querySelector("#in span")!.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/?signin=denied"));
-    expect(plugin.authenticate).toHaveBeenCalledOnce();
-  });
-
-  it("a cancelled sheet from a link stays where it was", async () => {
-    document.body.innerHTML = `<a id="in" href="/auth/login?returnTo=%2F">Se connecter</a>`;
-    plugin.authenticate.mockRejectedValue(cancelled());
-    const { install } = await load();
-    await install();
-    document.querySelector<HTMLAnchorElement>("#in")!.click();
-    await vi.waitFor(() => expect(plugin.authenticate).toHaveBeenCalledOnce());
-    await new Promise((settle) => setTimeout(settle, 10));
-    expect(assign).not.toHaveBeenCalled();
-    expect(replace).not.toHaveBeenCalled();
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/consent?returnTo=%2Fbody");
+    expect(plugin.authenticate).not.toHaveBeenCalled();
   });
 
   it("installing hands the page the app's haptics", async () => {

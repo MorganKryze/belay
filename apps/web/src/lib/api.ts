@@ -2,7 +2,7 @@ import { clearLastUser } from "@/sync/last-user";
 import { MEDIA_CACHE, writeMedia } from "./media-flag";
 import { apiFetch, isNative, nativeSession, readInstance } from "./platform";
 
-import type { KeptConsent } from "./consent";
+import { consentOrigin, forgetConsent, type KeptConsent } from "./consent";
 
 // `consent`: the notice version and time the server holds for this account, if any;
 // `consentVersion`: the instance's current notice.
@@ -104,6 +104,9 @@ export async function logout(): Promise<void> {
     target = redirectTo;
   }
   clearLastUser();
+  // A tap on the notice serves one sign-in: the next one reads the notice again.
+  const origin = consentOrigin();
+  if (origin !== null) forgetConsent(origin);
   // The loops seen on this device leave with the account; no Cache Storage still signs out.
   try {
     await caches.delete(MEDIA_CACHE);

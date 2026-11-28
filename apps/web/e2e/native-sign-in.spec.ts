@@ -10,20 +10,27 @@ const DENIED =
   "Ton compte n’a pas accès à Belay. Demande l’accès à la personne qui gère cette instance.";
 
 async function launch(page: Page, path = "/") {
-  // A tap on the instance's notice already kept: these tests begin at the sheet.
-  await page.addInitScript((origin) => {
-    if (localStorage.getItem("belay.consent") === null)
-      localStorage.setItem(
-        "belay.consent",
-        JSON.stringify({ [origin]: { version: 1, at: "2026-11-01T00:00:00.000Z" } }),
-      );
-  }, INSTANCE);
+  // The notice every sign-in reads first; routed after the test's own, so it answers first.
+  await page.route(`${INSTANCE}/api/instance`, (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1, privacy: {} },
+    }),
+  );
   await page.goto(path);
   await expect(page.locator(".launch")).toBeHidden();
   await expect(page.getByRole("heading", { level: 1, name: "Belay" })).toBeVisible();
 }
 
 const signIn = (page: Page) => page.getByRole("button", { name: "Se connecter" });
+const accept = (page: Page) => page.getByRole("button", { name: "J’accepte" });
+const kept = (page: Page) => page.evaluate(() => localStorage.getItem("belay.consent"));
+
+// Se connecter, then the notice, then the sheet.
+async function agreeAndSignIn(page: Page) {
+  await signIn(page).click();
+  await accept(page).click();
+}
 const change = (page: Page) => page.getByRole("button", { name: "Changer d’instance" });
 const hostLine = (page: Page) => page.getByText(/^Sur /);
 // Where the change's words start: its 44 px target reaches past them by its own padding.
@@ -72,7 +79,7 @@ test("signing in exchanges the code with the verifier of the challenge sent and 
   const signedIn = page.waitForRequest(
     (r: Request) => r.url() === `${INSTANCE}/api/me` && r.headers().authorization !== undefined,
   );
-  await signIn(page).click();
+  await agreeAndSignIn(page);
   const me = await signedIn;
   expect(me.headers().authorization).toBe(`Bearer ${TOKEN}`);
   expect(exchanges).toHaveLength(1);
@@ -87,7 +94,9 @@ test("signing in exchanges the code with the verifier of the challenge sent and 
   );
 });
 
-test("closing the sheet leaves the step as it was, with no message", async ({ page }) => {
+test("closing the sheet forgets the tap, and the next sign-in shows the notice again", async ({
+  page,
+}) => {
   await asIPhone(page);
   const exchanges: Request[] = [];
   await routeInstance(page, {
@@ -98,22 +107,24 @@ test("closing the sheet leaves the step as it was, with no message", async ({ pa
     },
   });
   await launch(page);
-  await signIn(page).click();
+  await agreeAndSignIn(page);
   await expect.poll(() => sheetOpenedAt(page)).not.toBeNull();
-  await expect(signIn(page)).not.toHaveAttribute("aria-busy");
-  await expect(signIn(page)).toBeFocused();
+  await expect.poll(() => kept(page)).toBeNull();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(hostLine(page)).toHaveText("Sur belay.test");
   expect(exchanges).toEqual([]);
+  await page.goto("/");
+  await signIn(page).click();
+  await expect(accept(page)).toBeVisible();
 });
 
 test("a refusal in the sheet's answer shows its line", async ({ page }) => {
   await asIPhone(page, { authenticate: { url: "belay://auth?error=denied" } });
   await routeInstance(page, { "/api/me": { status: 401 } });
   await launch(page);
-  await signIn(page).click();
+  await agreeAndSignIn(page);
   await expect(page.getByRole("alert")).toHaveText(DENIED);
   await expect(signIn(page)).toBeEnabled();
+  expect(await kept(page)).toBeNull();
 });
 
 test("an unreachable instance says so and still offers the sign-in", async ({ page }) => {

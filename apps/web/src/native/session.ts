@@ -4,7 +4,6 @@
 // first request already carries the token.
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { Haptics, NotificationType } from "@capacitor/haptics";
-import { keptConsent } from "@/lib/consent";
 import { setHaptics } from "@/lib/haptic";
 import { safeReturnTo } from "@/lib/return-to";
 import { nativePlatform, readInstance, setNativeSession } from "@/lib/platform";
@@ -108,15 +107,8 @@ export async function install(): Promise<void> {
       if (!inApp(url) || url.pathname !== "/auth/login") return;
       event.preventDefault();
       const returnTo = url.searchParams.get("returnTo") ?? "/";
-      // Never a sign-in without a tap on the instance's notice kept first.
-      const origin = readInstance();
-      if (origin === null || keptConsent(origin) === null) {
-        location.assign(`/consent?returnTo=${encodeURIComponent(safeReturnTo(returnTo))}`);
-        return;
-      }
-      void signIn(returnTo).then((result) => {
-        if (result !== "cancelled") location.assign(`/?signin=${result}`);
-      });
+      // Every sign-in reads the instance's notice first, a tap kept from before included.
+      location.assign(`/consent?returnTo=${encodeURIComponent(safeReturnTo(returnTo))}`);
     },
     { capture: true },
   );
