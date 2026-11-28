@@ -54,6 +54,14 @@ struct AccountSection: View {
             }
             .foregroundStyle(.danger)
             .accessibilityIdentifier("signout")
+            NavigationLink {
+                DeleteAccountView(account: account)
+            } label: {
+                Text("Supprimer mon compte", tableName: "Account")
+                    .foregroundStyle(.danger)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .accessibilityIdentifier("account-delete")
         } header: {
             Text("Compte", tableName: "Account").textCase(nil).foregroundStyle(.ink)
         } footer: {
@@ -132,6 +140,131 @@ struct AccountSection: View {
             waiting = nil
         }
         asking = true
+    }
+}
+
+/// « Supprimer mon compte » (A26-A31): what goes and what stays, the export first, then the red
+/// row and its centred confirmation. The export is not built on this iPhone yet: the row says so
+/// rather than offer a file it cannot make. A séance still open comes first, as for a sign-out.
+struct DeleteAccountView: View {
+    let account: AccountModel
+    @State private var confirming = false
+    @State private var failed = false
+    @State private var sessionOpen = false
+
+    var body: some View {
+        List {
+            Section {
+                line(
+                    "server.rack", Text("Tout ce que tu as enregistré sur \(account.lastAddress)", tableName: "Account"),
+                    Text("Tout de suite et pour de bon", tableName: "Account"))
+                line(
+                    "iphone", Text("La copie de cet iPhone et de ta montre", tableName: "Account"),
+                    Text("Tes autres appareils effacent la leur à leur prochaine connexion", tableName: "Account"))
+            } header: {
+                header(Text("Ce qui est effacé", tableName: "Account"))
+            }
+            Section {
+                line(
+                    "heart", Text("Ce que Belay a écrit dans Santé", tableName: "Account"),
+                    Text("Tes séances et pesées y restent", tableName: "Account"))
+                line(
+                    "doc", Text("Les fichiers que tu as exportés", tableName: "Account"),
+                    Text("Ils sont à toi", tableName: "Account"))
+                line(
+                    "externaldrive", Text("Les sauvegardes de l’instance", tableName: "Account"),
+                    Text("Elles expirent d’elles-mêmes, au plus tard au bout de la durée que dit son avis", tableName: "Account"))
+            } header: {
+                header(Text("Ce qui reste", tableName: "Account"))
+            }
+            Section {
+                Button {} label: {
+                    Label { Text("Exporter mes données", tableName: "Account") } icon: { Image(systemName: "square.and.arrow.up") }
+                        .foregroundStyle(.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .disabled(true)
+                .accessibilityHint(Text("Bientôt disponible", tableName: "Account"))
+                .accessibilityIdentifier("delete-export")
+            } header: {
+                header(Text("D’abord", tableName: "Account"))
+            } footer: {
+                Text(
+                    "L’export n’est pas encore possible sur cet iPhone\u{202F}: il arrive avec une prochaine version. Avec le fichier, tu pourras tout réimporter dans un nouveau compte ou sur une autre instance.",
+                    tableName: "Account")
+                    .font(.footnote)
+                    .foregroundStyle(.muted)
+                    .accessibilityIdentifier("delete-export-note")
+            }
+            Section {
+                Button(role: .destructive, action: ask) {
+                    HStack {
+                        Text("Supprimer mon compte", tableName: "Account")
+                        if account.deleting { ProgressView() }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .foregroundStyle(.danger)
+                .disabled(account.deleting)
+                .accessibilityIdentifier("delete-account")
+            } footer: {
+                Text("Retirer ton accord, c’est supprimer ton compte.", tableName: "Account")
+                    .font(.footnote)
+                    .foregroundStyle(.muted)
+            }
+        }
+        .listRowBackground(Color.surface)
+        .navigationTitle(Text("Supprimer mon compte", tableName: "Account"))
+        .navigationBarTitleDisplayMode(.inline)
+        .alert(
+            Text("Supprimer ton compte sur \(account.lastAddress)\u{202F}?", tableName: "Account"), isPresented: $confirming
+        ) {
+            Button(role: .cancel) {} label: { Text("Annuler", tableName: "Account") }
+            Button(role: .destructive) { Task { await delete() } } label: { Text("Supprimer", tableName: "Account") }
+                .accessibilityIdentifier("delete-confirm")
+        } message: {
+            Text(
+                "Tout ce que tu as enregistré sera effacé du serveur et de cet iPhone, tout de suite et pour de bon. Ce que Belay a écrit dans Santé y reste.",
+                tableName: "Account")
+        }
+        .alert(Text("Ton compte n’a pas pu être supprimé.", tableName: "Account"), isPresented: $failed) {
+            Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }
+        } message: {
+            Text("Réessaie quand le serveur répond. Rien n’a été effacé.", tableName: "Account")
+        }
+        .alert(Text("Termine ou supprime ta séance en cours d’abord.", tableName: "Account"), isPresented: $sessionOpen) {
+            Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }
+        }
+    }
+
+    private func ask() {
+        if account.hasOpenSession { sessionOpen = true } else { confirming = true }
+    }
+
+    private func delete() async {
+        switch await account.deleteAccount() {
+        case .deleted: break
+        case .failed: failed = true
+        case .sessionOpen: sessionOpen = true
+        }
+    }
+
+    private func header(_ text: Text) -> some View {
+        text.textCase(nil).foregroundStyle(.ink)
+    }
+
+    /// A symbol, a line and the muted line under it, read as one.
+    private func line(_ symbol: String, _ title: Text, _ detail: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: symbol).foregroundStyle(.muted).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                title.foregroundStyle(.ink).fixedSize(horizontal: false, vertical: true)
+                detail.font(.subheadline).foregroundStyle(.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

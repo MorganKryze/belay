@@ -89,9 +89,13 @@ public final class AccountStore: Sendable {
   /// account `id` (the store, its side files, the tools' memory) is renamed `erasing.<name>` in
   /// `folder`, one atomic rename each. A file not there is skipped.
   public static func markLocalForErase(id: String, in folder: URL) throws {
-    let store = localFileURL(id: id, in: folder)
-    let files = ["", "-wal", "-shm"].map { URL(fileURLWithPath: store.path + $0) }
-      + [ToolMemoryFile.localURL(id: id, in: folder)]
+    try markForErase(store: localFileURL(id: id, in: folder), tools: ToolMemoryFile.localURL(id: id, in: folder), in: folder)
+  }
+
+  /// Renames `store`, its side files and `tools` to `erasing.<name>` in `folder`, as
+  /// `markLocalForErase` says.
+  static func markForErase(store: URL, tools: URL, in folder: URL) throws {
+    let files = ["", "-wal", "-shm"].map { URL(fileURLWithPath: store.path + $0) } + [tools]
     for file in files where FileManager.default.fileExists(atPath: file.path) {
       let marked = folder.appendingPathComponent(erasingPrefix + file.lastPathComponent)
       if FileManager.default.fileExists(atPath: marked.path) { try FileManager.default.removeItem(at: marked) }

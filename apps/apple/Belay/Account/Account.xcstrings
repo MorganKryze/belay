@@ -821,6 +821,246 @@
           }
         }
       }
+    },
+    "Ce compte a été supprimé : ses données ont été effacées de cet appareil.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account was deleted: its data was erased from this device."
+          }
+        }
+      }
+    },
+    "Ce que Belay a écrit dans Santé": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What Belay wrote to Health"
+          }
+        }
+      }
+    },
+    "Ce qui est effacé": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What is erased"
+          }
+        }
+      }
+    },
+    "Ce qui reste": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What stays"
+          }
+        }
+      }
+    },
+    "Compte supprimé": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account deleted"
+          }
+        }
+      }
+    },
+    "D’abord": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First"
+          }
+        }
+      }
+    },
+    "Elles expirent d’elles-mêmes, au plus tard au bout de la durée que dit son avis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They expire on their own, at the latest after the time its notice says"
+          }
+        }
+      }
+    },
+    "Exporter mes données": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export my data"
+          }
+        }
+      }
+    },
+    "Ils sont à toi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They are yours"
+          }
+        }
+      }
+    },
+    "La copie de cet iPhone et de ta montre": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy on this iPhone and your watch"
+          }
+        }
+      }
+    },
+    "Les fichiers que tu as exportés": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The files you exported"
+          }
+        }
+      }
+    },
+    "Les sauvegardes de l’instance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The instance’s backups"
+          }
+        }
+      }
+    },
+    "L’export n’est pas encore possible sur cet iPhone : il arrive avec une prochaine version. Avec le fichier, tu pourras tout réimporter dans un nouveau compte ou sur une autre instance.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export isn’t available on this iPhone yet: it comes with a future version. With the file, you can import everything again into a new account or on another instance."
+          }
+        }
+      }
+    },
+    "Réessaie quand le serveur répond. Rien n’a été effacé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again when the server responds. Nothing was erased."
+          }
+        }
+      }
+    },
+    "Supprimer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        }
+      }
+    },
+    "Supprimer mon compte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete my account"
+          }
+        }
+      }
+    },
+    "Supprimer ton compte sur %@ ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete your account on %@?"
+          }
+        }
+      }
+    },
+    "Termine ou supprime ta séance en cours d’abord.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish or delete your current session first."
+          }
+        }
+      }
+    },
+    "Tes autres appareils effacent la leur à leur prochaine connexion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your other devices erase theirs the next time they connect"
+          }
+        }
+      }
+    },
+    "Tes séances et pesées y restent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your sessions and weigh-ins stay there"
+          }
+        }
+      }
+    },
+    "Ton compte n’a pas pu être supprimé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account couldn’t be deleted."
+          }
+        }
+      }
+    },
+    "Tout ce que tu as enregistré sera effacé du serveur et de cet iPhone, tout de suite et pour de bon. Ce que Belay a écrit dans Santé y reste.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything you recorded will be erased from the server and this iPhone, right away and for good. What Belay wrote to Health stays there."
+          }
+        }
+      }
+    },
+    "Tout ce que tu as enregistré sur %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything you recorded on %@"
+          }
+        }
+      }
+    },
+    "Tout de suite et pour de bon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right away and for good"
+          }
+        }
+      }
     }
   }
 }

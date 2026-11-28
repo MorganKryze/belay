@@ -100,6 +100,11 @@ import WebKit
 /// whether the instance holds a consent, « kept·<version|none> server·<yes|no> », `debug-stale`
 /// what of a server session is kept, « token·<yes|no> address·<yes|no> ».
 ///
+/// `-BelayDelete ok|failing|elsewhere` keeps the account's tools' memory and a consent tap beside
+/// its store and stands an instance that deletes the account on `/api/me/delete`, then answers 410
+/// to every call; that fails every deletion; or that deleted the account before the launch, so
+/// `/api/me` and the sync meet 410 at once.
+///
 /// `oldWebData` stands for the launch before the update: `doneToday`'s store, with a cookie, local
 /// storage and a database in the web view's data, and the erase not run, so the next launch, on
 /// `keep`, is the first after the update.
@@ -166,6 +171,10 @@ enum Fixture {
             if mode != "keep" {
                 defaults.removeObject(forKey: StoredLocal.key)
                 defaults.removeObject(forKey: consentKey)
+            }
+            if deleteMode != nil, let url = URL(string: origin) {
+                try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.url(userId: userId, origin: url, in: folder))
+                defaults.set("1", forKey: consentKey)
             }
             if let kept = consentMode.flatMap({ ["kept": 1, "outdated": 0][$0] }), let instance = Instance(storedOrigin: origin) {
                 ConsentKeeper(defaults: defaults).accept(Notice(version: kept, privacy: noticePrivacy), at: instance, on: .now)
@@ -291,6 +300,9 @@ enum Fixture {
     /// The fixture's Keychain, one per launch, read by the stale session's probe.
     nonisolated fileprivate static let secrets = FixtureSecrets()
     /// `-BelayConsent`'s mode; nil for an instance that holds the account's consent.
+    /// `-BelayDelete`'s instance; nil without it.
+    nonisolated fileprivate static var deleteMode: String? { UserDefaults.standard.string(forKey: "BelayDelete") }
+
     nonisolated fileprivate static var consentMode: String? {
         guard let mode = UserDefaults.standard.string(forKey: "BelayConsent") else { return nil }
         guard ["none", "kept", "outdated", "failing", "unreadable"].contains(mode) else { preconditionFailure("-BelayConsent does not read: \(mode)") }
@@ -1361,6 +1373,8 @@ private nonisolated struct FixtureClient: HTTPClient {
     /// Whether the instance holds the account's consent; nil until a consent is sent, read then from
     /// `-BelayConsent`.
     static let consentHeld = Mutex<Bool?>(nil)
+    /// Whether the instance deleted the account: every call with its token then meets 410.
+    static let deleted = Mutex(Fixture.deleteMode == "elsewhere")
     let refusesSync: Bool
     let refusesMe: Bool
     let meUnreachable: Bool
@@ -1382,7 +1396,25 @@ private nonisolated struct FixtureClient: HTTPClient {
         var status = 200
         if request.url?.path() == "/api/instance" { Self.versionChecks.withLock { $0 += 1 } }
         let held = Self.consentHeld.withLock { $0 } ?? (Fixture.consentMode == nil)
+        let gone = Self.deleted.withLock { $0 }
         switch request.url?.path() {
+        // A `where` binds only the last of several patterns: one pattern, so it holds for each path.
+        case let path? where gone && ["/api/me", "/api/sync", "/api/consent", "/api/me/delete"].contains(path):
+            answer = #"{"error":"account_deleted"}"#
+            status = 410
+        case "/api/me/delete" where Fixture.deleteMode == "failing":
+            answer = "{}"
+            status = 500
+        case "/api/me/delete":
+            // The server's cross-site guard refuses a post that is not JSON.
+            guard request.value(forHTTPHeaderField: "Content-Type") == "application/json" else {
+                answer = "{}"
+                status = 403
+                break
+            }
+            Self.deleted.withLock { $0 = true }
+            answer = ""
+            status = 204
         case "/api/sync" where !held:
             answer = #"{"error":"consent_required"}"#
             status = 403

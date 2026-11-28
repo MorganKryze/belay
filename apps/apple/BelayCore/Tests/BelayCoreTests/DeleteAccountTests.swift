@@ -1,0 +1,110 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import BelayCore
+
+// « Supprimer mon compte »: one post to the instance, taken as done on a 204 or on the 410 a retry
+// meets after a lost 204, and an erase on the phone that marks the account's files first, so a
+// kill midway is finished at the next launch and never takes another account's files.
+
+/// A server answering `/api/me/delete` from the test's list, one answer per request, keeping each.
+private final class DeleteServer: HTTPClient, Sendable {
+  typealias Answer = @Sendable () throws -> (Int, String)
+  private let answers: Mutex<[Answer]>
+  private let seen = Mutex<[URLRequest]>([])
+
+  init(_ answers: [Answer]) { self.answers = Mutex(answers) }
+
+  var requests: [URLRequest] { seen.withLock { $0 } }
+
+  func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    seen.withLock { $0.append(request) }
+    let answer = answers.withLock { $0.isEmpty ? nil : $0.removeFirst() }
+    guard let answer else { throw URLError(.cannotFindHost) }
+    let (status, body) = try answer()
+    let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+    return (Data(body.utf8), response)
+  }
+}
+
+private let origin = URL(string: "https://belay.example.org")!
+private let instance = Instance(uncheckedOrigin: origin)
+private let gone = #"{"error":"account_deleted"}"#
+
+private func folder() -> URL {
+  FileManager.default.temporaryDirectory.appendingPathComponent(
+    "DeleteAccountTests.\(UUID().uuidString)", isDirectory: true)
+}
+
+/// An account's store with its side files and its tools' memory, written in `dir`.
+private func accountFiles(_ userId: String, _ origin: URL, in dir: URL) throws {
+  try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.url(userId: userId, origin: origin, in: dir))
+  let store = AccountStore.fileURL(userId: userId, origin: origin, in: dir).path
+  for suffix in ["", "-wal", "-shm"] {
+    #expect(FileManager.default.createFile(atPath: store + suffix, contents: Data([0])))
+  }
+}
+
+private func names(_ dir: URL) throws -> Set<String> {
+  Set(try FileManager.default.contentsOfDirectory(atPath: dir.path))
+}
+
+@Suite struct DeleteAccountTests {
+  @Test func deletingPostsOnceAndErasesOnlyOn204() async throws {
+    let server = DeleteServer([{ (204, "") }])
+    #expect(await deleteAccount(token: "tok", at: instance, using: server) == .deleted)
+    let sent = try #require(server.requests.first)
+    #expect(server.requests.count == 1)
+    #expect(sent.httpMethod == "POST")
+    #expect(sent.url?.path == "/api/me/delete")
+    // JSON, or the server's cross-site guard answers 403, which reads as a refused token.
+    #expect(sent.value(forHTTPHeaderField: "Content-Type") == "application/json")
+    #expect(sent.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
+
+    // The erase takes this account's store, side files and memory, and nothing else.
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try accountFiles("ada", origin, in: dir)
+    try accountFiles("bob", origin, in: dir)
+    try accountFiles("ada", URL(string: "https://other.example.org")!, in: dir)
+    let others = try names(dir).filter { !$0.hasPrefix("belay.ada@https%3A%2F%2Fbelay.example.org.") }
+    try AccountStore.markForErase(userId: "ada", origin: origin, in: dir)
+    AccountStore.removeMarkedForErase(in: dir)
+    #expect(try names(dir) == others)
+    #expect(others.count == 8)
+  }
+
+  @Test(arguments: [500, 401, 403, 404, 410])
+  func aFailureErasesNothing(_ status: Int) async {
+    // A 410 counts only with the deleted account's code: a proxy's 410 says nothing of the account.
+    let server = DeleteServer([{ (status, "{}") }])
+    #expect(await deleteAccount(token: "tok", at: instance, using: server) == .failed)
+  }
+
+  @Test func anInstanceNotReachedErasesNothing() async {
+    let server = DeleteServer([{ throw URLError(.notConnectedToInternet) }])
+    #expect(await deleteAccount(token: "tok", at: instance, using: server) == .failed)
+  }
+
+  @Test func aRetryAfterALost204IsTakenAsDeleted() async {
+    let server = DeleteServer([{ throw URLError(.networkConnectionLost) }, { (410, gone) }])
+    #expect(await deleteAccount(token: "tok", at: instance, using: server) == .failed)
+    #expect(await deleteAccount(token: "tok", at: instance, using: server) == .deleted)
+  }
+
+  @Test func aKillAfterTheMarkIsFinishedAtLaunchAndSparesEveryOtherAccount() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try accountFiles("ada", origin, in: dir)
+    try accountFiles("bob", origin, in: dir)
+    let local = LocalAccount.make(now: Date()).id
+    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: local, in: dir))
+    let others = try names(dir).filter { !$0.hasPrefix("belay.ada@") }
+    try AccountStore.markForErase(userId: "ada", origin: origin, in: dir)
+    // Killed here: the ids are still kept. The next launch sweeps what was marked, only that.
+    #expect(try names(dir).filter { $0.hasPrefix(AccountStore.erasingPrefix) }.count == 4)
+    AccountStore.removeMarkedForErase(in: dir)
+    #expect(try names(dir) == others)
+  }
+}

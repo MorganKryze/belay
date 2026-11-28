@@ -63,6 +63,15 @@ struct WelcomeView: View {
         .onAppear {
             if path.isEmpty, !account.lastAddress.isEmpty { path = [.signIn] }
         }
+        // The account was deleted from another device or the web: its copy here is gone.
+        .alert(
+            Text("Compte supprimé", tableName: "Account"),
+            isPresented: Binding(get: { account.deletedElsewhere }, set: { account.deletedElsewhere = $0 })
+        ) {
+            Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }
+        } message: {
+            Text("Ce compte a été supprimé\u{202F}: ses données ont été effacées de cet appareil.", tableName: "Account")
+        }
     }
 }
 

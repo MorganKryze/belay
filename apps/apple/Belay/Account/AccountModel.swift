@@ -76,14 +76,19 @@ final class AccountModel {
     private(set) var readingNotice = false
     /// « Refuser » met an open séance: signing out waits for it to end (A9's rule).
     var sessionBlocksRefusal = false
+    /// The instance said the account was deleted, from another device or the web, and this phone
+    /// erased its copy: the first screen says so once.
+    var deletedElsewhere = false
+    /// « Supprimer mon compte » is waiting for the instance: the screen shows it working.
+    private(set) var deleting = false
 
     /// Whom the open store and its sync were opened for. Another person, instance or token closes
     /// both first, so one account's queue never goes out under another's token.
     private var openedFor: Account?
     /// The local account the open store belongs to; nil while none is.
     private var openedLocal: LocalAccount?
-    /// The local account was erased in this launch: a server session kept from before it is not
-    /// handed to the watch until the phone signs in or starts local mode again.
+    /// An account was erased in this launch, the local one or a deleted one: no session kept from
+    /// before is handed to the watch until the phone signs in or starts local mode again.
     private var erasedLocal = false
     private var engine: SyncEngine?
     private var following: Task<Void, Never>?
@@ -254,6 +259,8 @@ final class AccountModel {
         following = Task { [weak self] in
             for await status in engine.statuses() {
                 guard let self else { return }
+                // A 410 on the sync: the account was deleted elsewhere, so its copy here goes.
+                if status == .accountDeleted { return eraseDeleted(account, elsewhere: true) }
                 syncStatus = status.noticed(after: syncStatus)
             }
         }
@@ -342,6 +349,9 @@ final class AccountModel {
         Task {
             defer { rechecking = false }
             let answer = await me(token: account.token, at: account.instance, using: http)
+            if case .failure(.accountDeleted) = answer, case .signedIn(account) = state {
+                return eraseDeleted(account, elsewhere: true)
+            }
             guard case .success(let named) = answer, named.id == account.userId, case .signedIn(account) = state
             else { return }
             remember(named)
@@ -698,6 +708,10 @@ final class AccountModel {
         case .success(let me):
             remember(me)
             state = .signedIn(Account(userId: me.id, instance: instance, token: token))
+        case .failure(.accountDeleted):
+            // Its owner is named when an earlier launch heard it: that copy goes as well.
+            let owner = session.userId.map { Account(userId: $0, instance: instance, token: token) }
+            eraseDeleted(owner, at: instance, elsewhere: true)
         case .failure(.unavailable):
             // The token stays: the next try, or the next launch, may reach the instance. The tap
             // does not: that try asks again.
@@ -726,6 +740,60 @@ final class AccountModel {
         Loops.removeAll(in: loopsFolder)
         state = .signedOut(nil)
         await logout(token: account.token, at: account.instance, using: http)
+    }
+
+    /// Whether a séance is open: deleting the account waits for it to end, as a sign-out does.
+    var hasOpenSession: Bool { (try? store?.activeSession()) != nil }
+
+    /// How « Supprimer mon compte » ended.
+    enum Deletion {
+        case deleted, failed, sessionOpen
+    }
+
+    /// « Supprimer mon compte »: the instance deletes the account, then this phone erases its copy
+    /// and opens the first screen. A failure, or no answer, erases nothing.
+    func deleteAccount() async -> Deletion {
+        guard case .signedIn(let account) = state, !deleting else { return .failed }
+        if hasOpenSession { return .sessionOpen }
+        deleting = true
+        defer { deleting = false }
+        guard await BelayCore.deleteAccount(token: account.token, at: account.instance, using: http) == .deleted,
+              case .signedIn(account) = state
+        else { return .failed }
+        eraseDeleted(account, elsewhere: false)
+        return .deleted
+    }
+
+    private func eraseDeleted(_ account: Account, elsewhere: Bool) {
+        eraseDeleted(account, at: account.instance, elsewhere: elsewhere)
+    }
+
+    /// Everything of a deleted account on this phone goes: its store with its side files and the
+    /// tools' memory, the loops, the token, its id and address, and the consent kept for its
+    /// instance; what Belay wrote into Santé stays. The watch is told of no session from the start.
+    /// The files are marked before any id goes, so a kill midway is finished by the next launch's
+    /// sweep, and the token still kept then meets the same 410 and ends the rest.
+    private func eraseDeleted(_ account: Account?, at instance: Instance, elsewhere: Bool) {
+        erasedLocal = true
+        // Closes the store first: an open connection would write its side files back.
+        state = .signedOut(nil)
+        var marked = true
+        if let account {
+            do {
+                try AccountStore.markForErase(userId: account.userId, origin: instance.origin, in: storeFolder)
+            } catch {
+                // The token goes all the same: it names an account that no longer exists.
+                Self.log.error("deleted account's files not marked: \(AccountStore.logLabel(error), privacy: .public)")
+                marked = false
+            }
+        }
+        forget()
+        defaults.removeObject(forKey: StoredInstance.key)
+        consent.forget(at: instance)
+        Loops.removeAll(in: loopsFolder)
+        tellWatch()
+        if marked { AccountStore.removeMarkedForErase(in: storeFolder) }
+        deletedElsewhere = elsewhere
     }
 
     /// Drops the token and the id; the instance stays, so the field shows it at the next sign-in.
