@@ -233,7 +233,7 @@ describe("the sync banner", () => {
     expect(await screen.findByText("Your session has expired.")).toBeTruthy();
     expect(screen.getByText(/1 weigh-in is waiting to be sent/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign in again" }).getAttribute("href")).toBe(
-      "/auth/login?returnTo=%2F",
+      "/consent?returnTo=%2F",
     );
   });
 

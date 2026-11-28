@@ -2,6 +2,7 @@ import { lazyRouteComponent, Outlet, useRouter, useRouterState } from "@tanstack
 import { FORGOTTEN_MS, liveSets, openWorkout } from "@belay/shared/training/rules";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ConsentBanner } from "@/components/consent-banner";
 import { TabBar } from "@/components/tab-bar";
 import { TopBar } from "@/components/top-bar";
 import { UpdateBanner } from "@/components/update-banner";
@@ -163,6 +164,7 @@ function Shell() {
           {banner ? t("offline") : ""}
         </p>
         <UpdateBanner />
+        <ConsentBanner />
         {isNative() && (
           <Suspense fallback={null}>
             <NativeRestAlert account={account} session={session} />

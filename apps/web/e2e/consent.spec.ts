@@ -264,3 +264,11 @@ test("Confidentialité says it opens a new tab, and J’accepte is never under t
   await accept(page).click({ trial: true, timeout: 3000 });
   await refuse(page).click({ trial: true, timeout: 3000 });
 });
+
+for (const path of ["/workouts", "/workout", "/settings", "/tools"]) {
+  test(`an account without consent is told on ${path} too`, async ({ page }) => {
+    await fakeServer(page, { consent: null, instance: { privacy: PRIVACY } });
+    await page.goto(path);
+    await expect(page.getByRole("status").filter({ hasText: "Ton accord manque" })).toBeVisible();
+  });
+}

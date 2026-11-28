@@ -1,22 +1,27 @@
+import { useSyncExternalStore } from "react";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { Consent } from "@/components/consent";
 import { logout } from "@/lib/api";
 import { consentOrigin, forgetConsent } from "@/lib/consent";
 import { isNative } from "@/lib/platform";
 import { type OpenAccount, useAccount } from "@/sync/account";
+import type { SyncStatus } from "@/sync/engine";
 
 // The one way in to a sign-in: every « Se connecter » comes here first, and so does an account the
 // server refuses for want of consent. A page of its own, so Back returns to where it was asked.
 export function ConsentPage() {
   const { returnTo } = useSearch({ from: "/consent" });
   const account = useAccount();
+  const status = useStatus(account);
   const router = useRouter();
   const navigate = useNavigate();
   const back = () => {
     if (router.history.canGoBack()) router.history.back();
     else void navigate({ to: returnTo, replace: true });
   };
-  if (account.kind === "open")
+  // Only an account the server refuses for want of consent agrees as itself; anyone else, an
+  // expired session included, signs in after the notice.
+  if (account.kind === "open" && status === "consent")
     return (
       <ConsentAgain
         account={account}
@@ -64,5 +69,14 @@ export function ConsentAgain({ account, onDone }: { account: OpenAccount; onDone
         await logout();
       }}
     />
+  );
+}
+
+// The sync's status, or none while no account is open (hooks cannot be called conditionally).
+function useStatus(account: ReturnType<typeof useAccount>): SyncStatus | null {
+  const engine = account.kind === "open" ? account.engine : null;
+  return useSyncExternalStore(
+    (listener) => engine?.subscribe(listener) ?? (() => {}),
+    () => engine?.status() ?? null,
   );
 }

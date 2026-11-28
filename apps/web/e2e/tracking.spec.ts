@@ -81,8 +81,12 @@ test("an expired session keeps the entry, and signing in again sends it", async 
     server.session = "live";
     return route.fulfill({ status: 302, headers: { location: "/" } });
   });
+  // The instance's notice first, as its sign-in variant, then the round trip, with no loop back.
   await page.getByRole("link", { name: "Sign in again" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Your consent" })).toBeFocused();
+  await page.getByRole("button", { name: "I agree" }).click();
   await expect(hello(page)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your consent" })).toHaveCount(0);
   await expect.poll(() => server.rows.get("2026-10-07")?.weightKg).toBe(80.4);
   await expect(page.getByText(/waiting to be sent/)).toBeHidden();
 });

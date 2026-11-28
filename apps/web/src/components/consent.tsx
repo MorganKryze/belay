@@ -54,21 +54,34 @@ async function readNotice(origin: string): Promise<Notice> {
 // A contact as the server serves it: a mailto: address or an https URL. Read again here, since the
 // app's instance is whatever was typed: any other scheme stays plain text, never a link.
 function Contact({ value }: { value: string }) {
-  const url = URL.parse(value);
-  const label =
-    url?.protocol === "mailto:"
-      ? decodeURIComponent(url.pathname)
-      : url?.protocol === "https:" && url.hostname !== ""
-        ? `${url.host}${url.pathname === "/" ? "" : url.pathname}`
-        : null;
-  if (url === null || label === null) return <>{value}</>;
+  const { t } = useTranslation();
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return <>{value}</>;
+  }
+  let label: string | null = null;
+  if (url.protocol === "mailto:") {
+    try {
+      label = decodeURIComponent(url.pathname);
+    } catch {
+      label = null; // a malformed escape (mailto:%E0) stays plain text
+    }
+  } else if (url.protocol === "https:" && url.hostname !== "") {
+    label = `${url.host}${url.pathname === "/" ? "" : url.pathname}`;
+  }
+  if (label === null) return <>{value}</>;
+  const web = url.protocol === "https:";
   return (
     <a
       href={url.href}
       rel="noopener noreferrer"
+      {...(web && { target: "_blank" })}
       className="text-primary underline dark:text-primary-ink"
     >
       {label}
+      {web && <span className="sr-only"> {t("consent.newTab")}</span>}
     </a>
   );
 }
