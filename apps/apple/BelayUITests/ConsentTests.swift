@@ -105,6 +105,27 @@ final class ConsentTests: XCTestCase {
         XCTAssertFalse(app.textFields["signin-address"].exists, "still signed in")
     }
 
+    func testTheBannerShowsOnEveryTabAndOverAnOpenSeance() {
+        let app = launch("running", consent: "none", api: "same")
+        let banner = app.buttons["sync-consent"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 15), "on Accueil")
+        XCTAssertEqual(banner.label, "Voir la notice de l’instance")
+        for tab in ["Séances", "Corps", "Outils"] {
+            app.tab(tab)
+            XCTAssertTrue(banner.waitForExistence(timeout: 5), "on \(tab)")
+        }
+        app.tab("Accueil")
+        app.buttons["Reprendre"].tap()
+        let logSet = app.buttons["log-set"]
+        XCTAssertTrue(logSet.waitForExistence(timeout: 5), "the séance's cover")
+        // The tabs' bar stays beneath the cover: the cover's own is the one in reach.
+        let onCover = app.buttons.matching(identifier: "sync-consent")
+            .allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(onCover, "over the open séance")
+        XCTAssertTrue(logSet.isHittable, "the ✓ stays within reach")
+        XCTAssertLessThan(onCover?.frame.maxY ?? .infinity, logSet.frame.minY, "the bar never covers the foot")
+    }
+
     func testAnOldAccountRefusingIsSignedOutHere() {
         let app = launch("fresh", consent: "none", api: "same")
         openTheNoticeFromTheBanner(app)

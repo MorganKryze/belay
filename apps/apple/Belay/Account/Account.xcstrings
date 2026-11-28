@@ -811,6 +811,16 @@
           }
         }
       }
+    },
+    "Voir la notice de l’instance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View the instance’s notice"
+          }
+        }
+      }
     }
   }
 }

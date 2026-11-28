@@ -10,8 +10,6 @@ struct SyncNotice: View {
     let status: SyncStatus
     let reconnect: () -> Void
     let retry: () -> Void
-    /// Opens the instance's notice, after a 403 `consent_required`.
-    var consent: () -> Void = {}
 
     var body: some View {
         switch status {
@@ -46,12 +44,8 @@ struct SyncNotice: View {
         case .idle, .syncing:
             EmptyView()
         case .consentRequired:
-            // Never a block: the person keeps logging, the queue waits on the phone.
-            row(symbol: "hand.raised") {
-                Text("Ton accord est nécessaire pour synchroniser", tableName: "Account")
-            } action: {
-                button("Voir", id: "sync-consent", action: consent)
-            }
+            // Said once at the root, over every tab and the séance: `ConsentBar`.
+            EmptyView()
         case .accountDeleted:
             // Not a line under the screen: the deleted account's message takes the whole screen.
             EmptyView()
@@ -106,5 +100,39 @@ struct SyncNotice: View {
         .padding(.bottom, 8)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sync-notice")
+    }
+}
+
+/// A missing consent, said over every screen: a slim bar at the top, above the tabs and the open
+/// séance alike, so it never sits on a foot's buttons. Nothing is blocked; the queue waits.
+struct ConsentBar: View {
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "hand.raised").foregroundStyle(.muted).accessibilityHidden(true)
+            Text("Ton accord est nécessaire pour synchroniser", tableName: "Account")
+                .font(.subheadline)
+                .foregroundStyle(.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(action: open) {
+                Text("Voir", tableName: "Account")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .tint(.muted)
+            .foregroundStyle(.ink)
+            .accessibilityLabel(Text("Voir la notice de l’instance", tableName: "Account"))
+            .accessibilityIdentifier("sync-consent")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 2)
+        .background(Color.surface, in: .capsule)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .contain)
     }
 }

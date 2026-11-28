@@ -161,11 +161,14 @@ struct RootView: View {
         .environment(\.loops, LoopSource(kept: account.keptLoop, fetch: account.loop))
         .environment(\.push, PushAction { [model] route in model[path: model.tab].append(route) })
         .tint(.ink)
+        .safeAreaInset(edge: .top, spacing: 0) { consentBar }
         .fullScreenCover(isPresented: $model.coverOpen) {
             SessionCover(training: training) { model.coverOpen = false }
                 .zoomed(from: model.coverSource, in: space, reduceMotion: reduceMotion)
                 .environment(\.zoomSpace, space)
                 .tint(.ink)
+                // The cover is a presentation of its own: the bar is said there too.
+                .safeAreaInset(edge: .top, spacing: 0) { consentBar }
         }
         // A session closed elsewhere (another device, a forgotten one) takes its cover with it; one
         // finished here keeps it for its summary. Either way its preview is done with: the cover
@@ -188,6 +191,13 @@ struct RootView: View {
         }
     }
 
+    /// The missing consent's bar, while the instance asks for one.
+    @ViewBuilder private var consentBar: some View {
+        if account.syncStatus == .consentRequired {
+            ConsentBar { Task { await account.openConsent() } }
+        }
+    }
+
     /// A tab's own stack, bound to its stored path.
     private func path(_ tab: AppTab) -> Binding<[Route]> {
         Binding(get: { model[path: tab] }, set: { model[path: tab] = $0 })
@@ -202,8 +212,7 @@ struct RootView: View {
                 notice: SyncNotice(
                     status: account.syncStatus,
                     reconnect: { Task { await account.reconnect() } },
-                    retry: account.refresh,
-                    consent: { Task { await account.openConsent() } }),
+                    retry: account.refresh),
                 displayName: account.displayName,
                 corps: corps,
                 openPreview: { openPreview($0, in: .home) },
