@@ -134,7 +134,12 @@ function mediaDirectory(value: string | undefined): string | undefined {
 }
 
 // One plain address: nothing that could add a recipient or a header when it opens as a link.
-const EMAIL = /^[^\s@:/?#,;%&=]+@[^\s@:/?#,;%&=]+\.[^\s@:/?#,;%&=.]+$/;
+const EMAIL = /^[^\s@:/?#,;%&=<>"]+@[^\s@:/?#,;%&=<>"]+\.[^\s@:/?#,;%&=<>".]+$/;
+
+// Plain as written: no control or format character, and no look-alike that normalises to one of
+// the characters above (a full-width comma or @).
+const plain = (address: string): boolean =>
+  EMAIL.test(address) && !/[\p{Cc}\p{Cf}]/u.test(address) && address === address.normalize("NFKC");
 
 // A contact the apps open as a link: one plain address (served as its mailto:), a mailto: of one
 // plain address, or an https URL with a host. Unset or empty means not given; anything else stops
@@ -142,8 +147,13 @@ const EMAIL = /^[^\s@:/?#,;%&=]+@[^\s@:/?#,;%&=]+\.[^\s@:/?#,;%&=.]+$/;
 function contact(name: string, value: string | undefined): string | null {
   if (value === undefined || value === "") return null;
   const given = value.trim();
-  const url = URL.parse(EMAIL.test(given) ? `mailto:${given}` : given);
-  if (url === null || !(url.protocol === "https:" ? url.hostname !== "" : mailto(url))) {
+  const url = URL.parse(plain(given) ? `mailto:${given}` : given);
+  if (
+    url === null ||
+    !(url.protocol === "https:"
+      ? url.hostname !== "" && url.username === "" && url.password === ""
+      : mailto(url))
+  ) {
     throw new Error(`Invalid configuration:\n${name} must be an e-mail address or an https URL`);
   }
   // Served as the parser reads it, so every app opens the same link.
@@ -151,9 +161,9 @@ function contact(name: string, value: string | undefined): string | null {
 }
 
 function mailto(url: URL): boolean {
-  if (url.protocol !== "mailto:" || url.search) return false;
+  if (url.protocol !== "mailto:" || url.search || url.hash) return false;
   try {
-    return EMAIL.test(decodeURIComponent(url.pathname));
+    return plain(decodeURIComponent(url.pathname));
   } catch {
     return false;
   }

@@ -217,6 +217,16 @@ describe("the instance's privacy settings", () => {
         "mailto:privacy@example.org%2Cevil%40x.example",
         "privacy@example.org;evil@x.example",
         "mailto:privacy@example.org%26x%3D1",
+        "mailto:privacy@example.org#bcc=evil",
+        "privacy@example.org，evil＠x.yz",
+        "privacy@example.org？bcc＝evil＠x.yz",
+        "mailto:privacy@example.org%EF%BC%8Cevil%EF%BC%A0x.yz",
+        "privacy@example.org\u0000",
+        "privacy@example.org\u202e",
+        "privacy@exam<ple.org",
+        'privacy@exam"ple.org',
+        "https://user:pw@example.org/",
+        "https://user@example.org/",
       ]) {
         expect(() => loadConfig(testEnv({ [name]: value })), `${name}=${value}`).toThrow(
           `Invalid configuration:\n${name} must be an e-mail address or an https URL`,
@@ -233,6 +243,12 @@ describe("the instance's privacy settings", () => {
       sessionTtlDays: 30,
       sessionMaxDays: 90,
     });
+  });
+
+  it("still accepts addresses with accents, plus tags and long domains", () => {
+    for (const value of ["privacy@café.fr", "first.last+tag@mail.sub.example.co.uk"]) {
+      expect(() => loadConfig(testEnv({ BELAY_SUPPORT_CONTACT: value })), value).not.toThrow();
+    }
   });
 
   it("serves a bare e-mail address as a mailto: link", () => {
