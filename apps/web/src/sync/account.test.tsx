@@ -742,15 +742,15 @@ describe("attaching the local records at launch", () => {
     fakeApi({ me: ADA });
     const seen = { open: false, error: "none" };
     let sealedAgain = false;
-    let state: ReturnType<typeof sealProbe>;
+    const box: { state?: ReturnType<typeof sealProbe> } = {};
     attachHook.resume = async (seal) => {
-      await waitFor(() => expect(state.kept).toBeDefined());
+      await waitFor(() => expect(box.state?.kept).toBeDefined());
       (await seal())();
       const unseal = await seal();
       sealedAgain = true;
       await sleep(100);
       try {
-        state.kept!.transaction("weights", "readwrite");
+        box.state!.kept!.transaction("weights", "readwrite");
       } catch (e) {
         seen.error = String((e as { name?: unknown }).name);
       }
@@ -758,7 +758,7 @@ describe("attaching the local records at launch", () => {
       unseal();
       return null;
     };
-    state = sealProbe();
+    box.state = sealProbe();
     const watch = setInterval(() => {
       if (sealedAgain && screen.queryByText(/weigh-ins/)) seen.open = true;
     }, 5);

@@ -166,15 +166,15 @@ export async function openPreview(userId: string): Promise<AccountDb> {
       await (await import("./local-account")).cancelAttach(kept.account, kept.origin, kept.run);
       kept = readAttach();
     }
-    const same = kept !== null && kept.account === userId && kept.origin === origin;
+    const same = kept !== null && kept.account === userId && kept.origin === origin ? kept : null;
     const name = accountDbName(userId);
     const pulled = same
-      ? kept.pulled === true
+      ? same.pulled === true
       : !(await indexedDB.databases()).some((d) => d.name === name);
     writeMark({
-      ...(same ? kept : { account: userId, origin, batchSize: MAX_CHANGES }),
+      ...(same ?? { account: userId, origin, batchSize: MAX_CHANGES }),
       // A stop waiting for a resume stays one; a run a kill cut is a preview again.
-      state: same && STOPPED.includes(kept.state) ? kept.state : "preview",
+      state: same && STOPPED.includes(same.state) ? same.state : "preview",
       ...(pulled && { pulled: true }),
     });
   }
@@ -381,7 +381,9 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
     // Cleared or replaced while the stores opened (an erase, another run): its first write
     // would bring it back, so nothing runs.
     return await locked(() =>
-      localStorage.getItem(ATTACH_KEY) === raw ? attach(run, mark.abandoned === true) : null,
+      localStorage.getItem(ATTACH_KEY) === raw
+        ? attach(run, mark.abandoned === true)
+        : Promise.resolve(null),
     );
   } finally {
     local.close();
