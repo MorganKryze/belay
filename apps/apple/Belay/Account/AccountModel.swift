@@ -661,7 +661,8 @@ final class AccountModel {
     /// An account signed in from before is signed out on this phone, its data kept here and on the
     /// instance.
     func refuseConsent() async {
-        guard let ask = consentAsk, !accepting else { return }
+        // An account being deleted keeps the sheet open, as an open séance does.
+        guard let ask = consentAsk, !accepting, !deleting else { return }
         if ask.next == .record, (try? store?.activeSession()) != nil {
             sessionBlocksRefusal = true
             return
@@ -801,7 +802,11 @@ final class AccountModel {
         DeletedAccountErase.begin(userId: account.userId, origin: instance.origin, defaults: defaults)
         // The phone moved on meanwhile, to a sign-out or another account: only this account's own
         // files go, and nothing of the session or the screen now in place.
-        guard case .signedIn(account) = state else { return eraseFiles(of: account) }
+        switch DeletedAccountErase.scope(deleted: Self.holder(account), current: inPlace(for: account).map(Self.holder)) {
+        case .whole: break
+        case .filesOnly: return eraseFiles(of: account)
+        case .later: return
+        }
         erasedLocal = true
         // Closes the store first: an open connection would write its side files back.
         state = .signedOut(nil)
@@ -817,13 +822,26 @@ final class AccountModel {
         deletedElsewhere = elsewhere
     }
 
-    /// The files of `account`, recorded as deleted, once no store of theirs is open; a store of the
-    /// same person and instance open again waits for the next launch, which ends the erase.
+    /// The files and loops of `account`, recorded as deleted, while the phone has moved on to a
+    /// sign-out or another person.
     private func eraseFiles(of account: Account) {
-        if let open = openedFor, open.userId == account.userId, open.instance == account.instance { return }
         if !DeletedAccountErase.finish(in: storeFolder, defaults: defaults) {
             Self.log.error("deleted account's files not marked: tried again at the next launch")
         }
+        Loops.remove(userId: account.userId, origin: account.instance.origin, in: loopsFolder)
+    }
+
+    /// The account in place when `deleted`'s erase runs: itself while still signed in, else the
+    /// one whose store is open, else the one signed in.
+    private func inPlace(for deleted: Account) -> Account? {
+        if case .signedIn(deleted) = state { return deleted }
+        if let openedFor { return openedFor }
+        if case .signedIn(let other) = state { return other }
+        return nil
+    }
+
+    private static func holder(_ account: Account) -> DeletedAccountErase.Holder {
+        .init(userId: account.userId, instance: account.instance, token: account.token)
     }
 
     /// Drops the token and the id; the instance stays, so the field shows it at the next sign-in.

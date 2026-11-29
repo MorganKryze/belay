@@ -183,6 +183,24 @@ extension DeleteAccountTests {
     return defaults
   }
 
+  @Test func theSameAccountStillInPlaceIsErasedWhole() {
+    let ada = DeletedAccountErase.Holder(userId: "ada", instance: instance, token: "tok")
+    #expect(DeletedAccountErase.scope(deleted: ada, current: ada) == .whole)
+  }
+
+  @Test func aSignOutOrAnotherAccountLeavesOnlyTheFilesToErase() {
+    let ada = DeletedAccountErase.Holder(userId: "ada", instance: instance, token: "tok")
+    let bob = DeletedAccountErase.Holder(userId: "bob", instance: instance, token: "tok")
+    #expect(DeletedAccountErase.scope(deleted: ada, current: nil) == .filesOnly)
+    #expect(DeletedAccountErase.scope(deleted: ada, current: bob) == .filesOnly)
+  }
+
+  @Test func theSamePersonSignedInAgainWaitsForTheNextLaunch() {
+    let ada = DeletedAccountErase.Holder(userId: "ada", instance: instance, token: "tok")
+    let again = DeletedAccountErase.Holder(userId: "ada", instance: instance, token: "new")
+    #expect(DeletedAccountErase.scope(deleted: ada, current: again) == .later)
+  }
+
   @Test func a204ThatComesAfterTheAccountLeftTheScreenStillErasesItsFiles() async throws {
     let dir = folder()
     defer { try? FileManager.default.removeItem(at: dir) }

@@ -77,6 +77,38 @@ public struct DeletionRecord: @unchecked Sendable {
 public enum DeletedAccountErase {
   static let key = "belay.erasing"
 
+  /// An account as the erase compares it: who, on which instance, with which token.
+  public struct Holder: Sendable, Equatable {
+    public let userId: String
+    public let instance: Instance
+    public let token: String
+
+    public init(userId: String, instance: Instance, token: String) {
+      self.userId = userId
+      self.instance = instance
+      self.token = token
+    }
+  }
+
+  /// How much of a deleted account this phone erases now.
+  public enum Scope: Sendable, Equatable {
+    /// Still the account in place: its store, token, ids, consent and loops all go.
+    case whole
+    /// The phone moved on, to a sign-out or another person: only the deleted account's own files.
+    case filesOnly
+    /// The same person on the same instance signed in again: its store is open, so the next
+    /// launch ends the erase.
+    case later
+  }
+
+  /// The erase of `deleted` given the account now in place, signed in or with its store open.
+  public static func scope(deleted: Holder, current: Holder?) -> Scope {
+    guard let current else { return .filesOnly }
+    if current == deleted { return .whole }
+    if current.userId == deleted.userId, current.instance == deleted.instance { return .later }
+    return .filesOnly
+  }
+
   private struct Pending: Codable, Equatable {
     let userId: String
     let origin: URL
