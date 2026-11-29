@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the .env next to compose.yaml}
       POSTGRES_DB: belay
     volumes:
-      # Put this volume on an encrypted disk: it holds health data (see README, threat model).
+      # Put this volume on an encrypted disk: it holds health data (see docs/threat-model.md).
       - db:/var/lib/postgresql
     healthcheck:
       # Over TCP on purpose: the init-time temporary server listens on the socket only,
@@ -29,7 +29,7 @@ services:
     env_file: ${BELAY_ENV_FILE:-.env}
     environment:
       # The owner runs the migrations at startup; the app then serves as belay_app,
-      # a role that owns no table (see README, threat model).
+      # a role that owns no table (see docs/threat-model.md).
       # ponytail: the passwords are spliced in unencoded, so they must be URL-safe
       # (openssl rand -hex 24). Upgrade path: percent-encode them.
       DATABASE_URL: postgres://belay:${POSTGRES_PASSWORD}@db:5432/belay
