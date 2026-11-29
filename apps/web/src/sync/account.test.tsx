@@ -19,6 +19,19 @@ vi.mock("./db", async (original) => {
   return { ...actual, openAccountDb: vi.fn(actual.openAccountDb) };
 });
 
+// Lets a test drive the launch's resume with the seal the provider hands it.
+const attachHook = vi.hoisted(() => ({
+  resume: undefined as undefined | ((seal: () => Promise<() => void>) => Promise<null>),
+}));
+vi.mock("./attach", async (original) => {
+  const actual = await original<typeof import("./attach")>();
+  return {
+    ...actual,
+    resumeAttach: (seal: () => Promise<() => void>) =>
+      attachHook.resume ? attachHook.resume(seal) : actual.resumeAttach(seal),
+  };
+});
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // The session answer arrives late, so the last account on the device opens (and syncs) first.
 function slowMe(api: ReturnType<typeof fakeApi>) {
@@ -60,6 +73,7 @@ beforeEach(() => {
   indexedDB = new IDBFactory();
 });
 afterEach(() => {
+  attachHook.resume = undefined;
   cleanup();
   localStorage.clear();
   vi.unstubAllGlobals();
@@ -697,6 +711,61 @@ describe("attaching the local records at launch", () => {
     expect(await screen.findByText("Ada: 1 weigh-ins")).toBeTruthy();
     expect(state.sealed.length).toBeGreaterThan(0);
     expect(state.sealed.every((s) => s.error === "InvalidStateError")).toBe(true);
+  });
+
+  it("a reopen of the local store never cancels a preview begun after the launch", async () => {
+    await localWeighIn("local-1");
+    localStorage.setItem("belay.localId", "local-1");
+    localStorage.setItem("belay.instance", "https://belay.example");
+    writeLastUser(ADA);
+    fakeApi({ me: ADA });
+    const state = sealProbe();
+    expect(await screen.findByText(": 1 weigh-ins")).toBeTruthy();
+    const preview = { account: ADA.id, origin: "https://belay.example", batchSize: 500 };
+    localStorage.setItem(
+      "belay.attach",
+      JSON.stringify({ ...preview, state: "preview", pulled: true }),
+    );
+    const open = vi.mocked(dbModule.openAccountDb);
+    const calls = open.mock.calls.length;
+    const first = state.kept!;
+    first.close();
+    open.mock.calls[calls - 1]![1]!.onLost!();
+    await waitFor(() => expect(state.kept).not.toBe(first));
+    await sleep(50);
+    expect(localStorage.getItem("belay.attach")).not.toBeNull();
+  });
+
+  it("a store a run opens while the finish is sealed again never reaches the screens", async () => {
+    await localWeighIn("local-1");
+    keptResume();
+    fakeApi({ me: ADA });
+    const seen = { open: false, error: "none" };
+    let sealedAgain = false;
+    let state: ReturnType<typeof sealProbe>;
+    attachHook.resume = async (seal) => {
+      await waitFor(() => expect(state.kept).toBeDefined());
+      (await seal())();
+      const unseal = await seal();
+      sealedAgain = true;
+      await sleep(100);
+      try {
+        state.kept!.transaction("weights", "readwrite");
+      } catch (e) {
+        seen.error = String((e as { name?: unknown }).name);
+      }
+      sealedAgain = false;
+      unseal();
+      return null;
+    };
+    state = sealProbe();
+    const watch = setInterval(() => {
+      if (sealedAgain && screen.queryByText(/weigh-ins/)) seen.open = true;
+    }, 5);
+    await waitFor(() => expect(seen.error).not.toBe("none"), { timeout: 2000 });
+    clearInterval(watch);
+    expect(seen.error).toBe("InvalidStateError");
+    expect(seen.open).toBe(false);
   });
 
   it("closes the store reopened after a pass, in the next pass's finish too", async () => {

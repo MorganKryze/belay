@@ -266,8 +266,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           setOpened({ userId, db, engine: localEngine(), erase: eraseLocal, local: true });
           // An attach the person confirmed and a stop cut short goes on once the store is open,
           // once per launch; its code loads only then. No mark, nothing is ever sent from here.
-          if (!resumed.current && readAttach()) {
-            resumed.current = true;
+          // Decided at the first open only: a mark written later (a preview on screen) is never
+          // taken for a stop by a reopen.
+          const first = !resumed.current;
+          resumed.current = true;
+          if (first && readAttach()) {
             setAttaching(true);
             // Before the attach's last read of the local rows: this connection goes as for an
             // erase, so the attach's own is the only one until the delete; given back when the
