@@ -2,7 +2,8 @@ import { newId } from "@belay/shared";
 import { deleteDB } from "idb";
 
 // A local account: this device's own store, on no instance. Its id names the store and nothing
-// else; it is kept until the store is gone, so an interrupted erase can always find it again.
+// else. An erase marks the id before it drops it, so an erase cut short is found again by the
+// mark, and a marked id is never the current account.
 const ID_KEY = "belay.localId";
 // The local ids an erase has started on. Only a marked store is ever removed by a launch, so a
 // store whose id was lost some other way stays on the device.
@@ -13,7 +14,8 @@ export const localDbName = (id: string) => `belay.${id}@local`;
 
 export function readLocalId(): string | null {
   try {
-    return localStorage.getItem(ID_KEY);
+    const id = localStorage.getItem(ID_KEY);
+    return id !== null && !readMarked().includes(id) ? id : null;
   } catch {
     return null; // no storage: no local account to reopen
   }
@@ -42,22 +44,24 @@ function writeMarked(ids: readonly string[]): void {
   else localStorage.setItem(ERASING_KEY, JSON.stringify(ids));
 }
 
-// Removes one marked store, then its mark, then the local id if it was this one.
+// Removes one marked store, then its mark. The id, if still kept, goes before the store.
 async function removeMarked(id: string): Promise<void> {
+  if (localStorage.getItem(ID_KEY) === id) localStorage.removeItem(ID_KEY);
   await deleteDB(localDbName(id));
   writeMarked(readMarked().filter((m) => m !== id));
-  if (readLocalId() === id) localStorage.removeItem(ID_KEY);
 }
 
-// Erases the local store: marked first, so a kill midway is finished by the next launch's sweep.
+// Erases the local store: marked, the id dropped, then removed; a kill midway is finished by the
+// next launch's sweep.
 export async function forgetLocal(): Promise<void> {
   const id = readLocalId();
   if (id === null) return;
-  writeMarked([...new Set([...readMarked(), id])]);
+  writeMarked([...readMarked(), id]);
   await removeMarked(id);
 }
 
-// At launch: finishes the erases a kill or a failure cut short. An unmarked store always stays.
+// At launch, before any store opens: finishes the erases a kill or a failure cut short. An
+// unmarked store always stays.
 export async function sweepLocal(): Promise<void> {
   for (const id of readMarked()) await removeMarked(id);
 }

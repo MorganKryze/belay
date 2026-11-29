@@ -134,11 +134,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const signedIn = useRef(false);
   signedIn.current = me.data?.id === userId;
 
-  // Finishes a local erase a kill cut short; a store never marked for erasing stays.
+  // Finishes a local erase a kill cut short, before any store opens; a store never marked for
+  // erasing stays.
+  const [swept, setSwept] = useState(false);
   useEffect(() => {
-    sweepLocal().catch((error: unknown) => {
-      console.error("account: sweep failed:", error instanceof Error ? error.name : "unknown");
-    });
+    sweepLocal()
+      .catch((error: unknown) => {
+        console.error("account: sweep failed:", error instanceof Error ? error.name : "unknown");
+      })
+      .finally(() => setSwept(true));
   }, []);
 
   useEffect(() => {
@@ -156,7 +160,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // engine bound to the dead one.
   const [reopen, setReopen] = useState(0);
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !swept) return;
     let cancelled = false;
     let close = () => {};
     openAccountDb(userId, {
@@ -261,7 +265,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       close();
     };
-  }, [userId, localId, queryClient, reopen]);
+  }, [userId, localId, swept, queryClient, reopen]);
 
   let account: Account;
   if (erased !== null && !user) account = { kind: "signed-out", unreachable: false, deleted: true };

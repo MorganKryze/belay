@@ -70,7 +70,7 @@ describe("the local store's name", () => {
 });
 
 describe("erasing the local store", () => {
-  it("marks it before it removes it, and keeps the id until the store is gone", async () => {
+  it("marks it, drops the id, then removes it", async () => {
     const id = startLocal();
     (await openAccountDb(id)).close();
     let markedWhileRemoving: string | null = null;
@@ -83,7 +83,8 @@ describe("erasing the local store", () => {
     });
     await forgetLocal();
     expect(markedWhileRemoving).toContain(id);
-    expect(idWhileRemoving).toBe(id);
+    // The mark keeps the id for the sweep; the id itself goes first, so it never opens again.
+    expect(idWhileRemoving).toBeNull();
     expect(await names()).toEqual([]);
     expect(localStorage.getItem("belay.localErasing")).toBeNull();
   });
@@ -200,5 +201,28 @@ describe("a local account's export", () => {
     db.close();
     const file = JSON.parse(await blob!.text()) as { source: unknown };
     expect(file.source).toEqual({ kind: "local", id });
+  });
+});
+
+describe("a marked local id", () => {
+  it("is never the current account, at this launch and the next", async () => {
+    localStorage.setItem("belay.localId", ID);
+    localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
+    const seeded = await openDB(localDbName(ID), 5, {
+      upgrade: (db) => void db.createObjectStore("weights", { keyPath: "date" }),
+    });
+    await seeded.put("weights", { date: "2026-10-07", weightKg: 79.8, at: weighing.at });
+    seeded.close();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 401 })),
+    );
+    for (const _ of [1, 2]) {
+      launch();
+      expect(await screen.findByText("signed-out")).toBeTruthy();
+      expect(screen.queryByText("open, local")).toBeNull();
+      expect(await names()).not.toContain(localDbName(ID));
+      cleanup();
+    }
   });
 });
