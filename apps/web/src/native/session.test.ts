@@ -183,6 +183,26 @@ describe("signing in through the system sheet", () => {
     expect(plugin.writeToken).toHaveBeenCalledWith({ origin: ORIGIN, token: TOKEN });
   });
 
+  it("a sign-in after a pending forget hands out its new token, even when clearing keeps failing", async () => {
+    const NEW = "n".repeat(43);
+    localStorage.setItem("belay.tokenForget", "1");
+    plugin.clearToken.mockRejectedValue(new Error("keystore busy"));
+    plugin.authenticate.mockResolvedValue({ url: "belay://auth?code=one-time" });
+    fetchMock.mockResolvedValue(Response.json({ token: NEW }));
+    // One token per store: the write replaces whatever was kept.
+    plugin.writeToken.mockImplementation(async ({ token }) => {
+      plugin.readToken.mockResolvedValue({ token });
+    });
+    const { signIn } = await load();
+    void signIn("/");
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(localStorage.getItem("belay.tokenForget")).toBeNull();
+    vi.resetModules();
+    const { install, nativeSession } = await load();
+    await install();
+    expect(nativeSession()?.token(ORIGIN)).toBe(NEW);
+  });
+
   it("a closed sheet is cancelled, nothing kept", async () => {
     plugin.authenticate.mockRejectedValue(cancelled());
     const { signIn } = await load();

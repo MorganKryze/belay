@@ -81,6 +81,8 @@ export async function signIn(returnTo: string): Promise<SignInResult> {
   const body = (await response.json().catch(() => null)) as { token?: unknown } | null;
   if (typeof body?.token !== "string") return "failed";
   await BelayNative.writeToken({ origin, token: body.token });
+  // The store keeps one token: this one has replaced any a local start asked to drop.
+  clearTokenForget();
   // A fresh start reads the new token before the first request, as at launch. The page is
   // leaving, so this never settles.
   location.replace(safe(returnTo));
