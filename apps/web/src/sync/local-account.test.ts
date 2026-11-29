@@ -5,7 +5,9 @@ import { IDBFactory } from "fake-indexeddb";
 import { openDB } from "idb";
 import { createElement, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setNativeSession, writeInstance } from "@/lib/platform";
+import { ExerciseLoop } from "@/components/exercise-loop";
+import { readMedia, writeMedia } from "@/lib/media-flag";
+import { apiFetch, readInstance, setNativeSession, writeInstance } from "@/lib/platform";
 import { AccountProvider, type OpenAccount, useAccount, useRecord } from "./account";
 import { accountDbName, openAccountDb, recordChanges } from "./db";
 import { readLastUser } from "./last-user";
@@ -249,5 +251,35 @@ describe("the local store's connection", () => {
     });
     await act(() => new Promise((r) => setTimeout(r, 100)));
     expect(await names()).toEqual([localDbName(id)]);
+  });
+});
+
+describe("starting local on a device that knew an instance", () => {
+  it("forgets the session and the instance, and sends nothing for the loops", async () => {
+    asApp();
+    writeInstance("https://belay.example.org");
+    writeMedia("on");
+    const forget = vi.fn(async () => {});
+    const token = vi.fn(() => "kept-token");
+    setNativeSession({ token, forget });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    startLocal();
+    expect(forget).toHaveBeenCalled();
+    expect(readInstance()).toBeNull();
+    expect(readMedia()).toBe("off");
+    // A flag written back later, say by an old tab, still loads no loop while local.
+    writeMedia("on");
+    writeInstance("https://belay.example.org");
+    render(createElement(ExerciseLoop, { exerciseId: "ds:0025", name: "Bench press" }));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    await expect(apiFetch("/api/me")).rejects.toThrow();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(token).not.toHaveBeenCalled();
+    // In a browser a loop is a video's own request: none is made while local either.
+    cleanup();
+    vi.stubGlobal("Capacitor", undefined);
+    render(createElement(ExerciseLoop, { exerciseId: "ds:0026", name: "Bench press" }));
+    expect(document.querySelector("video")).toBeNull();
   });
 });

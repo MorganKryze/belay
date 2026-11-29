@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
+import { readLocalId } from "./local-mode";
 import { MEDIA_CACHE, readMedia } from "./media-flag";
 import { useOnline } from "./online";
 import { apiFetch, isNative, readInstance } from "./platform";
@@ -16,7 +17,8 @@ const failedPaths = new Set<string>();
 export function useLoop(exerciseId: string): { src: string | null; failed: () => void } {
   const online = useOnline();
   const [, rerender] = useReducer((n: number) => n + 1, 0);
-  const path = readMedia() === "on" ? loopPath(exerciseId) : null;
+  // A local account loads no loop: they come from an instance.
+  const path = readMedia() === "on" && readLocalId() === null ? loopPath(exerciseId) : null;
   const usable = path !== null && !failedPaths.has(path);
   const native = isNative();
   const kept = useKeptLoop(native && usable ? path : null, online, rerender);

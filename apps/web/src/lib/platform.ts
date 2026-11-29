@@ -3,6 +3,7 @@
 // from the app itself: the person gives their instance's address once, it is kept here, and each
 // request carries the session token the app's native side keeps for that address. Startup-safe:
 // the native code itself stays in lazy modules.
+import { readLocalId } from "./local-mode";
 
 type WithCapacitor = typeof globalThis & {
   Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
@@ -31,6 +32,14 @@ export function readInstance(): string | null {
     return localStorage.getItem(KEY);
   } catch {
     return null;
+  }
+}
+
+export function forgetInstance(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // Nothing was kept.
   }
 }
 
@@ -65,6 +74,8 @@ export function apiUrl(path: string): string {
 // the app: the stored instance, the token in an Authorization header, never a cookie; with no
 // instance stored nothing leaves the device.
 export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  // A local account asks no server anything, whatever address or cookie is still around.
+  if (readLocalId() !== null) return Promise.reject(new Error("local mode"));
   if (!isNative()) return fetch(path, { ...init, credentials: "same-origin" });
   const origin = readInstance();
   if (origin === null) return Promise.reject(new Error("no instance address yet"));
