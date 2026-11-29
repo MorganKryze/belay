@@ -72,6 +72,10 @@ import WebKit
 /// before, the one after, or one whose version check never answers; with it, the sync lands an empty
 /// answer while the versions match. `signedOut` keeps no session, the instance's address in the field.
 ///
+/// `demo` is the README's account, « Demo »: `weeks`' sessions and `trend`'s body together, with
+/// a full profile, a climb two days back and today's steps, for the pictures `DemoCaptureTests`
+/// takes. Every figure in it is made up.
+///
 /// `-BelayWatch installed|none` stands a recording link in for the paired watch, with Belay on it
 /// or not; without it the fixture has no watch. Its probes say what the watch was last told,
 /// « session·<n> » or « signedOut·<n> » with n the session ids published so far, « untold·0 »
@@ -145,7 +149,8 @@ enum Fixture {
             if mode != "signedOut" {
                 try session.keep(origin: origin, token: "fixture-token")
                 if mode != "refusedAtOpen" {
-                    session.remember(userId: userId, displayName: "Ada", media: mode != "mediaStale")
+                    session.remember(
+                        userId: userId, displayName: mode == "demo" ? "Demo" : "Ada", media: mode != "mediaStale")
                 }
                 // A session from before the instance named its owner: `/api/me` names Ada.
                 if mode == "unnamed" { defaults.removeObject(forKey: "belay.userName") }
@@ -222,14 +227,14 @@ enum Fixture {
 
     private static let dayModes: Set = [
         "doneToday", "fixedWeek", "restDay", "doneEarly", "noProgram", "firstLaunch", "weeks", "pastSession",
-        "oldWebData",
+        "oldWebData", "demo",
     ]
 
     private static let bodyModes: Set = [
         "bodyUsual", "bodyOutOfRange", "bodyEarly", "bodyFirst", "healthCard", "weighedFromHealth", "measures", "intake",
         "supplements", "trend", "tools", "toolsEmpty", "profileEmpty", "supplementsEmpty", "refused", "pending0",
         "pending1", "pending2", "queueUnreadable", "activityNone", "activityOne", "activityMany", "stepsOff",
-        "stepsNone", "stepsActivity",
+        "stepsNone", "stepsActivity", "demo",
     ]
 
     /// The clock `-BelayNow` sets: that local time at launch, running on from there.
@@ -274,7 +279,7 @@ enum Fixture {
             if mode == "noProgram" {
                 _ = try kept(seed[0], startedAt: now.addingTimeInterval(-3 * 86_400), in: store)
             }
-        case "weeks":
+        case "weeks", "demo":
             var calendar = Calendar.current
             calendar.timeZone = .current
             let shift = TimeZone.current.nextDaylightSavingTimeTransition(after: now.addingTimeInterval(-84 * 86_400))
@@ -345,7 +350,7 @@ enum Fixture {
         let tenth = { (kg: Double) in (kg * 10).rounded() / 10 }
         if mode != "healthCard" { try store.setHealthImportOffered() }
         switch mode {
-        case "bodyUsual", "measures", "intake", "supplements", "trend":
+        case "bodyUsual", "measures", "intake", "supplements", "trend", "demo":
             // Seven-day ripples that cancel out, so each 7-day average stays on the line.
             let ripple = [0, 0.2, -0.1, 0.1, -0.2, 0, 0]
             for back in 0..<35 {
@@ -362,7 +367,7 @@ enum Fixture {
             ]
             var answer = emptyAnswer
             answer["supplements"] = supplements
-            if mode == "intake" {
+            if mode == "intake" || mode == "demo" {
                 answer["profile"] = [
                     "formula": "male", "formulaAt": "2026-01-01T00:00:00.000Z", "birthYear": 1990,
                     "birthYearAt": "2026-01-01T00:00:00.000Z", "heightCm": 180, "heightAt": "2026-01-01T00:00:00.000Z",
@@ -370,12 +375,19 @@ enum Fixture {
             }
             try serve(answer, to: store, active: true)
             try actions.take(supplementId: creatineId, date: today, taken: true)
-            if mode == "supplements" || mode == "trend" {
+            if mode == "supplements" || mode == "trend" || mode == "demo" {
                 // Ta tendance's band needs a course begun before it, Compléments one still in its
                 // first 14 days, which « depuis n jours » counts.
-                for back in 1..<(mode == "trend" ? 23 : 9) {
+                for back in 1..<(mode == "supplements" ? 9 : 23) {
                     try actions.take(supplementId: creatineId, date: addDays(today, -back), taken: true)
                 }
+            }
+            if mode == "demo" {
+                try actions.logActivity(
+                    ActivityInput(
+                        id: "00000000-0000-7000-8000-0000000000f2", date: addDays(today, -2),
+                        fields: ActivityFields(type: "climbing", durationMin: 90, climbStyle: "boulder")))
+                try actions.writeSteps(date: today, value: 8_437, own: true)
             }
             if mode == "trend" {
                 try actions.annotate(AnnotationInput(id: deloadId, date: addDays(today, -19), type: .deload, label: nil))

@@ -1,0 +1,147 @@
+import XCTest
+
+/// The README's iPhone pictures, not a test: each screen of the `demo` fixture account (made-up
+/// figures, the name « Demo ») saved as a kept attachment named `iphone-<screen>-<appearance>`,
+/// which `scripts/demo-capture-ios.sh` exports into docs/media/. It runs only with
+/// `BELAY_DEMO_CAPTURE=1` in the runner's environment (`TEST_RUNNER_BELAY_DEMO_CAPTURE=1` through
+/// xcodebuild); anywhere else every method skips, so a full run of the suite takes no pictures.
+@MainActor
+final class DemoCaptureTests: XCTestCase {
+    /// Wednesday 7 October 2026, 17:30, the clock the web pictures stand on too.
+    private static let now = "2026-10-07T17:30:00"
+    private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+
+    private func gate() throws {
+        guard ProcessInfo.processInfo.environment["BELAY_DEMO_CAPTURE"] == "1" else {
+            throw XCTSkip("the README's pictures: set BELAY_DEMO_CAPTURE=1 to take them")
+        }
+    }
+
+    private func launch(_ fixture: String, _ appearance: XCUIDevice.Appearance, extra: [String] = []) -> XCUIApplication {
+        XCUIDevice.shared.appearance = appearance
+        let app = XCUIApplication()
+        app.launchArguments =
+            ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture, "-BelayNow", Self.now]
+            + extra
+        app.launchFixture()
+        return app
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    /// Saves the screen as `iphone-<screen>-<suffix>` once the page has settled.
+    private func snap(_ screen: String, _ suffix: String) {
+        Thread.sleep(forTimeInterval: 1.5)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "iphone-\(screen)-\(suffix)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func name(_ appearance: XCUIDevice.Appearance) -> String {
+        appearance == .dark ? "dark" : "light"
+    }
+
+    /// Accueil's Reprendre opens the cover, tapped again only while the cover has not come.
+    private func openCover(_ app: XCUIApplication) {
+        let resume = app.buttons["Reprendre"]
+        let clock = element(app, "session-clock")
+        XCTAssertTrue(resume.waitForExistence(timeout: 10), "the session is open")
+        let deadline = Date.now.addingTimeInterval(10)
+        while !clock.exists, Date.now < deadline {
+            if resume.exists, resume.isHittable { resume.tap() }
+            _ = clock.waitForExistence(timeout: 2)
+        }
+        XCTAssertTrue(clock.exists, "the cover shows")
+    }
+
+    /// Accueil, the program, the history, Corps, Outils and Réglages of the demo account.
+    private func pages(_ appearance: XCUIDevice.Appearance) {
+        let suffix = name(appearance)
+        let app = launch("demo", appearance)
+        XCTAssertTrue(app.buttons["Voir la séance"].waitForExistence(timeout: 15), "Accueil shows the day's session")
+        snap("home", suffix)
+
+        app.tab("Séances")
+        let segments = app.segmentedControls.firstMatch
+        XCTAssertTrue(segments.waitForExistence(timeout: 5), "Séances shows its segments")
+        segments.buttons["Programme"].tap()
+        snap("program", suffix)
+        segments.buttons["Historique"].tap()
+        snap("history", suffix)
+
+        app.tab("Corps")
+        XCTAssertTrue(app.navigationBars["Corps"].waitForExistence(timeout: 5), "Corps opens")
+        snap("body", suffix)
+
+        app.tab("Outils")
+        XCTAssertTrue(app.navigationBars["Outils"].waitForExistence(timeout: 5), "Outils opens")
+        snap("tools", suffix)
+
+        app.tab("Accueil")
+        app.openReglages()
+        snap("settings", suffix)
+    }
+
+    /// A session under way: the warm-ups behind, the first work set logged, its rest running.
+    private func session(_ appearance: XCUIDevice.Appearance, suffix: String, extra: [String] = []) {
+        let app = launch("workSet", appearance, extra: extra)
+        openCover(app)
+        let log = element(app, "log-set")
+        XCTAssertTrue(log.waitForExistence(timeout: 5), "a work set is due")
+        log.tapFootButton()
+        XCTAssertTrue(element(app, "rest-clock").waitForExistence(timeout: 5), "the rest starts")
+        snap("session", suffix)
+    }
+
+    /// The summary of a session done: every set logged, a record over yesterday's.
+    private func summary(_ appearance: XCUIDevice.Appearance) {
+        let app = launch("finished", appearance)
+        openCover(app)
+        app.finishSession()
+        snap("summary", name(appearance))
+    }
+
+    func testLight() throws {
+        try gate()
+        pages(.light)
+        session(.light, suffix: "light")
+        summary(.light)
+    }
+
+    func testDark() throws {
+        try gate()
+        pages(.dark)
+        session(.dark, suffix: "dark")
+        summary(.dark)
+    }
+
+    /// Accueil and the session at a large accessibility text size, in light.
+    func testLargeText() throws {
+        try gate()
+        let app = launch("demo", .light, extra: Self.largeText)
+        XCTAssertTrue(app.buttons["Voir la séance"].waitForExistence(timeout: 15), "Accueil shows the day's session")
+        snap("home", "large")
+        session(.light, suffix: "large", extra: Self.largeText)
+    }
+
+    /// The clip's script, recorded from outside by the capture script: the cover opens, the first
+    /// work set is logged with one tap, its rest runs, the next set is logged.
+    func testClip() throws {
+        try gate()
+        let app = launch("workSet", .light)
+        Thread.sleep(forTimeInterval: 1.5)
+        openCover(app)
+        Thread.sleep(forTimeInterval: 1.5)
+        let log = element(app, "log-set")
+        XCTAssertTrue(log.waitForExistence(timeout: 5), "a work set is due")
+        log.tapFootButton()
+        XCTAssertTrue(element(app, "rest-clock").waitForExistence(timeout: 5), "the rest starts")
+        Thread.sleep(forTimeInterval: 5)
+        let skip = element(app, "skip-rest")
+        if skip.exists { skip.tapFootButton() }
+        Thread.sleep(forTimeInterval: 2)
+    }
+}
