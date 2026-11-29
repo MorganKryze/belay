@@ -45,9 +45,7 @@ afterEach(async () => {
 
 const eraseRow = () => screen.getByRole("button", { name: "Effacer les données de cet appareil" });
 const confirm = () =>
-  fireEvent.click(
-    within(screen.getByRole("dialog")).getByRole("button", { name: "Effacer", exact: true }),
-  );
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Effacer" }));
 
 describe("local mode's Compte", () => {
   it("shows the notice, the project's privacy text and the two actions", () => {
@@ -93,7 +91,7 @@ describe("local mode's Compte", () => {
     render(<LocalAccountGroup account={account(erase)} />);
     fireEvent.click(eraseRow());
     expect(screen.getByRole("dialog", { name: "Termine ta séance d’abord" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Effacer", exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Effacer" })).toBeNull();
     expect(erase).not.toHaveBeenCalled();
   });
 
@@ -106,5 +104,18 @@ describe("local mode's Compte", () => {
       await new Promise((r) => setTimeout(r, 50));
     });
     await waitFor(() => expect(eraseRow()).toBeTruthy());
+  });
+});
+
+describe("a failed erase's message", () => {
+  it("stays through a second mount, and goes once the person tries again", () => {
+    sessionStorage.setItem("belay.localEraseFailed", "1");
+    const first = render(<LocalAccountGroup account={account(vi.fn())} />);
+    first.unmount();
+    render(<LocalAccountGroup account={account(vi.fn())} />);
+    expect(screen.getByRole("alert").textContent).toContain("Rien n’a été effacé");
+    fireEvent.click(eraseRow());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sessionStorage.getItem("belay.localEraseFailed")).toBeNull();
   });
 });

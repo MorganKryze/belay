@@ -13,7 +13,7 @@ import { type OpenAccount, useHistory } from "@/sync/account";
 
 // The project's own text, the one local mode answers to: no instance is involved.
 const PRIVACY_TEXT = "https://github.com/MorganKryze/belay/blob/main/PRIVACY.md";
-// Set when an erase failed, read once after the restart that reopens the store.
+// Set when an erase failed, read after the restart that reopens the store.
 const ERASE_FAILED = "belay.localEraseFailed";
 
 const onServerStep = () => (history.state as { server?: unknown } | null)?.server === true;
@@ -23,11 +23,8 @@ export function LocalAccountGroup({ account }: { account: OpenAccount }) {
   const [server, setServer] = useState(onServerStep);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(() => {
-    const was = sessionStorage.getItem(ERASE_FAILED) !== null;
-    sessionStorage.removeItem(ERASE_FAILED);
-    return was;
-  });
+  // Kept until the person tries again: Réglages can mount twice as the store opens.
+  const [failed, setFailed] = useState(() => sessionStorage.getItem(ERASE_FAILED) !== null);
   const connectRow = useRef<HTMLButtonElement>(null);
   const eraseRow = useRef<HTMLButtonElement>(null);
   const past = useHistory(account);
@@ -117,6 +114,7 @@ export function LocalAccountGroup({ account }: { account: OpenAccount }) {
             label={t("settings.local.erase")}
             disabled={busy}
             onClick={() => {
+              sessionStorage.removeItem(ERASE_FAILED);
               setFailed(false);
               setAsking(true);
             }}
