@@ -93,6 +93,10 @@ import {
 
 // Apple Health, in the iPhone app only: a browser never loads its code.
 const HealthGroup = lazy(() => import("./health").then((m) => ({ default: m.HealthGroup })));
+// Local mode's Compte, on the Android app only.
+const LocalAccountGroup = lazy(() =>
+  import("./settings/local-group").then((m) => ({ default: m.LocalAccountGroup })),
+);
 
 const LANGUAGE_NAMES: Record<Locale, string> = { en: "English", fr: "Français" };
 const THEMES = ["light", "dark", "system"] as const satisfies readonly Theme[];
@@ -303,7 +307,14 @@ export function Settings() {
       {/* The page's end: sign-out and the version sit at the bottom of a page that fits, and
           follow the last group, 24 px under it at least, on a page that scrolls. */}
       <div className="mt-auto flex flex-col gap-4">
-        {account.kind === "open" && <OpenAccountSettings account={account} />}
+        {account.kind === "open" &&
+          (account.local ? (
+            <Suspense fallback={null}>
+              <LocalAccountGroup account={account} />
+            </Suspense>
+          ) : (
+            <OpenAccountSettings account={account} />
+          ))}
         {/* The local database never opened, so what is still waiting is unknown. */}
         {account.kind === "unavailable" && <SignOutGroup pending={null} />}
         <VersionLine />

@@ -264,7 +264,20 @@
     "privacy": "Privacy",
     "accountFooter": "Withdrawing your consent means deleting your account.",
     "deleteWrongAccount": "Your account wasn't deleted: the instance answered for another account. Reload the page.",
-    "deleting": "Deleting…"
+    "deleting": "Deleting…",
+    "local": {
+      "title": "Use locally",
+      "line": "On this phone, no server",
+      "connect": "Connect to a server",
+      "notice": "Your data stays on this phone: nothing is sent. Android does not back it up: export it to keep it.",
+      "erase": "Erase this device’s data",
+      "eraseTitle": "Erase all data on this device?",
+      "eraseBody": "Nothing can be recovered. Export it first to keep it. What Belay wrote to Health Connect stays there.",
+      "eraseConfirm": "Erase",
+      "erasing": "Erasing…",
+      "eraseFailed": "Nothing was erased: this phone could not delete the data. It is all still here. Try again.",
+      "openBody": "Finish or delete your current session, then erase the data."
+    }
   },
   "profile": {
     "lead": "Everything is optional. Each piece of information only serves the tools listed under it.",

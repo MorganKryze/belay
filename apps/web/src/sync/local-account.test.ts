@@ -454,3 +454,50 @@ describe("two tabs starting local at once", () => {
     expect(request).toHaveBeenCalledWith("belay.localId", expect.any(Function));
   });
 });
+
+describe("an erase the browser refuses", () => {
+  it("keeps the store and its id, unmarked, and says it failed", async () => {
+    const id = await startLocal();
+    (await openAccountDb(id, { local: true })).close();
+    vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(() => {
+      throw new DOMException("refused", "UnknownError");
+    });
+    await expect(forgetLocal(id)).rejects.toThrow();
+    expect(readLocalId()).toBe(id);
+    expect(localStorage.getItem("belay.localErasing")).toBeNull();
+    expect(await names()).toEqual([localDbName(id)]);
+  });
+});
+
+describe("a local erase's leftovers", () => {
+  it("clears the tools' memory and the loops kept, and counts nothing waiting", async () => {
+    await startLocal();
+    vi.stubGlobal("fetch", vi.fn());
+    localStorage.setItem("belay.tools.v1", "{}");
+    const deleted = vi.fn(async () => true);
+    vi.stubGlobal("caches", { delete: deleted });
+    let account: OpenAccount | null = null;
+    function Tab() {
+      const a = useAccount();
+      if (a.kind === "open") account ??= a;
+      return createElement("p", null, a.kind);
+    }
+    render(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(AccountProvider, null, createElement(Tab)),
+      ),
+    );
+    await waitFor(() => expect(account).not.toBeNull());
+    await recordChanges(account!.db, [weighing]);
+    const { pendingCounts } = await import("./db");
+    expect((await pendingCounts(account!.db)).total).toBe(1);
+    const { readPending } = await import("./account");
+    expect(await readPending(account!)).toEqual({ weighings: 0, total: 0 });
+    await act(() => account!.erase());
+    expect(localStorage.getItem("belay.tools.v1")).toBeNull();
+    expect(deleted).toHaveBeenCalledWith("belay-media");
+    expect(await names()).toEqual([]);
+  });
+});

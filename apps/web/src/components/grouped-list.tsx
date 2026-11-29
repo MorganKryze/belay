@@ -123,7 +123,7 @@ const rowClass = ({ prominent, destructive }: RowProps, className?: string) =>
 
 type AnchorRowProps = RowProps & Omit<ComponentProps<"a">, keyof RowProps>;
 
-const RowAnchor = forwardRef<HTMLAnchorElement, AnchorRowProps>(function RowAnchor(
+export const RowAnchor = forwardRef<HTMLAnchorElement, AnchorRowProps>(function RowAnchor(
   {
     icon,
     leading,

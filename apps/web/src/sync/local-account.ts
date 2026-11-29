@@ -74,9 +74,17 @@ async function removeMarked(id: string): Promise<void> {
 // Erases the local store: marked, the id dropped, then removed; a kill midway is finished by the
 // next launch's sweep.
 // `id` is the erasing account's own: an id kept by then for another one stays.
+// A delete the browser refuses leaves the store whole: its mark goes and its id comes back, so
+// nothing is lost and the person can try again.
 export async function forgetLocal(id: string): Promise<void> {
   writeMarked([...readMarkedLocal(), id]);
-  await removeMarked(id);
+  try {
+    await removeMarked(id);
+  } catch (error) {
+    writeMarked(readMarkedLocal().filter((m) => m !== id));
+    if (localStorage.getItem(LOCAL_ID_KEY) === null) localStorage.setItem(LOCAL_ID_KEY, id);
+    throw error;
+  }
 }
 
 // At launch, before any store opens: finishes the erases a kill or a failure cut short. An

@@ -264,7 +264,20 @@
     "privacy": "Confidentialité",
     "accountFooter": "Retirer ton accord, c’est supprimer ton compte.",
     "deleteWrongAccount": "Ton compte n’a pas été supprimé : l’instance a répondu pour un autre compte. Recharge la page.",
-    "deleting": "Suppression…"
+    "deleting": "Suppression…",
+    "local": {
+      "title": "Utilisation locale",
+      "line": "Sur ce téléphone, sans serveur",
+      "connect": "Connecter à un serveur",
+      "notice": "Tes données restent sur ce téléphone\u202f: rien n’est envoyé. Android ne les sauvegarde pas\u202f: exporte-les pour les garder.",
+      "erase": "Effacer les données de cet appareil",
+      "eraseTitle": "Effacer toutes les données de cet appareil\u202f?",
+      "eraseBody": "Rien ne pourra être récupéré. Exporte-les d’abord pour les garder. Ce que Belay a écrit dans Health Connect y reste.",
+      "eraseConfirm": "Effacer",
+      "erasing": "Effacement…",
+      "eraseFailed": "Rien n’a été effacé\u202f: ce téléphone n’a pas pu supprimer les données. Elles sont toutes là. Réessaie.",
+      "openBody": "Termine ou supprime ta séance en cours, puis efface les données."
+    }
   },
   "profile": {
     "lead": "Tout est facultatif. Chaque information ne sert qu’aux outils indiqués dessous.",

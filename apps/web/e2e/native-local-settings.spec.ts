@@ -1,0 +1,212 @@
+import { expect, type Page, type Request, test } from "@playwright/test";
+import { expectNoAxeViolations } from "./axe";
+import { asAndroid } from "./native";
+
+test.use({ locale: "fr-FR" });
+
+const NOTICE =
+  "Tes données restent sur ce téléphone : rien n’est envoyé. Android ne les sauvegarde pas : exporte-les pour les garder.";
+const PRIVACY_MD = "https://github.com/MorganKryze/belay/blob/main/PRIVACY.md";
+
+// Every request that leaves the app for another machine.
+function outside(page: Page): Request[] {
+  const sent: Request[] = [];
+  page.on("request", (r) => {
+    if (/^https?:\/\/(?!localhost[:/])/.test(r.url())) sent.push(r);
+  });
+  return sent;
+}
+
+const eraseRow = (page: Page) =>
+  page.getByRole("button", { name: "Effacer les données de cet appareil" });
+const welcome = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: "Bienvenue dans Belay" });
+
+// A phone in local mode, from its first screen, with one weigh-in recorded.
+async function inLocalMode(page: Page, textScale?: number) {
+  await asAndroid(page, { instance: null, textScale });
+  await page.goto("/");
+  await expect(welcome(page)).toBeVisible();
+  await page.getByRole("button", { name: /^Utilisation locale/ }).click();
+  await expect(page.getByRole("button", { name: /^Pesée/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Pesée/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Pesée" });
+  await sheet.getByRole("textbox", { name: "Poids" }).fill("72,4");
+  await sheet.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
+}
+
+async function openSettings(page: Page) {
+  await page.goto("/settings");
+  await expect(page.locator(".launch")).toBeHidden();
+  await expect(eraseRow(page)).toBeVisible();
+}
+
+const localDatabases = (page: Page) =>
+  page.evaluate(async () =>
+    (await indexedDB.databases()).map((d) => d.name).filter((n) => n?.endsWith("@local")),
+  );
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const width of [360, 390, 1280]) {
+    test(`shows the notice and the two actions, ${width} px ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height: 900 });
+      const sent = outside(page);
+      await inLocalMode(page);
+      await openSettings(page);
+      await expect(page.getByText("Utilisation locale", { exact: true })).toBeVisible();
+      await expect(page.getByText("Sur ce téléphone, sans serveur")).toBeVisible();
+      await expect(page.getByText(NOTICE)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Connecter à un serveur" })).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Confidentialité/ })).toHaveAttribute(
+        "href",
+        PRIVACY_MD,
+      );
+      // No instance's Compte: no sign-out, no account deletion.
+      await expect(page.getByRole("button", { name: "Se déconnecter" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Supprimer mon compte" })).toHaveCount(0);
+      const box = await eraseRow(page).boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+      await expectNoAxeViolations(page);
+      await eraseRow(page).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/l3-reglages-${width}-${scheme}.png` });
+      await eraseRow(page).click();
+      const sheet = page.getByRole("dialog", {
+        name: "Effacer toutes les données de cet appareil ?",
+      });
+      await expect(sheet).toContainText("Rien ne pourra être récupéré.");
+      await expectNoAxeViolations(page);
+      await page.screenshot({ path: `test-results/l3-erase-${width}-${scheme}.png` });
+      expect(sent).toHaveLength(0);
+    });
+  }
+}
+
+test("the largest text keeps the local Compte whole", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await inLocalMode(page, 2);
+  await openSettings(page);
+  await expect(page.getByText(NOTICE)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await expectNoAxeViolations(page);
+  await page.screenshot({ path: "test-results/l3-reglages-largest.png", fullPage: true });
+});
+
+test("erasing removes the database, the tools' memory and the local id, then shows the first screen", async ({
+  page,
+  context,
+}) => {
+  const sent = outside(page);
+  await inLocalMode(page);
+  await page.evaluate(async () => {
+    localStorage.setItem("belay.tools.v1", JSON.stringify({ kept: true }));
+    const cache = await caches.open("belay-media");
+    await cache.put("/media/loop.mp4", new Response("loop"));
+  });
+  expect(await localDatabases(page)).toHaveLength(1);
+  // A second tab on the same local account.
+  const other = await context.newPage();
+  await asAndroid(other, { instance: null });
+  await other.goto("/");
+  await expect(other.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
+
+  await openSettings(page);
+  await eraseRow(page).click();
+  const sheet = page.getByRole("dialog", {
+    name: "Effacer toutes les données de cet appareil ?",
+  });
+  // Two steps: the row only asks; nothing is gone yet.
+  expect(await localDatabases(page)).toHaveLength(1);
+  await sheet.getByRole("button", { name: "Effacer", exact: true }).click();
+  await expect(welcome(page)).toBeVisible();
+
+  expect(await localDatabases(page)).toHaveLength(0);
+  expect(
+    await page.evaluate(() => [
+      localStorage.getItem("belay.localId"),
+      localStorage.getItem("belay.tools.v1"),
+      localStorage.getItem("belay.localErasing"),
+    ]),
+  ).toEqual([null, null, null]);
+  expect(await page.evaluate(() => caches.has("belay-media"))).toBe(false);
+  // The other tab never reopens it, and starts again on the first screen.
+  await expect(other.getByRole("button", { name: /^Pesée/ })).toHaveCount(0);
+  await other.reload();
+  await expect(welcome(other)).toBeVisible();
+  expect(await localDatabases(page)).toHaveLength(0);
+  expect(sent).toHaveLength(0);
+});
+
+test("an erase that fails keeps everything and says so", async ({ page }) => {
+  await inLocalMode(page);
+  await openSettings(page);
+  await page.evaluate(() => {
+    IDBFactory.prototype.deleteDatabase = () => {
+      throw new DOMException("refused", "UnknownError");
+    };
+  });
+  await eraseRow(page).click();
+  await page
+    .getByRole("dialog", { name: "Effacer toutes les données de cet appareil ?" })
+    .getByRole("button", { name: "Effacer", exact: true })
+    .click();
+  await expect(page.getByRole("alert").filter({ hasText: "Rien n’a été effacé" })).toBeVisible();
+  await expect(welcome(page)).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("belay.localId"))).not.toBeNull();
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
+});
+
+test("an open séance is finished or deleted before an erase", async ({ page }) => {
+  await inLocalMode(page);
+  await page.goto("/workout?start=A");
+  await page.getByRole("textbox", { name: "Charge de la série 1, kg" }).first().fill("40");
+  await page.getByRole("textbox", { name: "Répétitions de la série 1" }).first().fill("8");
+  await page.getByRole("button", { name: "Valider la série 1" }).first().click();
+  await expect(page.getByRole("img", { name: "Série 1 validée" }).first()).toBeVisible();
+  await openSettings(page);
+  await eraseRow(page).click();
+  const sheet = page.getByRole("dialog", { name: "Termine ta séance d’abord" });
+  await expect(sheet).toContainText("Termine ou supprime ta séance en cours");
+  await expect(sheet.getByRole("button", { name: "Effacer", exact: true })).toHaveCount(0);
+  expect(await localDatabases(page)).toHaveLength(1);
+});
+
+test("Connecter à un serveur reaches the address and sends nothing", async ({ page }) => {
+  const sent = outside(page);
+  await inLocalMode(page);
+  await openSettings(page);
+  await page.getByRole("button", { name: "Connecter à un serveur" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Ton instance" })).toBeVisible();
+  await page.goBack();
+  await expect(eraseRow(page)).toBeVisible();
+  await page.getByRole("button", { name: "Connecter à un serveur" }).click();
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(eraseRow(page)).toBeVisible();
+  expect(sent).toHaveLength(0);
+});
+
+test("nothing waits to be sent while local", async ({ page, context }) => {
+  await inLocalMode(page);
+  await openSettings(page);
+  await context.setOffline(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await expect(
+    page.getByText(/en attente|attend d’être envoyée|attendent d’être envoyées/),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "Accueil" }).click();
+  await expect(page.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
+  await expect(
+    page.getByText(/en attente|attend d’être envoyée|attendent d’être envoyées/),
+  ).toHaveCount(0);
+});

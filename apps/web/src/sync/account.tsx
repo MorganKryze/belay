@@ -110,6 +110,23 @@ async function recordKeptConsent(userId: string): Promise<void> {
   if ((await postConsent(kept, userId)) !== "unreached") forgetConsent(origin);
 }
 
+// What an erased account leaves on the device besides its store: the tools' memory and the
+// loops seen.
+async function forgetDeviceLeftovers(): Promise<void> {
+  try {
+    // Loaded here: the tools' module brings Zod, kept out of the initial bundle.
+    const { TOOL_STATE_KEY } = await import("@/lib/tool-storage");
+    localStorage.removeItem(TOOL_STATE_KEY);
+  } catch {
+    // No storage: no tools' memory.
+  }
+  try {
+    await caches.delete(MEDIA_CACHE);
+  } catch {
+    // No Cache Storage: no loops kept.
+  }
+}
+
 export function AccountProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   // Read once per launch: a local account asks no server who is signed in.
@@ -214,6 +231,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             close();
             setErased(userId);
             await forgetLocal(userId);
+            await forgetDeviceLeftovers();
           };
           setOpened({ userId, db, engine: localEngine(), erase: eraseLocal, local: true });
           return;
@@ -263,21 +281,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           // still kept for it, the tools' memory, the loops.
           const origin = consentOrigin();
           if (origin !== null && keptConsent(origin)?.account === userId) forgetConsent(origin);
-          try {
-            // Loaded here: the tools' module brings Zod, kept out of the initial bundle.
-            const { TOOL_STATE_KEY } = await import("@/lib/tool-storage");
-            localStorage.removeItem(TOOL_STATE_KEY);
-          } catch {
-            // No storage: no tools' memory.
-          }
+          await forgetDeviceLeftovers();
           await nativeSession()
             ?.forget()
             .catch(() => {});
-          try {
-            await caches.delete(MEDIA_CACHE);
-          } catch {
-            // No Cache Storage: no loops kept.
-          }
         }
         // Signed in with a consent kept from before the sign-in: recorded before the first sync.
         if (signedIn.current) await recordKeptConsent(userId);
@@ -392,10 +399,14 @@ export const useActivities = (account: OpenAccount) =>
     networkMode: "always",
   });
 
+// A local account sends nothing, so nothing of its outbox ever waits to be sent.
+export const readPending = (account: OpenAccount) =>
+  account.local ? Promise.resolve({ weighings: 0, total: 0 }) : pendingCounts(account.db);
+
 export const usePending = (account: OpenAccount) =>
   useQuery({
     queryKey: local(account, "pending"),
-    queryFn: () => pendingCounts(account.db),
+    queryFn: () => readPending(account),
     networkMode: "always",
   });
 
