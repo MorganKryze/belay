@@ -132,7 +132,7 @@ struct DisplayRows: View {
     }
 
     /// « Poids » with kg | lb in the row; VoiceOver says each unit as a word. A segmented control
-    /// keeps its text size: at the accessibility sizes the choice is a menu under the name.
+    /// keeps its text size: at the accessibility sizes the row pushes a list of the choices.
     private var weightUnitRow: some View {
         let layout = type.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 5))
@@ -273,7 +273,7 @@ private struct MenuRow<Options: View>: View {
     }
 }
 
-/// kg | lb as a segmented control, or as a menu at the accessibility sizes.
+/// kg | lb as a segmented control, or as a list of the choices at the accessibility sizes.
 private struct WeightUnitPicker: View {
     @Bindable var units: WeightUnitChoice
     let word: (WeightUnit) -> Text
@@ -281,22 +281,9 @@ private struct WeightUnitPicker: View {
 
     var body: some View {
         if type.isAccessibilitySize {
-            // A menu with its own label, as Thème's: the system's menu button keeps its text size.
-            Menu {
-                picker.pickerStyle(.inline)
-            } label: {
-                HStack(spacing: 5) {
-                    Text(verbatim: units.unit.rawValue).foregroundStyle(.muted)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.muted)
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-            }
-            .accessibilityLabel(Text("Poids", tableName: "Reglages"))
-            .accessibilityValue(word(units.unit))
+            // A list of the choices one push away: its row wraps at every size, where the system's
+            // menu button keeps its text size.
+            picker.pickerStyle(.navigationLink)
         } else {
             picker
                 .pickerStyle(.segmented)

@@ -136,6 +136,11 @@ final class AccessibilityAuditTests: XCTestCase {
     @discardableResult private func audit(
         _ app: XCUIApplication, at step: String, file: StaticString = #filePath, line: UInt = #line
     ) -> Bool {
+        // The screen as the audit sees it, kept in the result: a clip on no element shows there.
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = step
+        shot.lifetime = .keepAlways
+        add(shot)
         do {
             // Contrast is left out: its lines vary run to run on Liquid Glass and on the wall's
             // photo, and TokenContrastTests proves every text token pair at 4.5:1 or more.
