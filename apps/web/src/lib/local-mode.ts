@@ -65,6 +65,9 @@ export type AttachMark = {
   abandoned?: true;
   // The consent the server recorded for this account, before the pull: a resume needs it.
   consent?: { version: number; at: string };
+  // The run that wrote it: a run writes only while the mark is still its own, so a mark cleared
+  // meanwhile (an erase, « Pas maintenant ») stays cleared.
+  run?: string;
 };
 const STATES: readonly string[] = ["sending", "offline", "failed", "refused"];
 export function readAttach(): AttachMark | null {
@@ -85,6 +88,7 @@ export function readAttach(): AttachMark | null {
         typeof v.consent.at === "string" && {
           consent: { version: v.consent.version, at: v.consent.at },
         }),
+      ...(typeof v.run === "string" && { run: v.run }),
     };
   } catch {
     return null;

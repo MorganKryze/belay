@@ -1,3 +1,4 @@
+import { newId } from "@belay/shared";
 import { fitBatch } from "@belay/shared/sync/batch";
 import {
   changesFromRows,
@@ -14,7 +15,7 @@ import {
   readAttach,
   readLocalId,
   type RefusedKey,
-  writeAttach,
+  writeAttach as writeMark,
 } from "@/lib/local-mode";
 import { nativeSession, readInstance } from "@/lib/platform";
 import { type AccountDb, applyServer, openAccountDb, readCursor } from "./db";
@@ -186,11 +187,16 @@ async function attach(
     batchSize: same ? kept.batchSize : MAX_CHANGES,
     state: "sending",
     ...(recorded && { consent: recorded }),
+    run: newId(),
+  };
+  // After the first write, only while the mark is still this run's.
+  const writeAttach = (next: AttachMark) => {
+    if (readAttach()?.run === mark.run) writeMark(next);
   };
   const left = abandoning && same ? (kept.refused ?? []) : [];
   const abandoned = new Set(left.map(refusedId));
   if (left.length > 0) mark = { ...mark, refused: left, abandoned: true };
-  writeAttach(mark);
+  writeMark(mark);
   const stop = async (reason: Refusal): Promise<AttachResult> => {
     if (reason === "offline" || reason === "failed") writeAttach({ ...mark, state: reason });
     else {

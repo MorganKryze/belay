@@ -377,6 +377,19 @@ describe("sending the local records into the account", () => {
   });
 });
 
+describe("a mark cleared while a run is in flight", () => {
+  it("an erase of the local account during a run leaves no mark when the request comes back offline", async () => {
+    const { forgetLocal } = await import("./local-account");
+    const send = vi.fn(async (): Promise<SendResult> => {
+      local.close();
+      await forgetLocal(LOCAL);
+      return { kind: "offline" };
+    });
+    expect(await run(send)).toEqual({ kind: "stopped", reason: "offline" });
+    expect(localStorage.getItem("belay.attach")).toBeNull();
+  });
+});
+
 describe("the sealed finish", () => {
   it("a séance started just before the seal stops it as busy, keeps everything and unseals", async () => {
     const unseal = vi.fn();
