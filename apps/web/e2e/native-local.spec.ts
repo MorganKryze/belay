@@ -79,8 +79,22 @@ test("local mode works across a relaunch and sends nothing", async ({ page }) =>
   await sheet.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
 
-  // A relaunch opens the same local account, on Accueil, not on the first screen.
+  // One set in séance A, its load and reps typed, then validated.
+  await page.goto("/workout?start=A");
+  const load = page.getByRole("textbox", { name: "Charge de la série 1, kg" }).first();
+  await load.fill("42,5");
+  await page.getByRole("textbox", { name: "Répétitions de la série 1" }).first().fill("7");
+  await page.getByRole("button", { name: "Valider la série 1" }).first().click();
+  await expect(page.getByRole("img", { name: "Série 1 validée" }).first()).toBeVisible();
+
+  // A relaunch opens the same local account: the set and the weigh-in are both there.
   await page.reload();
+  await expect(page.locator(".launch")).toBeHidden();
+  await expect(page.getByRole("img", { name: "Série 1 validée" }).first()).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Charge de la série 1, kg" }).first()).toHaveValue(
+    "42,5",
+  );
+  await page.goto("/");
   await expect(page.locator(".launch")).toBeHidden();
   await expect(page.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
   await expect(page.getByRole("heading", { name: "Bienvenue dans Belay" })).toHaveCount(0);
