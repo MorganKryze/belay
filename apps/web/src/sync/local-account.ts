@@ -21,10 +21,9 @@ export function readLocalId(): string | null {
   }
 }
 
-// The local id, made once: a second call keeps the store already started.
+// « Utilisation locale » chosen: always a new id, never one kept or marked before, so a new
+// local account never opens what an earlier one left.
 export function startLocal(): string {
-  const kept = readLocalId();
-  if (kept !== null) return kept;
   const id = newId();
   localStorage.setItem(ID_KEY, id);
   return id;

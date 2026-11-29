@@ -38,7 +38,6 @@ describe("the local id", () => {
     const id = startLocal();
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(readLocalId()).toBe(id);
-    expect(startLocal()).toBe(id);
     await forgetLocal();
     expect(readLocalId()).toBeNull();
   });
@@ -205,6 +204,15 @@ describe("a local account's export", () => {
 });
 
 describe("a marked local id", () => {
+  it("is never given again: a start mints a new id", () => {
+    localStorage.setItem("belay.localId", ID);
+    localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
+    expect(startLocal()).not.toBe(ID);
+    localStorage.setItem("belay.localId", OTHER);
+    localStorage.removeItem("belay.localErasing");
+    expect(startLocal()).not.toBe(OTHER);
+  });
+
   it("is never the current account, at this launch and the next", async () => {
     localStorage.setItem("belay.localId", ID);
     localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
@@ -217,7 +225,7 @@ describe("a marked local id", () => {
       "fetch",
       vi.fn(async () => new Response(null, { status: 401 })),
     );
-    for (const _ of [1, 2]) {
+    for (let run = 0; run < 2; run++) {
       launch();
       expect(await screen.findByText("signed-out")).toBeTruthy();
       expect(screen.queryByText("open, local")).toBeNull();
