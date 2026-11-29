@@ -1039,7 +1039,8 @@
       "localStays": "Tes données restent sur ce téléphone, rien n’est envoyé.",
       "localLater": "Tu pourras connecter un serveur plus tard sans rien perdre.",
       "server": "Connecter à un serveur",
-      "serverLine": "Le serveur Belay que quelqu’un héberge pour toi, ou que tu héberges toi-même."
+      "serverLine": "Le serveur Belay que quelqu’un héberge pour toi, ou que tu héberges toi-même.",
+      "failed": "Belay ne peut pas enregistrer sur ce téléphone. Réessaie."
     },
     "instance": {
       "title": "Ton instance",

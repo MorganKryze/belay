@@ -3,32 +3,70 @@
 // serveur », which leads to the instance's address. Loaded on the phone only.
 import "@/i18n/lazy";
 import { ChevronRight, Server, Smartphone } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FieldError } from "@/components/field-error";
 import { cardSurface } from "@/components/surfaces";
+import { offersLocalMode } from "@/lib/platform";
 import { startLocal } from "@/sync/local-account";
 import { InstanceSetup } from "./instance-setup";
 
 const onServerStep = () => (history.state as { server?: unknown } | null)?.server === true;
 
+// The first launch: on Android local mode or a server, elsewhere the instance's address.
+export const FirstScreen = () => (offersLocalMode() ? <Welcome /> : <InstanceSetup />);
+
 export function Welcome() {
   const { t } = useTranslation();
   const [server, setServer] = useState(onServerStep);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const serverCard = useRef<HTMLButtonElement>(null);
+  const back = useRef(false);
   useEffect(() => {
     // Back from the address returns here; back from its notice stays on the address.
-    const follow = () => setServer(onServerStep());
+    const follow = () => {
+      const on = onServerStep();
+      back.current = !on;
+      setServer(on);
+    };
     window.addEventListener("popstate", follow);
     return () => window.removeEventListener("popstate", follow);
   }, []);
+  useEffect(() => {
+    // Back from the address, on the card that opened it.
+    if (!server && back.current) {
+      back.current = false;
+      serverCard.current?.focus();
+    }
+  }, [server]);
 
   async function chooseLocal() {
-    await startLocal();
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await startLocal();
+    } catch (error) {
+      console.error("welcome: local not started:", error instanceof Error ? error.name : "unknown");
+      setBusy(false);
+      setFailed(true);
+      return;
+    }
     // The account is read once per launch: the app starts again on the local store, from the
     // bundle, with nothing sent.
     location.replace("/");
   }
 
-  if (server) return <InstanceSetup onCancel={() => history.back()} />;
+  if (server)
+    return (
+      <InstanceSetup
+        onCancel={() => {
+          back.current = true;
+          history.back();
+        }}
+      />
+    );
   return (
     <section className="flex flex-col gap-4 pt-6">
       <span
@@ -46,12 +84,15 @@ export function Welcome() {
         title={t("native.welcome.local")}
         tag={t("native.welcome.recommended")}
         lines={[t("native.welcome.localStays"), t("native.welcome.localLater")]}
+        busy={busy}
         onClick={() => void chooseLocal()}
       />
+      {failed && <FieldError id="welcome-failed">{t("native.welcome.failed")}</FieldError>}
       <Choice
         icon={<Server aria-hidden className="size-6" />}
         title={t("native.welcome.server")}
         lines={[t("native.welcome.serverLine")]}
+        buttonRef={serverCard}
         onClick={() => {
           // A step of its own in the history: the system's Back returns to the cards.
           history.pushState({ server: true }, "");
@@ -69,6 +110,8 @@ function Choice({
   tag,
   lines,
   blue = false,
+  busy = false,
+  buttonRef,
   onClick,
 }: {
   icon: ReactNode;
@@ -76,11 +119,15 @@ function Choice({
   tag?: string;
   lines: string[];
   blue?: boolean;
+  busy?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
   onClick: () => void;
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
+      aria-busy={busy || undefined}
       onClick={onClick}
       className={`${cardSurface} flex w-full flex-col gap-3 p-[18px] text-left active:opacity-75`}
     >

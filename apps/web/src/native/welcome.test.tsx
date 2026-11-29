@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { readLocalId } from "@/lib/local-mode";
 import { fakeApi } from "@/test/fake-api";
@@ -9,6 +9,11 @@ import { renderRoute } from "@/test/render-route";
 const replace = vi.fn();
 const asAndroid = () =>
   vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "android" });
+
+// The chunk compiles once, ahead: its first transform can outlast a test's wait.
+beforeAll(async () => {
+  await import("./welcome");
+}, 30_000);
 
 beforeEach(async () => {
   indexedDB = new IDBFactory();
@@ -19,6 +24,7 @@ afterEach(async () => {
   cleanup();
   localStorage.clear();
   history.replaceState(null, "");
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   await i18n.changeLanguage("en");
@@ -87,5 +93,64 @@ describe("the Android first screen", () => {
     renderRoute("/");
     expect(await screen.findByRole("link", { name: "Se connecter" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Utilisation locale/ })).toBeNull();
+  });
+
+  it("a local store that cannot open says so, never a loader for good", async () => {
+    asAndroid();
+    fakeApi();
+    localStorage.setItem("belay.localId", "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d8f");
+    vi.spyOn(indexedDB, "open").mockImplementation(() => {
+      throw new DOMException("refused", "InvalidStateError");
+    });
+    renderRoute("/");
+    expect(await screen.findByText(/ne permet pas à Belay d’enregistrer/)).toBeTruthy();
+  });
+
+  it("Back from the address puts the focus on Connecter à un serveur", async () => {
+    asAndroid();
+    fakeApi();
+    renderRoute("/");
+    fireEvent.click(await server());
+    await screen.findByRole("heading", { level: 1, name: "Ton instance" });
+    act(() => {
+      history.replaceState(null, "");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    const card = await server();
+    await waitFor(() => expect(document.activeElement).toBe(card));
+  });
+
+  it("the iPhone's web build keeps the address step, with no local mode", async () => {
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "ios" });
+    fakeApi();
+    renderRoute("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "Ton instance" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Utilisation locale/ })).toBeNull();
+  });
+
+  it("storage that refuses the local id says so, and the card is busy meanwhile", async () => {
+    asAndroid();
+    fakeApi();
+    renderRoute("/");
+    const card = await local();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    fireEvent.click(card);
+    expect(card.getAttribute("aria-busy")).toBe("true");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Belay ne peut pas enregistrer sur ce téléphone. Réessaie.",
+    );
+    expect(card.getAttribute("aria-busy")).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("the first screen has no tabs and no top bar to leave it by", async () => {
+    asAndroid();
+    fakeApi();
+    renderRoute("/");
+    await local();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Outils" })).toBeNull();
   });
 });

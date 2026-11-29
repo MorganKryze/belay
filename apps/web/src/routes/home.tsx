@@ -18,7 +18,7 @@ import { TrendFigure } from "@/components/trend-figure";
 import { formatWeekday } from "@/lib/format";
 import { readHomeTrend, readRangePill } from "@/lib/home-trend";
 import { readLocalId } from "@/lib/local-mode";
-import { isNative, offersLocalMode, readInstance } from "@/lib/platform";
+import { isNative, readInstance } from "@/lib/platform";
 import { useToday } from "@/lib/today";
 import {
   type OpenAccount,
@@ -29,10 +29,9 @@ import {
 } from "@/sync/account";
 import { Pending } from "./fallbacks";
 
-// The iPhone app's first launch, before any instance is known; the browser never loads it.
-const InstanceSetup = lazyRouteComponent(() => import("@/native/instance-setup"), "InstanceSetup");
-// The Android app's first screen: local mode or a server.
-const Welcome = lazyRouteComponent(() => import("@/native/welcome"), "Welcome");
+// The app's first launch, before any instance or local account: on Android local mode or a
+// server, elsewhere the instance's address. One chunk; the browser never loads it.
+const FirstScreen = lazyRouteComponent(() => import("@/native/welcome"), "FirstScreen");
 // Its sign-in once the instance is known.
 const SignInStep = lazyRouteComponent(() => import("@/native/sign-in-step"), "SignInStep");
 
@@ -61,19 +60,11 @@ export function Home() {
   const account = useAccount();
 
   if (account.kind === "open") return <SignedInHome account={account} />;
-  if (offersLocalMode() && readInstance() === null) {
-    // A local account opening: the loader, never the first screen for a moment.
-    if (readLocalId() !== null) return <Pending title={false} />;
+  // A local account opening, or failing to, takes the paths below, as any account does.
+  if (isNative() && readInstance() === null && readLocalId() === null) {
     return (
       <Suspense fallback={<Pending title={false} />}>
-        <Welcome />
-      </Suspense>
-    );
-  }
-  if (isNative() && readInstance() === null) {
-    return (
-      <Suspense fallback={<Pending title={false} />}>
-        <InstanceSetup />
+        <FirstScreen />
       </Suspense>
     );
   }

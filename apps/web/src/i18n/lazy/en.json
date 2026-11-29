@@ -1064,7 +1064,8 @@
       "localStays": "Your data stays on this phone, nothing is sent.",
       "localLater": "You can connect a server later without losing anything.",
       "server": "Connect to a server",
-      "serverLine": "The Belay server someone hosts for you, or that you host yourself."
+      "serverLine": "The Belay server someone hosts for you, or that you host yourself.",
+      "failed": "Belay cannot save on this phone. Try again."
     }
   },
   "health": {
