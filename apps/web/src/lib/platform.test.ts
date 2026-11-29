@@ -171,10 +171,18 @@ describe("a local store", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("posts an attach's batch to the sync route only", async () => {
-    fetchMock.mockResolvedValue(new Response("{}", { status: 500 }));
+  it("sends no batch through the general sync while local, whatever option is passed", async () => {
     const body: SyncRequest = { account: "a", cursor: "0", changes: [] };
-    await postSync(body, { attaching: true });
+    const loose = postSync as (...args: unknown[]) => Promise<unknown>;
+    expect(await loose(body, { attaching: true })).toEqual({ kind: "offline" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("posts an attach's batch to the sync route only, with the token", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 500 }));
+    const { pullAccount } = await import("@/sync/attach");
+    const db = { get: async () => undefined, close: () => {} } as never;
+    await pullAccount(db, "a").catch(() => {});
     expect(call().url).toBe(`${ORIGIN}/api/sync`);
     expect(call().headers.get("Authorization")).toBe("Bearer tok-1");
   });

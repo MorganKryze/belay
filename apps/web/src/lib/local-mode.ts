@@ -106,11 +106,11 @@ export const clearAttach = (): void => localStorage.removeItem(ATTACH_KEY);
 // restart for that one instance, so Réglages opens the attach once, and only after it.
 const ATTACH_SIGN_IN = "belay.attach.signIn";
 // The address stored before that sign-in ("" for none): « Pas maintenant » puts it back.
-const ATTACH_BEFORE = "belay.attach.before";
+export const ATTACH_BEFORE_KEY = "belay.attach.before";
 export function markAttachSignIn(origin: string, before: string | null = null): void {
   try {
     sessionStorage.setItem(ATTACH_SIGN_IN, origin);
-    sessionStorage.setItem(ATTACH_BEFORE, before ?? "");
+    sessionStorage.setItem(ATTACH_BEFORE_KEY, before ?? "");
   } catch {
     // No storage: the sign-in comes back to Réglages with nothing to send.
   }
@@ -125,7 +125,7 @@ export function attachSignedIn(origin: string | null): boolean {
 export function clearAttachSignIn(): void {
   try {
     sessionStorage.removeItem(ATTACH_SIGN_IN);
-    sessionStorage.removeItem(ATTACH_BEFORE);
+    sessionStorage.removeItem(ATTACH_BEFORE_KEY);
   } catch {
     // Nothing was kept.
   }

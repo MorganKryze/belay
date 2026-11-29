@@ -42,7 +42,6 @@ export default defineConfig(
       "apps/web/src/lib/utils.ts",
       "apps/web/src/lib/platform.ts",
       "apps/web/src/lib/platform.test.ts",
-      "apps/web/src/sync/transport.ts",
       "apps/web/src/sync/attach.ts",
     ],
     rules: {
@@ -52,11 +51,35 @@ export default defineConfig(
           paths: [{ name: "cn", message: "use cn from @/lib/utils" }],
           patterns: [
             {
-              group: ["@/lib/platform", "**/lib/platform", "./platform"],
+              group: [
+                "@/lib/platform",
+                "@/lib/platform.js",
+                "@/lib/platform.ts",
+                "**/lib/platform",
+                "**/lib/platform.js",
+                "**/lib/platform.ts",
+                "./platform",
+                "./platform.js",
+                "./platform.ts",
+              ],
               importNames: ["attachFetch"],
-              message: "attachFetch is the attach's own: sync/transport.ts and sync/attach.ts only",
+              message: "attachFetch is the attach's own: sync/attach.ts only",
             },
           ],
+        },
+      ],
+    },
+  },
+  // A dynamic import would hand any module the whole platform, attachFetch included. Tests mock it.
+  {
+    files: ["apps/web/**/*.{ts,tsx}"],
+    ignores: ["apps/web/**/*.test.{ts,tsx}", "apps/web/src/sync/attach.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportExpression[source.value=/(^|\\/)(lib\\/)?platform(\\.(js|ts))?$/]",
+          message: "import the platform statically: attachFetch is the attach's own",
         },
       ],
     },

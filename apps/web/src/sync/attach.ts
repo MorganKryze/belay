@@ -42,7 +42,7 @@ type Refusal = Exclude<SendResult["kind"], "ok">;
 
 // The one send that may leave while the store is local, to the sync route only.
 const attachSend: Send = (request) =>
-  import("./transport").then((m) => m.postSync(request, { attaching: true }));
+  import("./transport").then((m) => m.sendSync(request, (init) => attachFetch("/api/sync", init)));
 
 // The account the sheet just signed in, asked while the store is still local.
 export type Identity = { id: string; displayName: string };
