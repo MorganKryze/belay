@@ -133,11 +133,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // Read once per launch: a local account asks no server who is signed in.
   const [localId] = useState(readLocalId);
   // "always": offline, the request fails at once and the last account opens from the device.
+  // Finishes a local erase a kill or a refused delete cut short, before any store opens and
+  // before any server is asked who is signed in; a store never marked for erasing stays.
+  const [swept, setSwept] = useState(false);
+  useEffect(() => {
+    sweepLocal()
+      .catch((error: unknown) => {
+        console.error("account: sweep failed:", error instanceof Error ? error.name : "unknown");
+      })
+      .finally(() => setSwept(true));
+  }, []);
   const me = useQuery({
     queryKey: ["me"],
     queryFn: fetchMe,
     networkMode: "always",
-    enabled: localId === null,
+    enabled: localId === null && swept,
   });
   useEffect(() => {
     if (me.data) writeLastUser(me.data);
@@ -154,17 +164,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // The account this tab holds, for the erase messages: only one naming it closes this tab.
   const ownId = useRef<string | undefined>(undefined);
   ownId.current = known?.id;
-
-  // Finishes a local erase a kill cut short, before any store opens; a store never marked for
-  // erasing stays.
-  const [swept, setSwept] = useState(false);
-  useEffect(() => {
-    sweepLocal()
-      .catch((error: unknown) => {
-        console.error("account: sweep failed:", error instanceof Error ? error.name : "unknown");
-      })
-      .finally(() => setSwept(true));
-  }, []);
 
   useEffect(() => {
     const heard = channel();
@@ -312,7 +311,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   let account: Account;
   if (erased !== null && !user) account = { kind: "signed-out", unreachable: false, deleted: true };
   else if (!user)
-    account = me.isPending ? { kind: "loading" } : { kind: "signed-out", unreachable: me.isError };
+    account =
+      !swept || me.isPending
+        ? { kind: "loading" }
+        : { kind: "signed-out", unreachable: me.isError };
   else if (opened?.userId !== user.id) account = { kind: "loading" };
   else if (!("db" in opened))
     account = { kind: "unavailable", user, ...(user.id === localId && { local: true }) };

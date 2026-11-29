@@ -23,19 +23,26 @@ export { readLocalId };
 export const localDbName = (id: string) => `belay.${id}@local`;
 
 // « Utilisation locale » chosen: the device's local account if one is kept and unmarked (another
-// tab's, say), else a new id, never one an erase marked.
+// tab's, say), else a new id. Never while an earlier erase is still marked: its sweep may yet
+// finish, and the welcome says so meanwhile.
 // A session kept from before goes with its instance, the token included: an erase of the local
 // account and a relaunch must never sign back into it, and nothing reaches that instance meanwhile.
-// Under the browser's lock where it has one: two tabs starting at once read and mint in turn,
-// so both get one id.
+// Under the browser's locks where it has them: two tabs starting at once read and mint in turn,
+// so both get one id, and no start runs during an erase or a sweep.
 export function startLocal(): Promise<string> {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-  return locks ? locks.request(LOCAL_ID_KEY, mintLocal) : mintLocal();
+  return locks
+    ? locks.request(LOCAL_ID_KEY, () => underEraseLock(mintLocal))
+    : underEraseLock(mintLocal);
 }
+
+// An earlier erase is still marked: the launch's sweep has not finished it yet.
+export const erasePending = (): boolean => readMarkedLocal().length > 0;
 
 async function mintLocal(): Promise<string> {
   const kept = readLocalId();
   if (kept !== null) return kept;
+  if (erasePending()) throw new Error("an earlier erase is still finishing");
   clearLastUser();
   forgetInstance();
   writeMedia("off");
@@ -83,12 +90,10 @@ async function forgetLeftovers(): Promise<void> {
   await forgetToken();
 }
 
-// Removes one marked store and all it leaves, then its mark. The id, if still kept, goes first.
-// A delete the browser refuses keeps the mark: the next launch's sweep tries again.
+// Removes one marked store, then its mark. A delete the browser refuses keeps the mark: the next
+// launch's sweep tries again.
 async function removeMarked(id: string): Promise<void> {
-  if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
   await deleteDB(localDbName(id));
-  await forgetLeftovers();
   writeMarked(readMarkedLocal().filter((m) => m !== id));
 }
 
@@ -98,18 +103,30 @@ function underEraseLock<T>(fn: () => Promise<T>): Promise<T> {
   return locks ? locks.request("belay.localErase", fn) : fn();
 }
 
-// Erases the local store: marked, the id dropped, then removed with what it leaves; a kill or a
-// refused delete midway is finished by the next launch's sweep, and the store never reopens.
+// Erases the local store. The mark is the point of no return: the id is dropped and all the
+// account leaves is cleaned up right after it, before the delete, so a refused delete or a kill
+// leaves only the store, which never reopens and the next launch's sweep removes.
 // `id` is the erasing account's own: an id kept by then for another one stays.
 export async function forgetLocal(id: string): Promise<void> {
   writeMarked([...new Set([...readMarkedLocal(), id])]);
-  await underEraseLock(() => removeMarked(id));
+  await underEraseLock(async () => {
+    if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
+    await forgetLeftovers();
+    await removeMarked(id);
+  });
 }
 
-// At launch, before any store opens: finishes the erases a kill or a failure cut short. An
-// unmarked store always stays.
+// At launch, before any store opens: finishes the erases a kill or a failure cut short. The
+// cleanup runs again only while no local account is current (a kill between the mark and it); a
+// current one's tools, loops and instance stay. An unmarked store always stays.
 export function sweepLocal(): Promise<void> {
   return underEraseLock(async () => {
-    for (const id of readMarkedLocal()) await removeMarked(id);
+    const marked = readMarkedLocal();
+    if (marked.length === 0) return;
+    if (readLocalId() === null) await forgetLeftovers();
+    for (const id of marked) {
+      if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
+      await removeMarked(id);
+    }
   });
 }

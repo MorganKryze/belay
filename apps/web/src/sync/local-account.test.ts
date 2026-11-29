@@ -208,9 +208,12 @@ describe("a local account's export", () => {
 });
 
 describe("a marked local id", () => {
-  it("is never given again: a start mints a new id, and keeps an unmarked one", async () => {
+  it("is never given again: no start while it is marked, then a new id, and an unmarked one kept", async () => {
     localStorage.setItem("belay.localId", ID);
     localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
+    await expect(startLocal()).rejects.toThrow();
+    expect(localStorage.getItem("belay.localId")).toBe(ID);
+    await sweepLocal();
     const minted = await startLocal();
     expect(minted).not.toBe(ID);
     // An unmarked local id, say another tab's, is the device's local account: kept as it is.
@@ -439,12 +442,15 @@ describe("the native token at a local start", () => {
 describe("two tabs starting local at once", () => {
   it("get the same id, minted under the browser's lock", async () => {
     // Web Locks as a browser gives them: one holder per name at a time, across tabs.
-    let queue = Promise.resolve();
-    const request = vi.fn((_name: string, body: () => Promise<unknown>) => {
-      const run = queue.then(body);
-      queue = run.then(
-        () => {},
-        () => {},
+    const queues = new Map<string, Promise<void>>();
+    const request = vi.fn((name: string, body: () => Promise<unknown>) => {
+      const run = (queues.get(name) ?? Promise.resolve()).then(body);
+      queues.set(
+        name,
+        run.then(
+          () => {},
+          () => {},
+        ),
       );
       return run;
     });
@@ -452,6 +458,7 @@ describe("two tabs starting local at once", () => {
     const [a, b] = await Promise.all([startLocal(), startLocal()]);
     expect(a).toBe(b);
     expect(request).toHaveBeenCalledWith("belay.localId", expect.any(Function));
+    expect(request).toHaveBeenCalledWith("belay.localErase", expect.any(Function));
   });
 });
 
@@ -551,5 +558,76 @@ describe("a local erase's leftovers", () => {
     expect(localStorage.getItem("belay.tools.v1")).toBeNull();
     expect(deleted).toHaveBeenCalledWith("belay-media");
     expect(await names()).toEqual([]);
+  });
+});
+
+describe("a refused erase and the account started after it", () => {
+  it("cleans up at the mark, so a later sweep leaves the current local account's tools, loops and id", async () => {
+    const a = await startLocal();
+    (await openAccountDb(a, { local: true })).close();
+    localStorage.setItem("belay.tools.v1", "{}");
+    const spy = vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(() => {
+      throw new DOMException("refused", "UnknownError");
+    });
+    await expect(forgetLocal(a)).rejects.toThrow();
+    // The cleanup has run at the mark, before the refused delete.
+    expect(localStorage.getItem("belay.tools.v1")).toBeNull();
+    await expect(sweepLocal()).rejects.toThrow();
+    spy.mockRestore();
+    // A local account current by then, its tools' memory written.
+    localStorage.setItem("belay.localId", OTHER);
+    localStorage.setItem("belay.tools.v1", '{"b":1}');
+    const deleted = vi.fn(async () => true);
+    vi.stubGlobal("caches", { delete: deleted });
+    await sweepLocal();
+    expect(await names()).not.toContain(localDbName(a));
+    expect(localStorage.getItem("belay.localErasing")).toBeNull();
+    expect(localStorage.getItem("belay.tools.v1")).toBe('{"b":1}');
+    expect(deleted).not.toHaveBeenCalled();
+    expect(readLocalId()).toBe(OTHER);
+  });
+
+  it("starts no local account while an earlier erase is still marked", async () => {
+    localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
+    await expect(startLocal()).rejects.toThrow();
+    expect(localStorage.getItem("belay.localId")).toBeNull();
+  });
+});
+
+describe("a refused erase after a sign-in from local mode", () => {
+  it("leaves no instance, token or consent, and the relaunch asks no server who is signed in", async () => {
+    asApp();
+    const forget = vi.fn(async () => {});
+    setNativeSession({ token: vi.fn(() => "t1"), forget });
+    const id = await startLocal();
+    writeInstance("https://belay.example.org");
+    const { keepConsent } = await import("@/lib/consent");
+    keepConsent("https://belay.example.org", 1, "2026-11-29T00:00:00.000Z");
+    const spy = vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(() => {
+      throw new DOMException("refused", "UnknownError");
+    });
+    await expect(forgetLocal(id)).rejects.toThrow();
+    expect(readInstance()).toBeNull();
+    expect(forget).toHaveBeenCalled();
+    expect(localStorage.getItem("belay.consent") ?? "").not.toContain("belay.example.org");
+    spy.mockRestore();
+  });
+
+  it("asks no server who is signed in before the launch's sweep has cleaned up", async () => {
+    asApp();
+    setNativeSession({ token: vi.fn(() => "t1"), forget: vi.fn(async () => {}) });
+    // Cut right after the mark: the instance is still kept.
+    localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
+    writeInstance("https://belay.example.org");
+    // The loops' cache takes its time: the sweep's cleanup is not done before the first render.
+    vi.stubGlobal("caches", {
+      delete: () => new Promise((resolve) => setTimeout(() => resolve(true), 50)),
+    });
+    const fetchMock = vi.fn(async () => Response.json({ id: "u1", displayName: "Alex" }));
+    vi.stubGlobal("fetch", fetchMock);
+    launch();
+    expect(await screen.findByText("signed-out")).toBeTruthy();
+    expect(readInstance()).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
