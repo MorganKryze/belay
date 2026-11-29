@@ -323,3 +323,30 @@ describe("settling while local", () => {
     );
   });
 });
+
+describe("a local erase", () => {
+  it("tells the other tabs, which then read signed out", async () => {
+    startLocal();
+    vi.stubGlobal("fetch", vi.fn());
+    let erase: (() => Promise<void>) | null = null;
+    function Tab() {
+      const account = useAccount();
+      if (account.kind === "open") erase ??= account.erase;
+      return createElement("p", null, account.kind);
+    }
+    const tab = () =>
+      render(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(AccountProvider, null, createElement(Tab)),
+        ),
+      );
+    const first = tab();
+    const second = tab();
+    await waitFor(() => expect(second.container.textContent).toBe("open"));
+    await waitFor(() => expect(first.container.textContent).toBe("open"));
+    await act(() => erase!());
+    await waitFor(() => expect(second.container.textContent).toBe("signed-out"));
+  });
+});

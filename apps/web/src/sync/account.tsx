@@ -199,7 +199,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             document.removeEventListener("visibilitychange", onVisible);
             db.close();
           };
+          // Every tab is told first, as for an instance's erase, so none reopens the store.
           const eraseLocal = async () => {
+            const told = channel();
+            told?.postMessage({ deleted: userId });
+            told?.close();
             cancelled = true;
             close();
             setErased(userId);
