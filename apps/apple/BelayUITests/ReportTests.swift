@@ -115,6 +115,30 @@ final class ReportTests: XCTestCase {
         XCTAssertTrue(line(alert, "ne donne pas d’adresse e-mail").waitForExistence(timeout: 5))
         XCTAssertFalse(alert.buttons["report-mail"].exists, "no build address, no mail")
     }
+
+    /// The captures for a review, only when BELAY_CAPTURE names a folder.
+    func testReportCaptures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["BELAY_CAPTURE"] else {
+            throw XCTSkip("captures only on demand")
+        }
+        for (name, appearance, largest) in [
+            ("i8-report-light", XCUIDevice.Appearance.light, false), ("i8-report-dark", .dark, false),
+            ("i8-report-ax3", .light, true),
+        ] {
+            XCUIDevice.shared.appearance = appearance
+            let app = launch(
+                "fresh", extra: largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] : [])
+            app.openReglages()
+            let row = app.buttons["reglages-report"]
+            XCTAssertTrue(app.swipeUntilClear(row, up: true), "the report row is reached")
+            row.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["sheet-title"].waitForExistence(timeout: 5), "the sheet opens")
+            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
+            try XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
+            app.terminate()
+        }
+        XCUIDevice.shared.appearance = .light
+    }
 }
 
 extension XCUIApplication {

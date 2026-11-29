@@ -290,7 +290,7 @@ final class ConsentTests: XCTestCase {
         }
         for (name, appearance, largest) in [
             ("i6-consent-light", XCUIDevice.Appearance.light, false), ("i6-consent-dark", .dark, false),
-            ("i6-consent-ax3", .light, true),
+            ("i6-consent-ax3", .light, true), ("i8-consent-two-contacts-light", .light, false),
         ] {
             XCUIDevice.shared.appearance = appearance
             let app = launch(
