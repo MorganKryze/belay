@@ -133,6 +133,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const userId = user?.id;
   const signedIn = useRef(false);
   signedIn.current = me.data?.id === userId;
+  // The account this tab holds, for the erase messages: only one naming it closes this tab.
+  const ownId = useRef<string | undefined>(undefined);
+  ownId.current = known?.id;
 
   // Finishes a local erase a kill cut short, before any store opens; a store never marked for
   // erasing stays.
@@ -150,7 +153,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (!heard) return;
     heard.onmessage = (event: MessageEvent<unknown>) => {
       const deleted = (event.data as { deleted?: unknown } | null)?.deleted;
-      if (typeof deleted === "string") setErased(deleted);
+      // Another account's erase is not this tab's. Once its own is erased, it stays so: a later
+      // message never replaces it, so the erased account never reopens.
+      if (typeof deleted === "string" && deleted === ownId.current)
+        setErased((was) => was ?? deleted);
     };
     return () => heard.close();
   }, []);

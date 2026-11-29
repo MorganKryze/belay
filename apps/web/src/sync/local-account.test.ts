@@ -11,6 +11,7 @@ import { apiFetch, readInstance, setNativeSession, writeInstance } from "@/lib/p
 import { AccountProvider, type OpenAccount, useAccount, useRecord } from "./account";
 import { sessionByCode, starterProgram } from "@belay/shared/training/program";
 import { accountDbName, openAccountDb, readActiveSession, recordChanges, startWorkout } from "./db";
+import { fakeApi } from "@/test/fake-api";
 import { readLastUser } from "./last-user";
 import { forgetLocal, localDbName, readLocalId, startLocal, sweepLocal } from "./local-account";
 
@@ -366,5 +367,54 @@ describe("two tabs in local mode", () => {
     await forgetLocal(mine);
     expect(await names()).toEqual([localDbName(OTHER)]);
     expect(readLocalId()).toBe(OTHER);
+  });
+});
+
+describe("what a tab hears of another's erase", () => {
+  const told = async (deleted: string) => {
+    const channel = new BroadcastChannel("belay.account");
+    channel.postMessage({ deleted });
+    channel.close();
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+  };
+  let erase: (() => Promise<void>) | null = null;
+  function Tab() {
+    const account = useAccount();
+    if (account.kind === "open") erase = account.erase;
+    const deleted = account.kind === "signed-out" && account.deleted ? ", deleted" : "";
+    return createElement("p", null, account.kind + deleted);
+  }
+  const tab = () =>
+    render(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+        createElement(AccountProvider, null, createElement(Tab)),
+      ),
+    );
+
+  it("a local tab that erased its account stays closed when another account is erased", async () => {
+    const mine = startLocal();
+    vi.stubGlobal("fetch", vi.fn());
+    const view = tab();
+    await waitFor(() => expect(view.container.textContent).toBe("open"));
+    await act(() => erase!());
+    await told(OTHER);
+    expect(view.container.textContent).toMatch(/^signed-out/);
+    expect(await names()).not.toContain(localDbName(mine));
+  });
+
+  it("an instance's tab ignores a local account's erase", async () => {
+    const api = fakeApi({ me: { id: ID, displayName: "Ada" } });
+    vi.stubGlobal("fetch", api.fetchMock);
+    const view = tab();
+    await waitFor(() => expect(view.container.textContent).toBe("open"));
+    const opened = erase;
+    await told(OTHER);
+    expect(view.container.textContent).toBe("open");
+    expect(erase).toBe(opened);
+    // Its own account's erase, heard after, still closes it.
+    await told(ID);
+    expect(view.container.textContent).toBe("signed-out, deleted");
   });
 });
