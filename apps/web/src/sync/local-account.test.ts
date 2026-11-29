@@ -9,7 +9,8 @@ import { ExerciseLoop } from "@/components/exercise-loop";
 import { readMedia, writeMedia } from "@/lib/media-flag";
 import { apiFetch, readInstance, setNativeSession, writeInstance } from "@/lib/platform";
 import { AccountProvider, type OpenAccount, useAccount, useRecord } from "./account";
-import { accountDbName, openAccountDb, recordChanges } from "./db";
+import { sessionByCode, starterProgram } from "@belay/shared/training/program";
+import { accountDbName, openAccountDb, readActiveSession, recordChanges, startWorkout } from "./db";
 import { readLastUser } from "./last-user";
 import { forgetLocal, localDbName, readLocalId, startLocal, sweepLocal } from "./local-account";
 
@@ -281,5 +282,44 @@ describe("starting local on a device that knew an instance", () => {
     vi.stubGlobal("Capacitor", undefined);
     render(createElement(ExerciseLoop, { exerciseId: "ds:0026", name: "Bench press" }));
     expect(document.querySelector("video")).toBeNull();
+  });
+});
+
+describe("settling while local", () => {
+  const PLAN = [...sessionByCode("A", starterProgram)!.slots];
+  const started = (id: string, ago: number): Change & { kind: "workout"; field: "start" } => {
+    const at = new Date(Date.now() - ago).toISOString();
+    return { kind: "workout", id, field: "start", sessionCode: "A", plan: PLAN, startedAt: at, at };
+  };
+  const settled = async (local: string, workout: string) => {
+    const db = await openAccountDb(local, { local: true });
+    const row = (await db.getAll("workouts")).find((w) => w.id === workout);
+    const active = await readActiveSession(db);
+    db.close();
+    return active === null && (row?.endedAt != null || row?.removed === true);
+  };
+
+  it("closes a forgotten séance at launch and on a return to the front", async () => {
+    const id = startLocal();
+    vi.stubGlobal("fetch", vi.fn());
+    const before = await openAccountDb(id, { local: true });
+    await startWorkout(before, started("0192c3d4-0000-7000-8000-0000000000c1", 8 * 3_600_000));
+    before.close();
+    launch();
+    expect(await screen.findByText("open, local")).toBeTruthy();
+    await waitFor(async () =>
+      expect(await settled(id, "0192c3d4-0000-7000-8000-0000000000c1")).toBe(true),
+    );
+
+    const later = await openAccountDb(id, { local: true });
+    await startWorkout(later, started("0192c3d4-0000-7000-8000-0000000000c2", 8 * 3_600_000));
+    later.close();
+    await act(async () => {
+      Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(async () =>
+      expect(await settled(id, "0192c3d4-0000-7000-8000-0000000000c2")).toBe(true),
+    );
   });
 });

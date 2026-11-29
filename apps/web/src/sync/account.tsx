@@ -176,7 +176,27 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       async (db) => {
         if (cancelled) return db.close();
         if (userId === localId) {
-          close = () => db.close();
+          // What a landed sync does for an instance's store, done here at the launch and at
+          // each return to the front, since no sync ever lands: forgotten sessions are closed.
+          const settle = () =>
+            closeForgotten(db, new Date()).then(
+              (closed) => closed && queryClient.invalidateQueries({ queryKey: ["local", userId] }),
+              (error: unknown) => {
+                console.error(
+                  "account: local settle failed:",
+                  error instanceof Error ? error.name : "unknown",
+                );
+              },
+            );
+          const onVisible = () => {
+            if (document.visibilityState === "visible") void settle();
+          };
+          document.addEventListener("visibilitychange", onVisible);
+          void settle();
+          close = () => {
+            document.removeEventListener("visibilitychange", onVisible);
+            db.close();
+          };
           const eraseLocal = async () => {
             cancelled = true;
             close();
