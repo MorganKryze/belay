@@ -34,7 +34,12 @@ async function localPhone(page: Page, textScale?: number) {
     authenticate: { url: "belay://auth?code=c1" },
     ...(textScale !== undefined && { textScale }),
   });
-  const server = await fakeServer(page, { rows: [{ date: today(), weightKg: 80 }] });
+  // Written on the account an hour ago: the phone's weigh-in, just made, is the later one at
+  // any time of day.
+  const anHourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  const server = await fakeServer(page, {
+    rows: [{ date: today(), weightKg: 80, at: anHourAgo }],
+  });
   await page.route("**/auth/native/token", (route) => route.fulfill({ json: { token: TOKEN } }));
   await page.goto("/");
   await page.getByRole("button", { name: /^Utilisation locale/ }).click();

@@ -31,7 +31,7 @@ const bare = (row: Row) => Object.fromEntries(Object.entries(row).filter(([k]) =
 export async function fakeServer(
   page: Page,
   {
-    rows = [] as { date: string; weightKg: number }[],
+    rows = [] as { date: string; weightKg: number; at?: string }[],
     changes = [] as Change[],
     media = false,
     missingLoops = [] as string[],
@@ -56,7 +56,8 @@ export async function fakeServer(
     other: new Map<string, Row>(),
   };
   let seq = 0;
-  for (const r of rows) state.rows.set(r.date, { ...r, at: `${r.date}T05:00:00.000Z`, seq: ++seq });
+  for (const r of rows)
+    state.rows.set(r.date, { ...r, at: r.at ?? `${r.date}T05:00:00.000Z`, seq: ++seq });
 
   const apply = (c: Change) => {
     const later = (key: string, at: string) => {
