@@ -3,9 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import type { OpenAccount } from "@/sync/account";
 
-const history_ = vi.hoisted(() => ({ value: { workouts: [], sets: [] } as unknown }));
+const history_ = vi.hoisted(() => ({
+  value: { workouts: [], sets: [] } as unknown,
+  failed: false,
+}));
 vi.mock("@/sync/account", () => ({
-  useHistory: () => ({ data: history_.value, failureCount: 0 }),
+  useHistory: () =>
+    history_.failed
+      ? { data: undefined, failureCount: 1 }
+      : { data: history_.value, failureCount: 0 },
 }));
 vi.mock("@/native/instance-setup", () => ({
   InstanceSetup: ({ onCancel }: { onCancel: () => void }) => (
@@ -21,6 +27,7 @@ vi.mock("@/native/instance-setup", () => ({
 const { LocalAccountGroup } = await import("./local-group");
 
 const replace = vi.fn();
+const props = (erase: () => Promise<void>) => ({ erase, account: account(erase) });
 const account = (erase: () => Promise<void>) =>
   ({
     kind: "open",
@@ -32,6 +39,7 @@ const account = (erase: () => Promise<void>) =>
 beforeEach(async () => {
   vi.stubGlobal("location", { ...window.location, replace });
   history_.value = { workouts: [], sets: [] };
+  history_.failed = false;
   await i18n.changeLanguage("fr");
 });
 afterEach(async () => {
@@ -49,7 +57,7 @@ const confirm = () =>
 
 describe("local mode's Compte", () => {
   it("shows the notice, the project's privacy text and the two actions", () => {
-    render(<LocalAccountGroup account={account(vi.fn())} />);
+    render(<LocalAccountGroup {...props(vi.fn())} />);
     expect(screen.getByText(/Android ne les sauvegarde pas/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /^Confidentialité/ }).getAttribute("href")).toContain(
       "PRIVACY.md",
@@ -60,7 +68,7 @@ describe("local mode's Compte", () => {
 
   it("erases only once confirmed, then starts again on the first screen", async () => {
     const erase = vi.fn(async () => {});
-    render(<LocalAccountGroup account={account(erase)} />);
+    render(<LocalAccountGroup {...props(erase)} />);
     fireEvent.click(eraseRow());
     expect(erase).not.toHaveBeenCalled();
     confirm();
@@ -68,17 +76,37 @@ describe("local mode's Compte", () => {
     expect(erase).toHaveBeenCalledOnce();
   });
 
-  it("says a failed erase kept everything, after the restart", async () => {
+  it("says a failed erase ends at the next launch, and stays on Réglages", async () => {
     const erase = vi.fn(async () => {
       throw new Error("refused");
     });
-    const first = render(<LocalAccountGroup account={account(erase)} />);
+    render(<LocalAccountGroup {...props(erase)} />);
     fireEvent.click(eraseRow());
     confirm();
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/settings"));
-    first.unmount();
-    render(<LocalAccountGroup account={account(erase)} />);
-    expect(screen.getByRole("alert").textContent).toContain("Rien n’a été effacé");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "il se terminera au prochain lancement",
+    );
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("refuses the erase when the séances cannot be read, and says why", () => {
+    history_.failed = true;
+    const erase = vi.fn();
+    render(<LocalAccountGroup {...props(erase)} />);
+    fireEvent.click(eraseRow());
+    expect(screen.getByRole("dialog").textContent).toContain("n’a pas pu lire tes séances");
+    expect(screen.queryByRole("button", { name: "Effacer" })).toBeNull();
+    expect(erase).not.toHaveBeenCalled();
+  });
+
+  it("offers the erase on a store that never opened, with no instance sign-out", async () => {
+    const erase = vi.fn(async () => {});
+    render(<LocalAccountGroup erase={erase} account={null} />);
+    expect(screen.getByText(/Android ne les sauvegarde pas/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Connecter à un serveur" })).toBeTruthy();
+    fireEvent.click(eraseRow());
+    confirm();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
   });
 
   it("asks to finish an open séance first, and erases nothing", () => {
@@ -88,7 +116,7 @@ describe("local mode's Compte", () => {
       sets: [{ id: "s", workoutId: "w", doneAt: now, removed: false }],
     };
     const erase = vi.fn();
-    render(<LocalAccountGroup account={account(erase)} />);
+    render(<LocalAccountGroup {...props(erase)} />);
     fireEvent.click(eraseRow());
     expect(screen.getByRole("dialog", { name: "Termine ta séance d’abord" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Effacer" })).toBeNull();
@@ -96,7 +124,7 @@ describe("local mode's Compte", () => {
   });
 
   it("leads to the address, and Back returns to Réglages", async () => {
-    render(<LocalAccountGroup account={account(vi.fn())} />);
+    render(<LocalAccountGroup {...props(vi.fn())} />);
     fireEvent.click(screen.getByRole("button", { name: "Connecter à un serveur" }));
     expect(screen.getByRole("heading", { name: "Ton instance" })).toBeTruthy();
     await act(async () => {
@@ -104,18 +132,5 @@ describe("local mode's Compte", () => {
       await new Promise((r) => setTimeout(r, 50));
     });
     await waitFor(() => expect(eraseRow()).toBeTruthy());
-  });
-});
-
-describe("a failed erase's message", () => {
-  it("stays through a second mount, and goes once the person tries again", () => {
-    sessionStorage.setItem("belay.localEraseFailed", "1");
-    const first = render(<LocalAccountGroup account={account(vi.fn())} />);
-    first.unmount();
-    render(<LocalAccountGroup account={account(vi.fn())} />);
-    expect(screen.getByRole("alert").textContent).toContain("Rien n’a été effacé");
-    fireEvent.click(eraseRow());
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(sessionStorage.getItem("belay.localEraseFailed")).toBeNull();
   });
 });

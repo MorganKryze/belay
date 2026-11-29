@@ -15,6 +15,10 @@ export const isNative = (): boolean =>
   (globalThis as WithCapacitor).Capacitor?.isNativePlatform?.() === true;
 
 // "android" in the Android app; null in a browser and on any other platform the bridge names.
+// Android's app hands a page off its own origin to the system's browser: such a link takes no
+// new tab there, and says where it opens.
+export const opensInBrowser = (): boolean => nativePlatform() === "android";
+
 export const nativePlatform = (): "android" | null =>
   isNative() && (globalThis as WithCapacitor).Capacitor?.getPlatform?.() === "android"
     ? "android"

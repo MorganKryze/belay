@@ -260,6 +260,7 @@
     "deleteOpenTitle": "Termine ta séance d’abord",
     "deleteOpenBody": "Termine ou supprime ta séance en cours, puis supprime ton compte.",
     "deleteOpenOk": "OK",
+    "opensBrowser": "(s’ouvre dans ton navigateur)",
     "accountGroup": "Compte",
     "privacy": "Confidentialité",
     "accountFooter": "Retirer ton accord, c’est supprimer ton compte.",
@@ -275,7 +276,9 @@
       "eraseBody": "Rien ne pourra être récupéré. Exporte-les d’abord pour les garder. Ce que Belay a écrit dans Health Connect y reste.",
       "eraseConfirm": "Effacer",
       "erasing": "Effacement…",
-      "eraseFailed": "Rien n’a été effacé\u202f: ce téléphone n’a pas pu supprimer les données. Elles sont toutes là. Réessaie.",
+      "eraseFailed": "L’effacement n’a pas abouti\u202f: il se terminera au prochain lancement.",
+      "unreadTitle": "Impossible de vérifier tes séances",
+      "unreadBody": "Belay n’a pas pu lire tes séances, et une séance en cours serait perdue. Rien n’est effacé. Réessaie dans un instant.",
       "openBody": "Termine ou supprime ta séance en cours, puis efface les données."
     }
   },

@@ -456,16 +456,68 @@ describe("two tabs starting local at once", () => {
 });
 
 describe("an erase the browser refuses", () => {
-  it("keeps the store and its id, unmarked, and says it failed", async () => {
+  it("keeps the mark, never reopens the store, and the next launch's sweep finishes it", async () => {
     const id = await startLocal();
     (await openAccountDb(id, { local: true })).close();
-    vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(() => {
+    const spy = vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(() => {
       throw new DOMException("refused", "UnknownError");
     });
     await expect(forgetLocal(id)).rejects.toThrow();
-    expect(readLocalId()).toBe(id);
+    expect(readLocalId()).toBeNull();
+    expect(localStorage.getItem("belay.localErasing")).toContain(id);
+    spy.mockRestore();
+    await sweepLocal();
+    expect(await names()).toEqual([]);
     expect(localStorage.getItem("belay.localErasing")).toBeNull();
-    expect(await names()).toEqual([localDbName(id)]);
+  });
+});
+
+describe("a launch that finishes a cut erase", () => {
+  it("clears the tools' memory and the loops too", async () => {
+    localStorage.setItem("belay.localId", ID);
+    localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
+    localStorage.setItem("belay.tools.v1", "{}");
+    const deleted = vi.fn(async () => true);
+    vi.stubGlobal("caches", { delete: deleted });
+    vi.stubGlobal("fetch", vi.fn());
+    launch();
+    await waitFor(() => expect(localStorage.getItem("belay.localErasing")).toBeNull());
+    expect(localStorage.getItem("belay.tools.v1")).toBeNull();
+    expect(deleted).toHaveBeenCalledWith("belay-media");
+  });
+
+  it("runs under the browser's erase lock", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      locks: {
+        request: (name: string, fn: () => Promise<unknown>) => {
+          asked.push(name);
+          return fn();
+        },
+      },
+    });
+    await sweepLocal();
+    expect(asked).toContain("belay.localErase");
+  });
+});
+
+describe("a local erase and the instance", () => {
+  it("forgets an instance, its token and its kept tap, so the relaunch shows the first screen", async () => {
+    asApp();
+    const forget = vi.fn(async () => {});
+    setNativeSession({ token: vi.fn(() => null), forget });
+    const id = await startLocal();
+    forget.mockClear();
+    writeInstance("https://belay.example.org");
+    const { keepConsent } = await import("@/lib/consent");
+    keepConsent("https://belay.example.org", 1, "2026-11-29T00:00:00.000Z");
+    expect(localStorage.getItem("belay.consent")).toContain("belay.example.org");
+    await forgetLocal(id);
+    expect(readInstance()).toBeNull();
+    expect(forget).toHaveBeenCalled();
+    expect(localStorage.getItem("belay.tokenForget")).toBeNull();
+    expect(localStorage.getItem("belay.consent") ?? "").not.toContain("belay.example.org");
   });
 });
 

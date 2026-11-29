@@ -260,6 +260,7 @@
     "deleteOpenTitle": "Finish your session first",
     "deleteOpenBody": "Finish or delete your current session, then delete your account.",
     "deleteOpenOk": "OK",
+    "opensBrowser": "(opens in your browser)",
     "accountGroup": "Account",
     "privacy": "Privacy",
     "accountFooter": "Withdrawing your consent means deleting your account.",
@@ -272,10 +273,12 @@
       "notice": "Your data stays on this phone: nothing is sent. Android does not back it up: export it to keep it.",
       "erase": "Erase this device’s data",
       "eraseTitle": "Erase all data on this device?",
-      "eraseBody": "Nothing can be recovered. Export it first to keep it. What Belay wrote to Health Connect stays there.",
+      "eraseBody": "Nothing can be recovered. Export your data first to keep it. What Belay wrote to Health Connect stays there.",
       "eraseConfirm": "Erase",
       "erasing": "Erasing…",
-      "eraseFailed": "Nothing was erased: this phone could not delete the data. It is all still here. Try again.",
+      "eraseFailed": "The erase did not finish: it will finish at the next launch.",
+      "unreadTitle": "Your sessions could not be checked",
+      "unreadBody": "Belay could not read your sessions, and a session in progress would be lost. Nothing is erased. Try again in a moment.",
       "openBody": "Finish or delete your current session, then erase the data."
     }
   },

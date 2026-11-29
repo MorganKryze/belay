@@ -1,6 +1,6 @@
 import { expect, type Page, type Request, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
-import { asAndroid } from "./native";
+import { asAndroid, INSTANCE, routeInstance } from "./native";
 
 test.use({ locale: "fr-FR" });
 
@@ -59,10 +59,10 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByText("Sur ce téléphone, sans serveur")).toBeVisible();
       await expect(page.getByText(NOTICE)).toBeVisible();
       await expect(page.getByRole("button", { name: "Connecter à un serveur" })).toBeVisible();
-      await expect(page.getByRole("link", { name: /^Confidentialité/ })).toHaveAttribute(
-        "href",
-        PRIVACY_MD,
-      );
+      const privacy = page.getByRole("link", { name: /^Confidentialité/ });
+      await expect(privacy).toHaveAttribute("href", PRIVACY_MD);
+      await expect(privacy).toHaveAccessibleName(/s’ouvre dans ton navigateur/);
+      await expect(privacy).not.toHaveAttribute("target", "_blank");
       // No instance's Compte: no sign-out, no account deletion.
       await expect(page.getByRole("button", { name: "Se déconnecter" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Supprimer mon compte" })).toHaveCount(0);
@@ -147,7 +147,7 @@ test("erasing removes the database, the tools' memory and the local id, then sho
   expect(sent).toHaveLength(0);
 });
 
-test("an erase that fails keeps everything and says so", async ({ page }) => {
+test("an erase that fails says it ends at the next launch, which finishes it", async ({ page }) => {
   await inLocalMode(page);
   await openSettings(page);
   await page.evaluate(() => {
@@ -157,14 +157,95 @@ test("an erase that fails keeps everything and says so", async ({ page }) => {
   });
   await eraseRow(page).click();
   await page
-    .getByRole("dialog", { name: "Effacer toutes les données de cet appareil ?" })
+    .getByRole("dialog", { name: "Effacer toutes les données de cet appareil\u202f?" })
     .getByRole("button", { name: "Effacer", exact: true })
     .click();
-  await expect(page.getByRole("alert").filter({ hasText: "Rien n’a été effacé" })).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "L’effacement n’a pas abouti" }),
+  ).toContainText("il se terminera au prochain lancement");
+  await page.goto("/");
+  await expect(welcome(page)).toBeVisible();
+  expect(await localDatabases(page)).toHaveLength(0);
+});
+
+test("the erase says it is working until the delete has landed", async ({ page }) => {
+  await inLocalMode(page);
+  await openSettings(page);
+  // A connection that ignores the delete's request holds it back, until the test lets go.
+  await page.evaluate(async () => {
+    const name = (await indexedDB.databases()).find((d) => d.name?.endsWith("@local"))!.name!;
+    const held = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open(name);
+      open.onsuccess = () => resolve(open.result);
+    });
+    (window as unknown as { letGo: () => void }).letGo = () => held.close();
+  });
+  await eraseRow(page).click();
+  await page
+    .getByRole("dialog", { name: "Effacer toutes les données de cet appareil\u202f?" })
+    .getByRole("button", { name: "Effacer", exact: true })
+    .click();
+  await expect(page.getByRole("status").filter({ hasText: "Effacement…" })).toBeVisible();
+  await page.waitForTimeout(2000);
+  await expect(page.getByRole("status").filter({ hasText: "Effacement…" })).toBeVisible();
   await expect(welcome(page)).toHaveCount(0);
-  expect(await page.evaluate(() => localStorage.getItem("belay.localId"))).not.toBeNull();
+  await page.evaluate(() => (window as unknown as { letGo: () => void }).letGo());
+  await expect(welcome(page)).toBeVisible({ timeout: 10_000 });
+});
+
+test("an erase after signing in from local mode leaves no instance, no token, and the first screen", async ({
+  page,
+}) => {
+  await routeInstance(page, {
+    "/api/instance": { json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1 } },
+    "/api/me": { json: { id: "u1", displayName: "Alex" } },
+    "POST /auth/native/token": { json: { token: "t1" } },
+  });
+  await asAndroid(page, { instance: null, authenticate: { url: "belay://auth?code=c1" } });
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Utilisation locale/ }).click();
+  await page.getByRole("button", { name: /^Pesée/ }).click();
+  const weigh = page.getByRole("dialog", { name: "Pesée" });
+  await weigh.getByRole("textbox", { name: "Poids" }).fill("72,4");
+  await weigh.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
+  await openSettings(page);
+  await page.getByRole("button", { name: "Connecter à un serveur" }).click();
+  await page.getByRole("textbox", { name: "Adresse de l’instance" }).fill(INSTANCE);
+  await page.getByRole("button", { name: "Continuer" }).click();
+  await page.getByRole("button", { name: "J’accepte" }).click();
+  // The sign-in starts the app again on its result.
+  await page.waitForURL((url) => url.pathname === "/");
+  await expect(page.locator(".launch")).toBeHidden();
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
+  // Signed in meanwhile: the token and the instance are kept, the store stays local.
+  expect(await page.evaluate(() => sessionStorage.getItem("belay.fake.token"))).toContain("t1");
+  await openSettings(page);
+  await eraseRow(page).click();
+  await page
+    .getByRole("dialog", { name: "Effacer toutes les données de cet appareil\u202f?" })
+    .getByRole("button", { name: "Effacer", exact: true })
+    .click();
+  await expect(welcome(page)).toBeVisible();
+  await page.reload();
+  await expect(welcome(page)).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("belay.fake.token"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("belay.instance"))).toBeNull();
+});
+
+test("the local Health page with the import on shows no error", async ({ page }) => {
+  await asAndroid(page, { instance: null, health: {} });
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Utilisation locale/ }).click();
+  await expect(page.getByRole("button", { name: /^Pesée/ })).toBeVisible();
+  await page.goto("/settings/health");
+  await expect(page.locator(".launch")).toBeHidden();
+  const on = page.getByRole("switch").first();
+  await on.click();
+  await expect(on).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText(/Une erreur|Something went wrong|Recharger/)).toHaveCount(0);
 });
 
 test("an open séance is finished or deleted before an erase", async ({ page }) => {

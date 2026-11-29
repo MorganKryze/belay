@@ -33,7 +33,8 @@ import type { PauseStops } from "@belay/shared/training/pause";
 import { BackLink, PageHeader } from "@/components/page-header";
 import { initialOf } from "@/components/avatar";
 import { ActionSheet } from "@/components/action-sheet";
-import { GroupedList, RowButton, RowLink, RowText } from "@/components/grouped-list";
+import { GroupedList, RowAnchor, RowButton, RowLink, RowText } from "@/components/grouped-list";
+import { forgetLocal } from "@/sync/local-account";
 import { MenuRow } from "@/components/menu-row";
 import { LOCALES, setLocale, type Locale } from "@/i18n";
 import { deleteAccount, logout } from "@/lib/api";
@@ -75,7 +76,7 @@ import { previewRestSound, readRestSound, setRestSound, type RestSound } from "@
 import { readTheme, setTheme, type Theme } from "@/lib/theme";
 import { readWeightUnit, setWeightUnit, type WeightUnit } from "@/lib/units";
 import { formatWeekday } from "@/lib/format";
-import { isNative, platformName } from "@/lib/platform";
+import { isNative, opensInBrowser, platformName } from "@/lib/platform";
 import { useToday } from "@/lib/today";
 import { DataGroup, exportAccount } from "./settings/data-group";
 import { APP_VERSION, releaseUrl } from "@/lib/version";
@@ -310,13 +311,20 @@ export function Settings() {
         {account.kind === "open" &&
           (account.local ? (
             <Suspense fallback={null}>
-              <LocalAccountGroup account={account} />
+              <LocalAccountGroup account={account} erase={account.erase} />
             </Suspense>
           ) : (
             <OpenAccountSettings account={account} />
           ))}
         {/* The local database never opened, so what is still waiting is unknown. */}
-        {account.kind === "unavailable" && <SignOutGroup pending={null} />}
+        {account.kind === "unavailable" &&
+          (account.local ? (
+            <Suspense fallback={null}>
+              <LocalAccountGroup account={null} erase={() => forgetLocal(account.user.id)} />
+            </Suspense>
+          ) : (
+            <SignOutGroup pending={null} />
+          ))}
         <VersionLine />
       </div>
     </section>
@@ -612,14 +620,26 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
         footer={<span className="block w-fit bg-background">{t("settings.accountFooter")}</span>}
       >
         <RowText icon={Server} label={host} detail={account.user.displayName} />
-        <RowLink
-          to="/privacy"
-          target="_blank"
-          rel="noopener noreferrer"
-          icon={Hand}
-          label={t("settings.privacy")}
-          aria-label={`${t("settings.privacy")} ${t("settings.newTab")}`}
-        />
+        {opensInBrowser() ? (
+          // The instance's own page, handed by the app to the system's browser.
+          <RowAnchor
+            href={new URL("/privacy", origin).href}
+            rel="noopener noreferrer"
+            icon={Hand}
+            label={t("settings.privacy")}
+            trailing="external"
+            aria-label={`${t("settings.privacy")} ${t("settings.opensBrowser")}`}
+          />
+        ) : (
+          <RowLink
+            to="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            icon={Hand}
+            label={t("settings.privacy")}
+            aria-label={`${t("settings.privacy")} ${t("settings.newTab")}`}
+          />
+        )}
       </GroupedList>
       {signOut}
       {/* Its own red row, after the sign-out: the two destructive actions stand apart. */}

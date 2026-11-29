@@ -13,27 +13,35 @@ import { type OpenAccount, useHistory } from "@/sync/account";
 
 // The project's own text, the one local mode answers to: no instance is involved.
 const PRIVACY_TEXT = "https://github.com/MorganKryze/belay/blob/main/PRIVACY.md";
-// Set when an erase failed, read after the restart that reopens the store.
-const ERASE_FAILED = "belay.localEraseFailed";
 
 const onServerStep = () => (history.state as { server?: unknown } | null)?.server === true;
 
-export function LocalAccountGroup({ account }: { account: OpenAccount }) {
+// `account` is null when this device's store never opened: there is no séance it could lose, and
+// erasing is the way out.
+export function LocalAccountGroup({
+  account,
+  erase: eraseStore,
+}: {
+  account: OpenAccount | null;
+  erase: () => Promise<void>;
+}) {
   const { t } = useTranslation();
   const [server, setServer] = useState(onServerStep);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Kept until the person tries again: Réglages can mount twice as the store opens.
-  const [failed, setFailed] = useState(() => sessionStorage.getItem(ERASE_FAILED) !== null);
+  const [failed, setFailed] = useState(false);
   const connectRow = useRef<HTMLButtonElement>(null);
   const eraseRow = useRef<HTMLButtonElement>(null);
   const past = useHistory(account);
-  // Unknown until the history is read: the sheet waits rather than guess.
-  const open =
-    past.failureCount > 0
+  // Unknown until the history is read: the sheet waits rather than guess. A read that fails
+  // refuses the erase: a séance it could not see might be open.
+  const open: boolean | "unread" | undefined =
+    account === null
       ? false
-      : past.data &&
-        openWorkout(past.data.workouts, { sets: past.data.sets, now: new Date() }) !== null;
+      : past.failureCount > 0
+        ? "unread"
+        : past.data &&
+          openWorkout(past.data.workouts, { sets: past.data.sets, now: new Date() }) !== null;
 
   useEffect(() => {
     // The system's Back from the address returns to Réglages, on the row that opened it.
@@ -53,12 +61,12 @@ export function LocalAccountGroup({ account }: { account: OpenAccount }) {
   async function erase() {
     setBusy(true);
     try {
-      await account.erase();
+      await eraseStore();
     } catch (error) {
       console.error("local: erase failed:", error instanceof Error ? error.name : "unknown");
-      // The store is whole and its id kept: the app starts again on it and says so.
-      sessionStorage.setItem(ERASE_FAILED, "1");
-      location.replace("/settings");
+      // The mark stays: the store never reopens, and the next launch finishes the erase.
+      setBusy(false);
+      setFailed(true);
       return;
     }
     // Erased: the app starts again, with no account, on its first screen.
@@ -98,12 +106,13 @@ export function LocalAccountGroup({ account }: { account: OpenAccount }) {
           }}
         />
         <RowAnchor
+          // No new tab: the app hands a page off its own origin to the system's browser.
           href={PRIVACY_TEXT}
-          target="_blank"
           rel="noopener noreferrer"
           icon={Hand}
           label={t("settings.privacy")}
-          aria-label={`${t("settings.privacy")} ${t("settings.newTab")}`}
+          trailing="external"
+          aria-label={`${t("settings.privacy")} ${t("settings.opensBrowser")}`}
         />
       </GroupedList>
       <div className="mt-6">
@@ -114,7 +123,6 @@ export function LocalAccountGroup({ account }: { account: OpenAccount }) {
             label={t("settings.local.erase")}
             disabled={busy}
             onClick={() => {
-              sessionStorage.removeItem(ERASE_FAILED);
               setFailed(false);
               setAsking(true);
             }}
@@ -130,6 +138,14 @@ export function LocalAccountGroup({ account }: { account: OpenAccount }) {
         <p role="alert" className="px-4 text-body">
           {t("settings.local.eraseFailed")}
         </p>
+      )}
+      {asking && open === "unread" && (
+        <ActionSheet
+          title={t("settings.local.unreadTitle")}
+          body={t("settings.local.unreadBody")}
+          cancel={t("settings.deleteOpenOk")}
+          onClose={() => setAsking(false)}
+        />
       )}
       {asking && open === true && (
         <ActionSheet

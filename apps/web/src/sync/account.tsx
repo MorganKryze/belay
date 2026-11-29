@@ -63,7 +63,8 @@ export type Account =
   // deleted: the account was deleted on the server, and this device's copy erased.
   | { kind: "signed-out"; unreachable: boolean; deleted?: true }
   | OpenAccount
-  | { kind: "unavailable"; user: LastUser }; // this browser refused to open the local database
+  // this browser refused to open the local database; local: it is this device's local store
+  | { kind: "unavailable"; user: LastUser; local?: true };
 
 // A local account has nothing to sync: its engine is always idle and never sends, so the screens
 // that schedule or refresh a sync work as signed in.
@@ -222,16 +223,17 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             document.removeEventListener("visibilitychange", onVisible);
             db.close();
           };
-          // Every tab is told first, as for an instance's erase, so none reopens the store.
+          // This tab's connection closes first, the other tabs' as the delete asks them to; the
+          // store is never reopened, a failed delete included (its mark stays for the sweep).
+          // Only once the delete has landed does this tab read erased and the others hear it.
           const eraseLocal = async () => {
+            cancelled = true;
+            close();
+            await forgetLocal(userId);
+            setErased(userId);
             const told = channel();
             told?.postMessage({ deleted: userId });
             told?.close();
-            cancelled = true;
-            close();
-            setErased(userId);
-            await forgetLocal(userId);
-            await forgetDeviceLeftovers();
           };
           setOpened({ userId, db, engine: localEngine(), erase: eraseLocal, local: true });
           return;
@@ -312,7 +314,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   else if (!user)
     account = me.isPending ? { kind: "loading" } : { kind: "signed-out", unreachable: me.isError };
   else if (opened?.userId !== user.id) account = { kind: "loading" };
-  else if (!("db" in opened)) account = { kind: "unavailable", user };
+  else if (!("db" in opened))
+    account = { kind: "unavailable", user, ...(user.id === localId && { local: true }) };
   else
     account = {
       kind: "open",

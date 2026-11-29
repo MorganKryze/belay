@@ -1,6 +1,7 @@
 import { newId } from "@belay/shared";
 import { deleteDB } from "idb";
-import { writeMedia } from "@/lib/media-flag";
+import { forgetConsent } from "@/lib/consent";
+import { MEDIA_CACHE, writeMedia } from "@/lib/media-flag";
 import {
   clearTokenForget,
   LOCAL_ERASING_KEY,
@@ -9,7 +10,7 @@ import {
   readLocalId,
   readMarkedLocal,
 } from "@/lib/local-mode";
-import { forgetInstance, isNative, nativeSession } from "@/lib/platform";
+import { forgetInstance, isNative, nativeSession, readInstance } from "@/lib/platform";
 import { clearLastUser } from "./last-user";
 
 export { readLocalId };
@@ -64,31 +65,51 @@ function writeMarked(ids: readonly string[]): void {
   else localStorage.setItem(LOCAL_ERASING_KEY, JSON.stringify(ids));
 }
 
-// Removes one marked store, then its mark. The id, if still kept, goes before the store.
+// What an erased local account leaves besides its store: the tools' memory, the loops seen, and
+// any instance this device met meanwhile (its address, its token, a tap kept on its notice), so
+// the relaunch shows the first screen, never that instance's account.
+const TOOL_STATE_KEY = "belay.tools.v1";
+async function forgetLeftovers(): Promise<void> {
+  localStorage.removeItem(TOOL_STATE_KEY);
+  try {
+    await caches.delete(MEDIA_CACHE);
+  } catch {
+    // No Cache Storage: no loops kept.
+  }
+  const origin = readInstance();
+  if (origin !== null) forgetConsent(origin);
+  forgetInstance();
+  clearLastUser();
+  await forgetToken();
+}
+
+// Removes one marked store and all it leaves, then its mark. The id, if still kept, goes first.
+// A delete the browser refuses keeps the mark: the next launch's sweep tries again.
 async function removeMarked(id: string): Promise<void> {
   if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
   await deleteDB(localDbName(id));
+  await forgetLeftovers();
   writeMarked(readMarkedLocal().filter((m) => m !== id));
 }
 
-// Erases the local store: marked, the id dropped, then removed; a kill midway is finished by the
-// next launch's sweep.
+// One erase or sweep at a time across the tabs, under the browser's lock where it has one.
+function underEraseLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  return locks ? locks.request("belay.localErase", fn) : fn();
+}
+
+// Erases the local store: marked, the id dropped, then removed with what it leaves; a kill or a
+// refused delete midway is finished by the next launch's sweep, and the store never reopens.
 // `id` is the erasing account's own: an id kept by then for another one stays.
-// A delete the browser refuses leaves the store whole: its mark goes and its id comes back, so
-// nothing is lost and the person can try again.
 export async function forgetLocal(id: string): Promise<void> {
-  writeMarked([...readMarkedLocal(), id]);
-  try {
-    await removeMarked(id);
-  } catch (error) {
-    writeMarked(readMarkedLocal().filter((m) => m !== id));
-    if (localStorage.getItem(LOCAL_ID_KEY) === null) localStorage.setItem(LOCAL_ID_KEY, id);
-    throw error;
-  }
+  writeMarked([...new Set([...readMarkedLocal(), id])]);
+  await underEraseLock(() => removeMarked(id));
 }
 
 // At launch, before any store opens: finishes the erases a kill or a failure cut short. An
 // unmarked store always stays.
-export async function sweepLocal(): Promise<void> {
-  for (const id of readMarkedLocal()) await removeMarked(id);
+export function sweepLocal(): Promise<void> {
+  return underEraseLock(async () => {
+    for (const id of readMarkedLocal()) await removeMarked(id);
+  });
 }
