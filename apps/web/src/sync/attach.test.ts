@@ -643,8 +643,12 @@ describe("the launch's resume", () => {
     return forget;
   };
   const answering = (sync: () => Response) => {
-    const spy = vi.fn(async (url: unknown, _init?: RequestInit) =>
-      String(url).endsWith("/auth/logout") ? new Response(null, { status: 204 }) : sync(),
+    const spy = vi.fn(async (url: unknown, init?: RequestInit) =>
+      String(url).endsWith("/auth/logout") && init?.method === "POST"
+        ? new Response(null, { status: 204 })
+        : String(url).endsWith("/api/sync")
+          ? sync()
+          : new Response(null, { status: 404 }),
     );
     vi.stubGlobal("fetch", spy);
     return spy;
