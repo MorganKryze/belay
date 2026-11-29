@@ -6,7 +6,9 @@ import XCTest
 /// `BELAY_DEMO_CAPTURE=1` in the runner's environment (`TEST_RUNNER_BELAY_DEMO_CAPTURE=1` through
 /// xcodebuild); anywhere else every method skips, so a full run of the suite takes no pictures.
 /// The capture script sets the simulator's appearance before each run: `XCUIDevice` alone leaves
-/// the app light.
+/// the app light. The app runs in English, and the walk finds each element by its accessibility
+/// identifier, or by its place where the system draws it (the tab bar, the segments), never by
+/// its words.
 @MainActor
 final class DemoCaptureTests: XCTestCase {
     /// Wednesday 7 October 2026, 17:30, the clock the web pictures stand on too.
@@ -24,7 +26,7 @@ final class DemoCaptureTests: XCTestCase {
     private func launch(_ fixture: String, _ appearance: XCUIDevice.Appearance, extra: [String] = []) -> XCUIApplication {
         XCUIDevice.shared.appearance = appearance
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture] + extra
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-BelayFixture", fixture] + extra
         if fixture == "demo" { app.launchArguments += ["-BelayNow", Self.now] }
         app.launchFixture()
         return app
@@ -47,9 +49,21 @@ final class DemoCaptureTests: XCTestCase {
         appearance == .dark ? "dark" : "light"
     }
 
-    /// Accueil's Reprendre opens the cover, tapped again only while the cover has not come.
+    /// The tab at `index` in the bar, Home 0 to Tools 3: its title is the system's to draw.
+    private func tab(_ app: XCUIApplication, _ index: Int) {
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 10), "the tab bar shows")
+        bar.buttons.element(boundBy: index).tap()
+    }
+
+    /// Waits for the element `id`, the sign a page has opened.
+    private func expect(_ app: XCUIApplication, _ id: String, _ what: String, timeout: TimeInterval = 10) {
+        XCTAssertTrue(element(app, id).waitForExistence(timeout: timeout), what)
+    }
+
+    /// Home's Resume opens the cover, tapped again only while the cover has not come.
     private func openCover(_ app: XCUIApplication) {
-        let resume = app.buttons["Reprendre"]
+        let resume = element(app, "day-card-action")
         let clock = element(app, "session-clock")
         XCTAssertTrue(resume.waitForExistence(timeout: 10), "the session is open")
         let deadline = Date.now.addingTimeInterval(10)
@@ -60,31 +74,35 @@ final class DemoCaptureTests: XCTestCase {
         XCTAssertTrue(clock.exists, "the cover shows")
     }
 
-    /// Accueil, the program, the history, Corps, Outils and Réglages of the demo account.
+    /// Home, the program, the history, Body, Tools and Settings of the demo account.
     private func pages(_ appearance: XCUIDevice.Appearance) {
         let suffix = name(appearance)
         let app = launch("demo", appearance)
-        XCTAssertTrue(app.buttons["Voir la séance"].waitForExistence(timeout: 15), "Accueil shows the day's session")
+        expect(app, "day-card-action", "Home shows the day's session", timeout: 15)
         snap("home", suffix)
 
-        app.tab("Séances")
+        tab(app, 1)
         let segments = app.segmentedControls.firstMatch
-        XCTAssertTrue(segments.waitForExistence(timeout: 5), "Séances shows its segments")
-        segments.buttons["Programme"].tap()
+        XCTAssertTrue(segments.waitForExistence(timeout: 5), "Sessions shows its segments")
+        // Program, History, Exercises, in that order.
+        segments.buttons.element(boundBy: 0).tap()
         snap("program", suffix)
-        segments.buttons["Historique"].tap()
+        segments.buttons.element(boundBy: 1).tap()
         snap("history", suffix)
 
-        app.tab("Corps")
-        XCTAssertTrue(app.navigationBars["Corps"].waitForExistence(timeout: 5), "Corps opens")
+        tab(app, 2)
+        expect(app, "corps-add", "Body opens")
         snap("body", suffix)
 
-        app.tab("Outils")
-        XCTAssertTrue(app.navigationBars["Outils"].waitForExistence(timeout: 5), "Outils opens")
+        tab(app, 3)
+        expect(app, "tool-row-one-rep-max", "Tools opens")
         snap("tools", suffix)
 
-        app.tab("Accueil")
-        app.openReglages()
+        tab(app, 0)
+        let settings = element(app, "settings")
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "Home leads to Settings")
+        settings.tap()
+        expect(app, "reglages-profile", "Settings opens")
         snap("settings", suffix)
     }
 
@@ -99,9 +117,10 @@ final class DemoCaptureTests: XCTestCase {
         snap("session", suffix)
     }
 
-    /// The summary of a session done: every set logged, a record over yesterday's.
+    /// The summary of a session done: started 55 minutes back, every set logged, a record over
+    /// yesterday's.
     private func summary(_ appearance: XCUIDevice.Appearance) {
-        let app = launch("finished", appearance)
+        let app = launch("demoFinished", appearance)
         openCover(app)
         app.finishSession()
         snap("summary", name(appearance))
@@ -121,11 +140,11 @@ final class DemoCaptureTests: XCTestCase {
         summary(.dark)
     }
 
-    /// Accueil and the session at a large accessibility text size, in light.
+    /// Home and the session at a large accessibility text size, in light.
     func testLargeText() throws {
         try gate()
         let app = launch("demo", .light, extra: Self.largeText)
-        XCTAssertTrue(app.buttons["Voir la séance"].waitForExistence(timeout: 15), "Accueil shows the day's session")
+        expect(app, "day-card-action", "Home shows the day's session", timeout: 15)
         snap("home", "large")
         session(.light, suffix: "large", extra: Self.largeText)
     }

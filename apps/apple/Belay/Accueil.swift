@@ -330,6 +330,7 @@ struct DayCard: View {
                 .monospacedDigit()
                 .padding(.top, 4)
             PrimaryButton(title: button, action: action)
+                .accessibilityIdentifier("day-card-action")
                 .padding(.top, width == .regular ? 36 : 22)
         }
         // At the top the zoom source's corner clips the card: 12 keeps the label clear of its radius.

@@ -4,9 +4,10 @@
 #   pnpm demo:capture:ios
 #
 # Creates a simulator of its own (deleted at the end), builds the app and its UI tests once, then
-# runs only DemoCaptureTests with BELAY_DEMO_CAPTURE=1: it walks Accueil, the program, the history,
-# Corps, Outils, Réglages, a session with its rest running and a summary, in light and dark, and
-# Accueil and the session once at a large text size. The screenshots it keeps are exported from the
+# runs only DemoCaptureTests with BELAY_DEMO_CAPTURE=1: it walks Home, the program, the history,
+# Body, Tools, Settings, a session with its rest running and a summary, in light and dark, and
+# Home and the session once at a large text size. The simulator and the app both run in English
+# (United States). The screenshots it keeps are exported from the
 # result bundle into docs/media/ as iphone-<screen>-<light|dark|large>.png. A clip of a session is
 # recorded from the simulator meanwhile (iphone-clip.gif and .mp4), then the hero and the social
 # preview are composed again from the new pictures.
@@ -40,7 +41,19 @@ cleanup() {
 trap cleanup EXIT
 xcrun simctl boot "$UDID"
 xcrun simctl bootstatus "$UDID" -b >/dev/null
-xcrun simctl status_bar "$UDID" override --time 17:30 --batteryState charged --batteryLevel 100 \
+# English and the US region for the whole simulator, read at the next boot. The simulator takes
+# the Mac's 24-hour clock unless told otherwise: a US phone writes 5:30.
+sim_default() { xcrun simctl spawn "$UDID" defaults write -g "$@"; }
+sim_default AppleLanguages -array en
+sim_default AppleLocale -string en_US
+sim_default AppleICUForce24HourTime -bool false
+sim_default AppleICUForce12HourTime -bool true
+xcrun simctl shutdown "$UDID"
+xcrun simctl boot "$UDID"
+xcrun simctl bootstatus "$UDID" -b >/dev/null
+# The demo account's clock, 17:30 here, given as the instant it is: a bare time is written 24-hour.
+at="$(date -j -f "%Y-%m-%d %H:%M:%S" "2026-10-07 17:30:00" +%s)"
+xcrun simctl status_bar "$UDID" override --time "$(date -u -r "$at" +%Y-%m-%dT%H:%M:%S.000Z)" --batteryState charged --batteryLevel 100 \
   --cellularBars 4 --wifiBars 3
 
 xcode() {

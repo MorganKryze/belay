@@ -73,8 +73,10 @@ import WebKit
 /// answer while the versions match. `signedOut` keeps no session, the instance's address in the field.
 ///
 /// `demo` is the README's account, « Demo »: `weeks`' sessions and `trend`'s body together, with
-/// a full profile, a climb two days back and today's steps, for the pictures `DemoCaptureTests`
-/// takes. Every figure in it is made up.
+/// a full profile, its supplements named in English, a climb two days back and today's steps, for
+/// the pictures `DemoCaptureTests` takes; `demoFinished` is `finished` for them, started 55 minutes
+/// back so its summary has a duration. Every figure in them is made up. In both the sync lands
+/// with nothing new, so the instance reads as reached and nothing waits to be sent.
 ///
 /// `-BelayWatch installed|none` stands a recording link in for the paired watch, with Belay on it
 /// or not; without it the fixture has no watch. Its probes say what the watch was last told,
@@ -96,6 +98,7 @@ enum Fixture {
 
     static func account() -> AccountModel? {
         guard let mode = UserDefaults.standard.string(forKey: "BelayFixture") else { return nil }
+        let demo = mode.hasPrefix("demo")
         guard let defaults = UserDefaults(suiteName: "belay.fixture"), let url = URL(string: origin) else {
             preconditionFailure("the fixture's defaults do not open")
         }
@@ -133,8 +136,10 @@ enum Fixture {
             if openModes.contains(mode) {
                 // Through the same start and actions a tap makes, so the store holds what the app writes.
                 let store = try AccountStore.open(userId: userId, origin: url, in: folder)
-                // `pausedLong` starts 75 minutes back, so its pause stands past the hour.
-                let startedAt = mode == "pausedLong" ? Date.now.addingTimeInterval(-75 * 60) : Date.now
+                // `pausedLong` starts 75 minutes back, so its pause stands past the hour;
+                // `demoFinished` 55, a session's usual length.
+                let back: Double = mode == "pausedLong" ? 75 : mode == "demoFinished" ? 55 : 0
+                let startedAt = Date.now.addingTimeInterval(-back * 60)
                 let id = try TrainingModel(store: store, didWrite: {}, now: { startedAt }, timeZone: .current).start()
                 let model = TrainingModel(store: store, didWrite: {}, now: Date.init, timeZone: .current)
                 if mode != "running" { try doneYesterday(like: id, in: store) }
@@ -150,7 +155,7 @@ enum Fixture {
                 try session.keep(origin: origin, token: "fixture-token")
                 if mode != "refusedAtOpen" {
                     session.remember(
-                        userId: userId, displayName: mode == "demo" ? "Demo" : "Ada", media: mode != "mediaStale")
+                        userId: userId, displayName: demo ? "Demo" : "Ada", media: mode != "mediaStale")
                 }
                 // A session from before the instance named its owner: `/api/me` names Ada.
                 if mode == "unnamed" { defaults.removeObject(forKey: "belay.userName") }
@@ -161,7 +166,8 @@ enum Fixture {
         let health = UserDefaults.standard.string(forKey: "BelayHealth")
         let api = apiVersion()
         let client = FixtureClient(
-            refusesSync: mode == "expired", refusesMe: mode == "refusedAtOpen", answersSync: health == "allowed" || api.set, api: api.version,
+            refusesSync: mode == "expired", refusesMe: mode == "refusedAtOpen",
+            answersSync: health == "allowed" || api.set || demo, api: api.version,
             loops: FixtureLoops(mode: mode))
         let loops = loopsFolder
         let watch: any WatchPublishing = recordedWatch ?? NoWatch()
@@ -222,7 +228,7 @@ enum Fixture {
 
     private static let openModes: Set = [
         "running", "history", "finished", "warmups", "timed", "group", "lastSet", "twoLeft", "exerciseEnd", "paused",
-        "pausedLong", "lockLogged", "restEnding", "workSet", "full",
+        "pausedLong", "lockLogged", "restEnding", "workSet", "full", "demoFinished",
     ]
 
     private static let dayModes: Set = [
@@ -358,10 +364,12 @@ enum Fixture {
             }
             try actions.measure(date: addDays(today, -3), waist: .set(84.5), neck: .clear, hip: .clear)
             try actions.intake(date: today, kcal: .set(1850), protein: .set(128))
+            // The README's pictures are in English, the other modes in French.
+            let english = mode == "demo"
             let supplements: [[String: Any]] = [
-                ["id": creatineId, "name": "Créatine", "nameAt": "2026-01-01T00:00:00.000Z", "kind": "creatine", "removed": false],
+                ["id": creatineId, "name": english ? "Creatine" : "Créatine", "nameAt": "2026-01-01T00:00:00.000Z", "kind": "creatine", "removed": false],
                 [
-                    "id": "00000000-0000-7000-8000-0000000000d2", "name": "Vitamine D", "nameAt": "2026-01-01T00:00:00.000Z",
+                    "id": "00000000-0000-7000-8000-0000000000d2", "name": english ? "Vitamin D" : "Vitamine D", "nameAt": "2026-01-01T00:00:00.000Z",
                     "kind": "other", "removed": false,
                 ],
             ]
@@ -539,7 +547,7 @@ enum Fixture {
     /// The open session brought to the mode's state, through the session's actions.
     private static func prepare(_ mode: String, model: TrainingModel, store: AccountStore, workoutId: String) throws {
         switch mode {
-        case "finished":
+        case "finished", "demoFinished":
             try passWarmups(model)
             var logged: SetChange?
             try model.act {
@@ -1165,7 +1173,7 @@ private nonisolated struct FixtureClient: HTTPClient {
             answer = "{}"
             status = 401
         case "/api/me":
-            let name = UserDefaults.standard.string(forKey: "BelayFixture") == "demo" ? "Demo" : "Ada"
+            let name = UserDefaults.standard.string(forKey: "BelayFixture")?.hasPrefix("demo") == true ? "Demo" : "Ada"
             answer = #"{"id":"\#(Fixture.userId)","displayName":"\#(name)","media":true}"#
         case "/auth/logout": answer = "{}"
         default: throw URLError(.notConnectedToInternet)
