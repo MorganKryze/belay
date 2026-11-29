@@ -89,7 +89,9 @@ const smallTargets = (page: Page) =>
           [...line.childNodes].some(
             (n) => n !== el && n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== "",
           );
-        return !inText && (box.width < 44 || box.height < 44);
+        // To the hundredth: a box placed at a fractional offset measures 43.99997 for its 44 px.
+        const under = (size: number) => Math.round(size * 100) / 100 < 44;
+        return !inText && (under(box.width) || under(box.height));
       })
       .map((el) => {
         const box = (

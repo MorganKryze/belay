@@ -229,7 +229,7 @@ describe("deleting an account", () => {
     for (const [table, n] of Object.entries(before)) expect(n, table).toBeGreaterThan(0);
     for (const [table, n] of Object.entries(keptBefore)) expect(n, table).toBeGreaterThan(0);
 
-    expect((await gone.phone.call("/api/me/delete", {})).status).toBe(204);
+    expect((await gone.phone.call("/api/me/delete", { account: gone.user })).status).toBe(204);
 
     for (const [table, n] of Object.entries(await countsOf(gone.user))) expect(n, table).toBe(0);
     expect(await dumpOf(kept.user)).toEqual(keptRows);
@@ -422,7 +422,7 @@ describe("deleting an account", () => {
     const res = await app.request("/api/me/delete", {
       method: "POST",
       headers: { cookie: `${SESSION_COOKIE}=${token}`, "content-type": "application/json" },
-      body: "{}",
+      body: JSON.stringify({ account: user }),
     });
     expect(res.status).toBe(204);
     const cleared = res.headers.getSetCookie().filter((c) => c.startsWith(`${SESSION_COOKIE}=`));
@@ -433,7 +433,7 @@ describe("deleting an account", () => {
   it("tells the account's other devices 410 account_deleted, from a table that names no one", async () => {
     const { user, phone } = await account("delete-410");
     const tablet = await device(user);
-    expect((await phone.call("/api/me/delete", {})).status).toBe(204);
+    expect((await phone.call("/api/me/delete", { account: user })).status).toBe(204);
     for (const path of ["/api/me", "/api/sync"]) {
       const res = await tablet.call(
         path,
@@ -457,7 +457,7 @@ describe("deleting an account", () => {
   it("purges an ended token once it would have expired", async () => {
     const { user, phone } = await account("delete-purge");
     const tablet = await device(user);
-    expect((await phone.call("/api/me/delete", {})).status).toBe(204);
+    expect((await phone.call("/api/me/delete", { account: user })).status).toBe(204);
     const ended = [phone.token, tablet.token].map((t) => hashToken(t, cfg.tokenHashKey));
     await owner.execute(
       sql`update ended_sessions set expires_at = now() - interval '1 second'
@@ -473,10 +473,44 @@ describe("deleting an account", () => {
     expect(row!.n).toBe(0);
   });
 
+  it("refuses a request naming another account, or none, before anything is deleted", async () => {
+    const a = await account("delete-named-a");
+    const b = await account("delete-named-b");
+    // Every row but the session's, whose last use each request slides.
+    const rows = async () => ({ ...(await dumpOf(b.user)), sessions: undefined });
+    const bRows = await rows();
+    const other = await b.phone.call("/api/me/delete", { account: a.user });
+    expect(other.status).toBe(409);
+    expect(await other.json()).toEqual({ error: "wrong_account" });
+    expect((await b.phone.call("/api/me/delete", {})).status).toBe(400);
+    expect(await rows()).toEqual(bRows);
+    expect((await b.phone.call("/api/me")).status).toBe(200);
+  });
+
+  // A body of `bytes` bytes once serialised, the pad filling what the account leaves.
+  const sized = (user: string, bytes: number) => {
+    const bare = JSON.stringify({ account: user, pad: "" }).length;
+    return { account: user, pad: "x".repeat(bytes - bare) };
+  };
+
+  it("refuses a body one byte over 1 KiB with 413, and deletes nothing", async () => {
+    const c = await account("delete-large");
+    const res = await c.phone.call("/api/me/delete", sized(c.user, 1025));
+    expect(res.status).toBe(413);
+    expect((await c.phone.call("/api/me")).status).toBe(200);
+    for (const [table, n] of Object.entries(await countsOf(c.user)))
+      expect(n, table).toBeGreaterThan(0);
+  });
+
+  it("accepts a body of exactly 1 KiB", async () => {
+    const c = await account("delete-at-limit");
+    expect((await c.phone.call("/api/me/delete", sized(c.user, 1024))).status).toBe(204);
+  });
+
   it("opens no session for an account deleted after its sign-in code was issued", async () => {
     const user = await upsertUser(db, { issuer, sub: "delete-code", displayName: "C" });
     const phone = await device(user);
-    expect((await phone.call("/api/me/delete", {})).status).toBe(204);
+    expect((await phone.call("/api/me/delete", { account: user })).status).toBe(204);
     expect(await createSession(db, hashToken(newSessionToken(), cfg.tokenHashKey), user, 30)).toBe(
       false,
     );
@@ -551,7 +585,7 @@ describe("a sign-in code issued before the account was deleted", () => {
       sql`select id from users where oidc_sub = ${sub}`,
     );
     const phone = await device(row!.id);
-    expect((await phone.call("/api/me/delete", {})).status).toBe(204);
+    expect((await phone.call("/api/me/delete", { account: row!.id })).status).toBe(204);
     const redeemed = await native.request("/auth/native/token", {
       method: "POST",
       headers: { "content-type": "application/json", origin: "https://localhost" },

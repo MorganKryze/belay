@@ -5,6 +5,7 @@ import { EMPTY_PROFILE, type Profile } from "@belay/shared/body/profile";
 import { isCreatineName } from "@belay/shared/body/supplements";
 import { DEFAULT_TARGET, type TargetRange } from "@belay/shared/body/target";
 import type { Weighing } from "@belay/shared/body/weighings";
+import type { ExportRows } from "@belay/shared/sync/export/changes";
 import { isNewer, mergeSlotInBatch } from "@belay/shared/sync/merge";
 import type {
   ActiveProgramRow,
@@ -144,10 +145,11 @@ export const accountDbName = (userId: string) =>
   isNative() ? `belay.${userId}@${readInstance() ?? ""}` : `belay.${userId}`;
 
 // `onLost` fires when this connection is gone for good (closed for another tab's schema upgrade,
-// or terminated by the browser): every call on the handle would throw, so the caller reopens.
+// or terminated by the browser): every call on the handle would throw, so the caller reopens,
+// unless `deleted`: another tab is erasing the database, and reopening would create it again.
 export async function openAccountDb(
   userId: string,
-  { onLost }: { onLost?: () => void } = {},
+  { onLost }: { onLost?: (lost?: { deleted: true }) => void } = {},
 ): Promise<AccountDb> {
   return openDB<BelaySchema>(accountDbName(userId), 5, {
     // Each step adds stores and keeps every value and the queue of the earlier versions. A tab
@@ -203,7 +205,7 @@ export async function openAccountDb(
     // A future schema bump in another tab must not hang on this connection.
     blocking(_current, _blocked, event) {
       (event.target as IDBDatabase).close();
-      onLost?.();
+      onLost?.(event.newVersion === null ? { deleted: true } : undefined);
     },
     // The browser may terminate the connection (storage cleared, disk pressure).
     terminated() {
@@ -429,8 +431,8 @@ async function applyLocal(
         await store.put({
           ...(row ?? {
             id: change.id,
-            // From the first name, as the server decides it (§6).
-            kind: isCreatineName(change.value) ? "creatine" : "other",
+            // From the first name, unless the change says otherwise, as the server decides it.
+            kind: (change.creatine ?? isCreatineName(change.value)) ? "creatine" : "other",
             removed: false,
             removedAt: null,
           }),
@@ -739,6 +741,111 @@ export async function recordChanges(
     if (active === null) await tx.objectStore("activeSession").delete("current");
     else if (active) await tx.objectStore("activeSession").put(active, "current");
   });
+}
+
+// What an import would do: the changes it writes and those the merge refuses, a rep range or
+// warm-ups written for another measure than the slot's. A refusal is left out, never queued, and
+// the rest still lands.
+// `entries`: what was written, counted as the queue counts entries (a session with its sets is one).
+export type Imported = { written: number; refused: number; entries: number };
+
+// An import or an attach: changes that carry their own times, from a file or another store. In
+// one write, all or none; each goes through the same merge as a local write, but only where it is
+// later than what this store holds, so an older file never replaces a later value and a second
+// import queues nothing. A start keeps the name it was saved with. No day is checked against this
+// device's date: the file was read whole before, and imports what its preview showed. With `dry`,
+// nothing is kept: the preview's counts.
+export async function importChanges(
+  db: AccountDb,
+  changes: readonly Change[],
+  { dry = false }: { dry?: boolean } = {},
+): Promise<Imported> {
+  if (!changes.every(isValidChange)) throw new RangeError("invalid change");
+  const counts: Imported = { written: 0, refused: 0, entries: 0 };
+  const entries = new Set<string>();
+  const rollback = new Error("dry run");
+  try {
+    await write(db, async (tx) => {
+      const batch: BatchTimes = new Set();
+      for (const change of changes) {
+        if (!isNewer(change.at, await localAt(tx, change))) continue;
+        const outcome =
+          change.kind === "program" ||
+          change.kind === "programSession" ||
+          change.kind === "programSlot"
+            ? await applyProgram(tx, change, batch)
+            : await applyLocal(tx, change, batch);
+        if (outcome === null) counts.refused++;
+        if (outcome === null || outcome === "kept") continue;
+        await tx.objectStore("outbox").add({ change });
+        counts.written++;
+        entries.add(entryOf(change));
+      }
+      counts.entries = entries.size;
+      if (dry) throw rollback;
+    });
+  } catch (error) {
+    if (error !== rollback) throw error;
+  }
+  return counts;
+}
+
+// Every record of the store, as an export writes it; no device state (queue, open session).
+export const readExportRows = async (db: AccountDb) => (await readExportState(db)).rows;
+
+// The rows and the count of changes still queued, read together: a send in between cannot make
+// a file look complete.
+export async function readExportState(
+  db: AccountDb,
+): Promise<{ rows: ExportRows; queued: number; lastSync: string | null }> {
+  const tx = db.transaction(ALL);
+  const queued = tx.objectStore("outbox").count();
+  const lastSync = tx.objectStore("meta").get("lastSync") as Promise<string | undefined>;
+  const [weights, measures, intake, supplements, supplementLogs, annotations, steps] =
+    await Promise.all([
+      tx.objectStore("weights").getAll(),
+      tx.objectStore("measures").getAll(),
+      tx.objectStore("intake").getAll(),
+      tx.objectStore("supplements").getAll(),
+      tx.objectStore("supplementLogs").getAll(),
+      tx.objectStore("annotations").getAll(),
+      tx.objectStore("steps").getAll(),
+    ]);
+  const [activities, workouts, sets, programs, programSessions, programSlots] = await Promise.all([
+    tx.objectStore("activities").getAll(),
+    tx.objectStore("workouts").getAll(),
+    tx.objectStore("sets").getAll(),
+    tx.objectStore("programs").getAll(),
+    tx.objectStore("programSessions").getAll(),
+    tx.objectStore("programSlots").getAll(),
+  ]);
+  const [activeProgram, target, profile] = await Promise.all([
+    tx.objectStore("activeProgram").get("current"),
+    tx.objectStore("profile").get("target"),
+    tx.objectStore("profile").get("body"),
+  ]);
+  return {
+    queued: await queued,
+    lastSync: (await lastSync) ?? null,
+    rows: {
+      weights,
+      measures,
+      intake,
+      supplements,
+      supplementLogs,
+      annotations,
+      steps,
+      activities,
+      workouts,
+      sets,
+      programs,
+      programSessions,
+      programSlots,
+      activeProgram: activeProgram ?? null,
+      target: (target as TargetRow | undefined) ?? null,
+      profile: (profile as ProfileRow | undefined) ?? null,
+    },
+  };
 }
 
 // A start keeps the name its program session holds on this device at that instant, read in the
@@ -1067,6 +1174,7 @@ export async function applyServer(
   db: AccountDb,
   sent: readonly OutboxEntry[],
   response: SyncResponse,
+  now: Date = new Date(),
 ): Promise<void> {
   const tx: WriteTx = db.transaction(ALL, "readwrite");
   const done = tx.done;
@@ -1118,6 +1226,10 @@ export async function applyServer(
     if (active && (!session || session.endedAt !== null || session.removed))
       await tx.objectStore("activeSession").delete("current");
     await tx.objectStore("meta").put(response.cursor, "cursor");
+    // Nothing more to pull and nothing left to send: the store holds what the server holds, as of
+    // now. The export says how fresh it is from this.
+    if (!response.hasMore && (await tx.objectStore("outbox").count()) === 0)
+      await tx.objectStore("meta").put(now.toISOString(), "lastSync");
   } catch (error) {
     try {
       tx.abort(); // nothing of a half-applied answer stays

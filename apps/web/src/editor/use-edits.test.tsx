@@ -32,7 +32,7 @@ beforeEach(async () => {
   db = await openAccountDb(USER.id);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const engine = { schedule: vi.fn() } as unknown as SyncEngine;
-  account = { kind: "open", user: USER, db, engine };
+  account = { kind: "open", user: USER, db, engine, erase: vi.fn() };
   await i18n.changeLanguage("en");
 });
 afterEach(() => {

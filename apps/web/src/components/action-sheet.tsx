@@ -23,6 +23,7 @@ export function ActionSheet({
   onClose,
   primary,
   cancel,
+  choices,
   open = true,
   busy = false,
 }: {
@@ -33,6 +34,8 @@ export function ActionSheet({
   onClose: () => void;
   primary?: { label: string; onSelect: () => void };
   cancel?: string;
+  // Rows that go to an address, a consent's choices: each says when it opens a new tab.
+  choices?: { label: string; note?: string; href: string; newTab?: string }[];
   open?: boolean;
   busy?: boolean;
 }) {
@@ -79,6 +82,26 @@ export function ActionSheet({
                   {body}
                 </Dialog.Description>
               </div>
+              {choices?.map((c) => (
+                <a
+                  key={c.href}
+                  href={c.href}
+                  rel="noopener noreferrer"
+                  {...(c.newTab !== undefined && { target: "_blank" })}
+                  className={`${row} flex flex-col items-center justify-center py-2 text-foreground outline-ring`}
+                  onClick={() => exit.request()}
+                >
+                  <span className="font-bold">
+                    {c.label}
+                    {c.newTab !== undefined && <span className="sr-only"> {c.newTab}</span>}
+                  </span>
+                  {c.note && (
+                    <span className="text-(length:--text-secondary) font-normal text-muted-foreground">
+                      {c.note}
+                    </span>
+                  )}
+                </a>
+              ))}
               {primary && (
                 <button
                   type="button"

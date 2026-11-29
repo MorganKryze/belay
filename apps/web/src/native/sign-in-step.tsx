@@ -1,8 +1,8 @@
 // The sign-in step: the Android app knows its instance and nobody is signed in. « Se connecter »
-// opens the system sign-in sheet; « Changer d’instance » opens « Ton instance » again. Loaded on
+// opens the instance's notice, then the system sign-in sheet; « Changer d’instance » opens « Ton instance » again. Loaded on
 // the phone only.
 import "@/i18n/lazy";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,16 +18,23 @@ type Failure = Exclude<SignInResult, "cancelled">;
 // Splits « Sur {{host}} » around the host, so the host takes its emphasis in any language order.
 const MARK = "\u0000";
 
-export function SignInStep({ failure, unreachable }: { failure?: Failure; unreachable: boolean }) {
+export function SignInStep({
+  failure,
+  unreachable,
+  deleted,
+}: {
+  failure?: Failure;
+  unreachable: boolean;
+  deleted?: boolean;
+}) {
   const { t } = useTranslation();
   // Accueil shows this step only once an instance is stored.
   const origin = readInstance()!;
-  const [shown, setShown] = useState(failure);
-  const [busy, setBusy] = useState(false);
+  const shown = failure;
   const [changing, setChanging] = useState(false);
-  const signInButton = useRef<HTMLButtonElement>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const back = useRef(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     // Back from « Ton instance », on the link that opened it.
@@ -37,22 +44,9 @@ export function SignInStep({ failure, unreachable }: { failure?: Failure; unreac
     }
   }, [changing]);
 
-  async function press() {
-    if (busy) return;
-    setBusy(true);
-    setShown(undefined);
-    let result: SignInResult;
-    try {
-      const { signIn } = await import("@/native/session");
-      // On success the app starts again signed in, so this never returns.
-      result = await signIn("/");
-    } catch {
-      result = "failed";
-    }
-    setBusy(false);
-    // Closing the sheet is no mistake: the step comes back as it was, ready for another try.
-    if (result === "cancelled") signInButton.current?.focus();
-    else setShown(result);
+  // Every sign-in reads the instance's notice first, and signs in once agreed there.
+  function press() {
+    void navigate({ to: "/consent", search: { returnTo: "/" } });
   }
 
   if (changing) {
@@ -83,10 +77,9 @@ export function SignInStep({ failure, unreachable }: { failure?: Failure; unreac
       </PageHeader>
       {shown && <p role="alert">{t(`signin.${shown}`)}</p>}
       {unreachable && <p role="status">{t("home.serverDown")}</p>}
+      {deleted && <p role="status">{t("account.deleted")}</p>}
       <div className="flex flex-col">
-        <Button ref={signInButton} busy={busy} onClick={() => void press()}>
-          {t(busy ? "native.signIn.busy" : "home.signIn")}
-        </Button>
+        <Button onClick={press}>{t("home.signIn")}</Button>
         {/* The change sits next to what it changes; when the host leaves it no room, it drops to
             its own line, its words in line with the host's. */}
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3">
@@ -107,7 +100,7 @@ export function SignInStep({ failure, unreachable }: { failure?: Failure; unreac
       </div>
       <Link
         to="/tools"
-        className="-ml-1 inline-flex min-h-11 items-center gap-0.5 self-start font-medium text-primary"
+        className="inline-flex min-h-11 items-center gap-0.5 self-start font-medium text-primary"
       >
         {t("home.toolsLink")}
         <ChevronRight aria-hidden className="size-5" />

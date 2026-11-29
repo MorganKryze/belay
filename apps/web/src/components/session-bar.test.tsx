@@ -33,7 +33,13 @@ beforeEach(async () => {
   indexedDB = new IDBFactory();
   db = await openAccountDb(ADA.id);
   // The bar only reads the device's open session: no sync runs here.
-  account = { kind: "open", user: ADA, db, engine: {} as OpenAccount["engine"] };
+  account = {
+    kind: "open",
+    user: ADA,
+    db,
+    engine: {} as OpenAccount["engine"],
+    erase: vi.fn(),
+  };
 });
 afterEach(async () => {
   cleanup();

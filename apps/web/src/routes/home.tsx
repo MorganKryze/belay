@@ -7,13 +7,14 @@ import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AvatarLink } from "@/components/avatar";
 import { PageHeader } from "@/components/page-header";
+import { SignInLink } from "@/components/sign-in-link";
+import { consentOrigin, forgetConsent } from "@/lib/consent";
 import { DomainChip } from "@/components/domain";
 import { cardSurface, sectionLabel } from "@/components/surfaces";
 import { SyncBanner } from "@/components/sync-banner";
 import { TodayCard } from "@/components/today-card";
 import { TodaySession } from "@/components/today-session";
 import { TrendFigure } from "@/components/trend-figure";
-import { Button } from "@/components/ui/button";
 import { formatWeekday } from "@/lib/format";
 import { readHomeTrend, readRangePill } from "@/lib/home-trend";
 import { isNative, readInstance } from "@/lib/platform";
@@ -48,6 +49,9 @@ export function Home() {
     // Also strips an unknown value. Replaced, not pushed, so Back never returns to it and a
     // reload does not show the message again.
     if (signin !== undefined) {
+      // A sign-in that failed or was cancelled at the provider keeps no tap: the next one asks.
+      const origin = isSigninFailure(signin) ? consentOrigin() : null;
+      if (origin !== null) forgetConsent(origin);
       void navigate({ to: "/", search: (prev) => ({ ...prev, signin: undefined }), replace: true });
     }
   }, [signin, navigate]);
@@ -67,12 +71,18 @@ export function Home() {
   if (isNative() && account.kind === "signed-out") {
     return (
       <Suspense fallback={<Pending title={false} />}>
-        <SignInStep failure={failure} unreachable={account.unreachable} />
+        <SignInStep failure={failure} unreachable={account.unreachable} deleted={account.deleted} />
       </Suspense>
     );
   }
   return (
     <section className="flex flex-col gap-4">
+      {account.kind === "signed-out" && account.deleted && (
+        // A tinted card above the title, as the other notices that change what the screen holds.
+        <p role="status" className="rounded-field bg-track p-3 text-(length:--text-secondary)">
+          {t("account.deleted")}
+        </p>
+      )}
       <PageHeader
         title={
           account.kind === "unavailable"
@@ -95,13 +105,12 @@ export function Home() {
       )}
       {account.kind === "unavailable" && <p role="status">{t("account.unavailable")}</p>}
       {account.kind === "signed-out" && (
-        <Button asChild>
-          <a href={`/auth/login?returnTo=${encodeURIComponent("/")}`}>{t("home.signIn")}</a>
-        </Button>
+        // The browser is served by its instance: the sign-in starts at its notice.
+        <SignInLink returnTo="/" />
       )}
       <Link
         to="/tools"
-        className="-ml-1 inline-flex min-h-11 items-center gap-0.5 self-start font-medium text-primary"
+        className="inline-flex min-h-11 items-center gap-0.5 self-start font-medium text-primary"
       >
         {t("home.toolsLink")}
         <ChevronRight aria-hidden className="size-5" />
