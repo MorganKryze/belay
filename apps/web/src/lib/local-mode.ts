@@ -21,3 +21,16 @@ export function readLocalId(): string | null {
     return null; // no storage: no local account to reopen
   }
 }
+
+// Set when a local start asks the native side to drop an instance's token, cleared once it has:
+// until then a launch clears it again and never signs in with it.
+const TOKEN_FORGET_KEY = "belay.tokenForget";
+export const tokenForgetPending = (): boolean => {
+  try {
+    return localStorage.getItem(TOKEN_FORGET_KEY) !== null;
+  } catch {
+    return false;
+  }
+};
+export const markTokenForget = (): void => localStorage.setItem(TOKEN_FORGET_KEY, "1");
+export const clearTokenForget = (): void => localStorage.removeItem(TOKEN_FORGET_KEY);

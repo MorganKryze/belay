@@ -39,7 +39,7 @@ afterEach(() => {
 describe("the local id", () => {
   it("is a UUID v7 kept on the device until forgotten", async () => {
     expect(readLocalId()).toBeNull();
-    const id = startLocal();
+    const id = await startLocal();
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(readLocalId()).toBe(id);
     await forgetLocal(id);
@@ -74,7 +74,7 @@ describe("the local store's name", () => {
 
 describe("erasing the local store", () => {
   it("marks it, drops the id, then removes it", async () => {
-    const id = startLocal();
+    const id = await startLocal();
     (await openAccountDb(id, { local: true })).close();
     let markedWhileRemoving: string | null = null;
     let idWhileRemoving: string | null = null;
@@ -93,7 +93,7 @@ describe("erasing the local store", () => {
   });
 
   it("a launch sweep removes only the marked local stores", async () => {
-    startLocal();
+    await startLocal();
     const current = readLocalId()!;
     for (const id of [current, ID, OTHER]) (await openDB(localDbName(id), 1)).close();
     // OTHER's store was never marked: it stays, though its id is not the current one.
@@ -132,7 +132,7 @@ function launch(write = false) {
 
 describe("a local account", () => {
   it("opens as signed in, its engine idle, with no name and nothing kept as last user", async () => {
-    startLocal();
+    await startLocal();
     vi.stubGlobal("fetch", vi.fn());
     launch();
     expect(await screen.findByText("open, local")).toBeTruthy();
@@ -145,7 +145,7 @@ describe("a local account", () => {
     const expected = await signedIn.getAll("weights");
     signedIn.close();
 
-    const id = startLocal();
+    const id = await startLocal();
     vi.stubGlobal("fetch", vi.fn());
     launch(true);
     await waitFor(() => expect(document.body.textContent).toContain("written"));
@@ -160,7 +160,7 @@ describe("a local account", () => {
     writeInstance("https://belay.example.org");
     const token = vi.fn(() => "kept-token");
     setNativeSession({ token, forget: vi.fn(async () => {}) });
-    startLocal();
+    await startLocal();
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
 
@@ -185,7 +185,7 @@ describe("a local account", () => {
 
 describe("a local account's export", () => {
   it("says it comes from this device's local account", async () => {
-    const id = startLocal();
+    const id = await startLocal();
     const db = await openAccountDb(id, { local: true });
     let blob: Blob | undefined;
     URL.createObjectURL = (b: Blob) => ((blob = b), "blob:export");
@@ -208,13 +208,13 @@ describe("a local account's export", () => {
 });
 
 describe("a marked local id", () => {
-  it("is never given again: a start mints a new id, and keeps an unmarked one", () => {
+  it("is never given again: a start mints a new id, and keeps an unmarked one", async () => {
     localStorage.setItem("belay.localId", ID);
     localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
-    const minted = startLocal();
+    const minted = await startLocal();
     expect(minted).not.toBe(ID);
     // An unmarked local id, say another tab's, is the device's local account: kept as it is.
-    expect(startLocal()).toBe(minted);
+    expect(await startLocal()).toBe(minted);
     expect(localStorage.getItem("belay.localId")).toBe(minted);
   });
 
@@ -242,7 +242,7 @@ describe("a marked local id", () => {
 
 describe("the local store's connection", () => {
   it("reopens the local store, whatever the device's kept id says by then", async () => {
-    const id = startLocal();
+    const id = await startLocal();
     vi.stubGlobal("fetch", vi.fn());
     launch();
     expect(await screen.findByText("open, local")).toBeTruthy();
@@ -267,7 +267,7 @@ describe("starting local on a device that knew an instance", () => {
     setNativeSession({ token, forget });
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    startLocal();
+    await startLocal();
     expect(forget).toHaveBeenCalled();
     expect(readInstance()).toBeNull();
     expect(readMedia()).toBe("off");
@@ -302,7 +302,7 @@ describe("settling while local", () => {
   };
 
   it("closes a forgotten séance at launch and on a return to the front", async () => {
-    const id = startLocal();
+    const id = await startLocal();
     vi.stubGlobal("fetch", vi.fn());
     const before = await openAccountDb(id, { local: true });
     await startWorkout(before, started("0192c3d4-0000-7000-8000-0000000000c1", 8 * 3_600_000));
@@ -328,7 +328,7 @@ describe("settling while local", () => {
 
 describe("a local erase", () => {
   it("tells the other tabs, which then read signed out", async () => {
-    startLocal();
+    await startLocal();
     vi.stubGlobal("fetch", vi.fn());
     let erase: (() => Promise<void>) | null = null;
     function Tab() {
@@ -355,12 +355,12 @@ describe("a local erase", () => {
 
 describe("two tabs in local mode", () => {
   it("share one local id, and an erase removes that id's store only", async () => {
-    const mine = startLocal();
+    const mine = await startLocal();
     vi.stubGlobal("fetch", vi.fn());
     launch();
     expect(await screen.findByText("open, local")).toBeTruthy();
     // Tab B picks « Utilisation locale » meanwhile: it gets tab A's id.
-    expect(startLocal()).toBe(mine);
+    expect(await startLocal()).toBe(mine);
     (await openDB(localDbName(OTHER), 1)).close();
     // A later id kept by the time A erases: A's erase removes its own store and no other.
     localStorage.setItem("belay.localId", OTHER);
@@ -394,7 +394,7 @@ describe("what a tab hears of another's erase", () => {
     );
 
   it("a local tab that erased its account stays closed when another account is erased", async () => {
-    const mine = startLocal();
+    const mine = await startLocal();
     vi.stubGlobal("fetch", vi.fn());
     const view = tab();
     await waitFor(() => expect(view.container.textContent).toBe("open"));
@@ -416,5 +416,22 @@ describe("what a tab hears of another's erase", () => {
     // Its own account's erase, heard after, still closes it.
     await told(ID);
     expect(view.container.textContent).toBe("signed-out, deleted");
+  });
+});
+
+describe("the native token at a local start", () => {
+  it("stays to forget until the forget lands", async () => {
+    asApp();
+    const forget = vi.fn(async (): Promise<void> => {
+      throw new Error("keystore busy");
+    });
+    setNativeSession({ token: () => "kept-token", forget });
+    await startLocal();
+    expect(forget).toHaveBeenCalled();
+    expect(localStorage.getItem("belay.tokenForget")).toBe("1");
+    localStorage.clear();
+    forget.mockResolvedValueOnce(undefined);
+    await startLocal();
+    expect(localStorage.getItem("belay.tokenForget")).toBeNull();
   });
 });

@@ -110,6 +110,23 @@ describe("the session kept on the phone", () => {
     expect(nativeSession()?.token("https://other.example.org")).toBeNull();
   });
 
+  it("a token whose forget is pending is cleared at launch, never signed in with", async () => {
+    localStorage.setItem("belay.tokenForget", "1");
+    plugin.clearToken.mockRejectedValueOnce(new Error("keystore busy"));
+    let { install, nativeSession } = await load();
+    await install();
+    expect(nativeSession()?.token(ORIGIN)).toBeNull();
+    expect(localStorage.getItem("belay.tokenForget")).toBe("1");
+    // The next launch tries again, and once it lands the flag goes.
+    vi.resetModules();
+    plugin.clearToken.mockResolvedValueOnce();
+    ({ install, nativeSession } = await load());
+    await install();
+    expect(plugin.clearToken).toHaveBeenCalledTimes(2);
+    expect(nativeSession()?.token(ORIGIN)).toBeNull();
+    expect(localStorage.getItem("belay.tokenForget")).toBeNull();
+  });
+
   it("forget clears the Keychain", async () => {
     const { install, nativeSession } = await load();
     await install();

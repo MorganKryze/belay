@@ -1,8 +1,15 @@
 import { newId } from "@belay/shared";
 import { deleteDB } from "idb";
 import { writeMedia } from "@/lib/media-flag";
-import { LOCAL_ERASING_KEY, LOCAL_ID_KEY, readLocalId, readMarkedLocal } from "@/lib/local-mode";
-import { forgetInstance, nativeSession } from "@/lib/platform";
+import {
+  clearTokenForget,
+  LOCAL_ERASING_KEY,
+  LOCAL_ID_KEY,
+  markTokenForget,
+  readLocalId,
+  readMarkedLocal,
+} from "@/lib/local-mode";
+import { forgetInstance, isNative, nativeSession } from "@/lib/platform";
 import { clearLastUser } from "./last-user";
 
 export { readLocalId };
@@ -18,20 +25,31 @@ export const localDbName = (id: string) => `belay.${id}@local`;
 // tab's, say), else a new id, never one an erase marked.
 // A session kept from before goes with its instance, the token included: an erase of the local
 // account and a relaunch must never sign back into it, and nothing reaches that instance meanwhile.
-export function startLocal(): string {
+export async function startLocal(): Promise<string> {
   const kept = readLocalId();
   if (kept !== null) return kept;
-  nativeSession()
-    ?.forget()
-    .catch((error: unknown) => {
-      console.error("local: token not forgotten:", error instanceof Error ? error.name : "unknown");
-    });
   clearLastUser();
   forgetInstance();
   writeMedia("off");
   const id = newId();
   localStorage.setItem(LOCAL_ID_KEY, id);
+  await forgetToken();
   return id;
+}
+
+// The token goes from the native store; the flag stays until it has, so the next launch tries
+// again (with no native session yet, the launch does it).
+async function forgetToken(): Promise<void> {
+  if (!isNative()) return;
+  markTokenForget();
+  const session = nativeSession();
+  if (session === null) return;
+  try {
+    await session.forget();
+    clearTokenForget();
+  } catch (error) {
+    console.error("local: token not forgotten:", error instanceof Error ? error.name : "unknown");
+  }
 }
 
 function writeMarked(ids: readonly string[]): void {
