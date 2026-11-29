@@ -44,6 +44,17 @@ final class ReportTests: XCTestCase {
         app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
+    /// At the largest text size the row sits screens down the list, and a tap on it still opens
+    /// the sheet.
+    func testTheSheetOpensAtTheLargestTextSize() {
+        let app = XCUIApplication.fixture("fresh", appearance: .light, largest: true)
+        app.openReglages()
+        let row = app.buttons["reglages-report"]
+        XCTAssertTrue(app.swipeUntilClear(row, up: true), "Réglages offers to report a problem")
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["sheet-title"].waitForExistence(timeout: 5), "the sheet opens")
+    }
+
     func testTheThreeChoices() {
         let app = launch()
         var alert = ask(app)

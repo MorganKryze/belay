@@ -211,7 +211,10 @@ final class AccessibilityAuditTests: XCTestCase {
         var lowest: Control?
         func walk(_ node: XCUIElementSnapshot) {
             if [.tabBar, .navigationBar, .keyboard].contains(node.elementType) { return }
-            if Self.controls.contains(node.elementType), node.frame.width > 0, node.frame.height > 0,
+            // A control with neither name nor identifier is a list's bare cell, often the screen
+            // beneath a sheet: nothing to reach, and no query could find it again.
+            if Self.controls.contains(node.elementType), !(node.identifier.isEmpty && node.label.isEmpty),
+                node.frame.width > 0, node.frame.height > 0,
                 node.frame.minY < screen.maxY, node.frame.maxY > screen.minY,
                 node.frame.maxY > (lowest?.frame.maxY ?? -.infinity)
             {
@@ -347,10 +350,10 @@ final class AccessibilityAuditTests: XCTestCase {
             check(app, "Réglages", at: place)
             let unit = element(app, "reglages-weight-unit")
             // At AX5 the list is many screens long, and the check above left it at its end.
-            XCTAssertTrue(app.swipeDownUntil(unit, swipes: 24), "Unités is reached")
+            XCTAssertTrue(app.swipeUntilClear(unit, up: false), "Unités is reached")
             audit(app, at: place.named("Unités"))
             let theme = element(app, "reglages-theme")
-            XCTAssertTrue(app.swipeDownUntil(theme, swipes: 24), "the theme row is reached")
+            XCTAssertTrue(app.swipeUntilClear(theme, up: false), "the theme row is reached")
             theme.tap()
             let system = app.buttons["Système"].firstMatch
             XCTAssertTrue(system.waitForExistence(timeout: 3), "the Thème menu opens")
@@ -377,14 +380,12 @@ final class AccessibilityAuditTests: XCTestCase {
         eachConfiguration("fresh") { app, place in
             app.openReglages()
             let row = app.buttons["reglages-report"]
-            XCTAssertTrue(app.swipeUpUntil(row, swipes: 24), "the report row is reached")
-            // One more swipe: at AX5 a row just reached can still sit under the tab bar.
-            app.swipeUp(velocity: .slow)
+            XCTAssertTrue(app.swipeUntilClear(row, up: true), "the report row is reached")
             row.tap()
-            // GitHub is there from the start; at AX5 the mail row may sit below the screen, where a
-            // list does not build it until it scrolls.
-            XCTAssertTrue(app.buttons["report-github"].waitForExistence(timeout: 10), "the sheet opens")
-            XCTAssertTrue(app.swipeUpUntil(app.buttons["report-mail"]), "the sheet reads its mail")
+            // The title is there from the start; at AX5 it fills the screen and the rows sit below
+            // it, where a list does not build them until it scrolls.
+            XCTAssertTrue(element(app, "sheet-title").waitForExistence(timeout: 10), "the sheet opens")
+            XCTAssertTrue(app.swipeUpUntil(app.buttons["report-mail"], swipes: 12), "the sheet reads its mail")
             check(app, "Signaler un problème", at: place)
         }
     }

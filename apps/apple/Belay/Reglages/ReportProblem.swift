@@ -3,8 +3,7 @@ import SwiftUI
 
 /// Réglages' « Signaler un problème »: the row, and the sheet it opens.
 struct ReportProblemSection: View {
-    let account: AccountModel
-    @State private var asking = false
+    @Binding var asking: Bool
 
     var body: some View {
         Section {
@@ -18,8 +17,6 @@ struct ReportProblemSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("reglages-report")
-            // On the row, as Confidentialité's: a sheet on the section does not open from a list.
-            .sheet(isPresented: $asking) { ReportSheet(account: account) }
         } header: {
             Text("Aide", tableName: "Reglages").textCase(nil).foregroundStyle(.ink)
         }
@@ -31,7 +28,7 @@ struct ReportProblemSection: View {
 /// goes where the instance's notice says, read as the sheet opens: while it reads, neither the
 /// mail nor a line shows; unread, a line says to try again; with nowhere to write, a line says so
 /// instead of the choice.
-private struct ReportSheet: View {
+struct ReportSheet: View {
     let account: AccountModel
     @State private var mail: Reading = .reading
     @Environment(\.openURL) private var openURL

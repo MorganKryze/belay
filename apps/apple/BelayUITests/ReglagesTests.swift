@@ -473,4 +473,37 @@ extension XCUIApplication {
         }
         return target.exists && target.isHittable
     }
+
+    /// Swipes until the target is drawn whole between the bars and the list has stopped: a row
+    /// that is only hittable can still sit under the tab bar at AX5, and a tap on a list still
+    /// gliding only stops it.
+    func swipeUntilClear(_ target: XCUIElement, up: Bool, swipes: Int = 24) -> Bool {
+        for _ in 0..<swipes {
+            if isClear(target) { return settles(target) }
+            if up { swipeUp(velocity: .slow) } else { swipeDown(velocity: .slow) }
+        }
+        return isClear(target) && settles(target)
+    }
+
+    /// True once two reads in a row find the target at the same place, and still clear.
+    private func settles(_ target: XCUIElement, reads: Int = 20) -> Bool {
+        var last = target.frame
+        for _ in 0..<reads {
+            let now = target.frame
+            if now == last { return isClear(target) }
+            last = now
+        }
+        return false
+    }
+
+    private func isClear(_ target: XCUIElement) -> Bool {
+        guard target.exists, target.isHittable else { return false }
+        let frame = target.frame
+        let screen = windows.firstMatch.frame
+        let tabBar = tabBars.firstMatch
+        let bottom = tabBar.exists ? tabBar.frame.minY - 8 : screen.maxY
+        let navBar = navigationBars.firstMatch
+        let top = navBar.exists ? navBar.frame.maxY : screen.minY
+        return frame.minY >= top && frame.maxY <= bottom
+    }
 }
