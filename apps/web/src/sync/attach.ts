@@ -18,7 +18,7 @@ import {
   writeAttach as writeMark,
 } from "@/lib/local-mode";
 import { nativeSession, readInstance } from "@/lib/platform";
-import { type AccountDb, applyServer, openAccountDb, readCursor } from "./db";
+import { type AccountDb, accountDbName, applyServer, openAccountDb, readCursor } from "./db";
 import { importChanges, readExportRows, readExportState } from "./db-export";
 import { readLastUser, writeLastUser } from "./last-user";
 import type { SendResult } from "./engine";
@@ -152,6 +152,26 @@ export async function cancelAttach(account: AccountDb, userId: string): Promise<
   else await (await import("./local-account")).cancelAttach(userId, origin);
 }
 
+// The account store the preview pulls into, opened once the mark says whether it was already on
+// the device: a store the attach did not create is never deleted by its stop.
+export async function openPreview(userId: string): Promise<AccountDb> {
+  const origin = readInstance();
+  if (origin !== null) {
+    const kept = readAttach();
+    const same = kept !== null && kept.account === userId && kept.origin === origin;
+    const name = accountDbName(userId);
+    const pulled = same
+      ? kept.pulled === true
+      : !(await indexedDB.databases()).some((d) => d.name === name);
+    writeMark({
+      ...(same ? kept : { account: userId, origin, batchSize: MAX_CHANGES }),
+      state: same && kept.state !== "preview" ? kept.state : "preview",
+      ...(pulled && { pulled: true }),
+    });
+  }
+  return openAccountDb(userId);
+}
+
 // One attach at a time across the tabs, under the browser's lock where it has one.
 function locked<T>(fn: () => Promise<T>): Promise<T> {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
@@ -187,6 +207,7 @@ async function attach(
     batchSize: same ? kept.batchSize : MAX_CHANGES,
     state: "sending",
     ...(recorded && { consent: recorded }),
+    ...(same && kept.pulled && { pulled: true }),
     run: newId(),
   };
   // After the first write, only while the mark is still this run's.
@@ -318,6 +339,11 @@ async function sendAll(
 export async function resumeAttach(seal?: () => Promise<() => void>): Promise<AttachResult | null> {
   const mark = readAttach();
   if (mark === null) return null;
+  // A preview a kill cut short: nothing was sent, and the store it created goes.
+  if (mark.state === "preview") {
+    await (await import("./local-account")).cancelAttach(mark.account, mark.origin);
+    return null;
+  }
   if (mark.state !== "offline" && mark.state !== "failed") return null;
   const localId = readLocalId();
   const origin = readInstance();

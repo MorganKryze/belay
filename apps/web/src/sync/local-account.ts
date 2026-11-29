@@ -188,7 +188,7 @@ export async function forgetAttached(id: string): Promise<void> {
 }
 
 // The account store an attach's preview pulled, deleted when the attach goes no further: only
-// while it holds nothing of its own to send (no queue, no refused entries), so a store an earlier
+// one the attach created (its mark says `pulled`, see cancelAttach), and only while it holds nothing of its own to send (no queue, no refused entries), so a store an earlier
 // sign-in left with unsent changes always stays. Named for the instance the attach went to.
 export async function dropPulled(userId: string, origin: string): Promise<void> {
   const name = isNative() ? `belay.${userId}@${origin}` : `belay.${userId}`;
@@ -209,6 +209,7 @@ export async function dropPulled(userId: string, origin: string): Promise<void> 
 // « Pas maintenant », or an attach that goes no further: its mark and the store its preview
 // pulled go; the local store stays as it was.
 export async function cancelAttach(userId: string, origin: string): Promise<void> {
+  const pulled = readAttach()?.pulled === true;
   clearAttach();
-  await dropPulled(userId, origin);
+  if (pulled) await dropPulled(userId, origin);
 }

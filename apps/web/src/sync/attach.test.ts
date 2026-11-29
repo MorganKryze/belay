@@ -3,6 +3,7 @@ import type { Change, SyncRequest } from "@belay/shared/sync/schema";
 import { sessionByCode, starterProgram } from "@belay/shared/training/program";
 import { seedId } from "@belay/shared/training/stored-program";
 import { IDBFactory } from "fake-indexeddb";
+import { deleteDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AttachMark, readAttach } from "@/lib/local-mode";
 import { readLastUser } from "./last-user";
@@ -12,6 +13,7 @@ import {
   abandonRefused,
   cancelAttach,
   moveHealthState,
+  openPreview,
   planAttach,
   pullAccount,
   resumeAttach,
@@ -107,6 +109,12 @@ const CONSENT = { version: 1, at: T(0) };
 const run = (send: (r: SyncRequest) => Promise<SendResult>, more: Partial<Run> = {}) =>
   runAttach({ local, account, localId: LOCAL, userId: USER, send, consent: CONSENT, ...more });
 const ACCOUNT_STORE = `belay.${USER}`;
+// The account store as a preview finds it: none on the device yet, so the preview creates it.
+async function previewed() {
+  account.close();
+  await deleteDB(ACCOUNT_STORE);
+  account = await openPreview(USER);
+}
 
 describe("the attach's preview", () => {
   it("counts what goes and sends nothing, the local store and queue untouched", async () => {
@@ -310,6 +318,7 @@ describe("sending the local records into the account", () => {
     ["another account (409)", { kind: "expired" } as const],
     ["a deleted account", { kind: "deleted" } as const],
   ])("stops on %s, keeps everything local and leaves no mark", async (_, refusal) => {
+    await previewed();
     const server = instance([() => refusal]);
     expect(await run(server.send)).toEqual({ kind: "stopped", reason: refusal.kind });
     expect(localStorage.getItem("belay.localId")).toBe(LOCAL);
@@ -327,12 +336,42 @@ describe("sending the local records into the account", () => {
   });
 
   it("« Pas maintenant » drops the store the preview pulled, and any mark", async () => {
+    await previewed();
     await pullAccount(account, USER, instance().send);
     await run(instance([() => ({ kind: "offline" })]).send);
     await cancelAttach(account, USER);
     expect(await exists(ACCOUNT_STORE)).toBe(false);
     expect(localStorage.getItem("belay.attach")).toBeNull();
     expect(await exists("belay.local-1@local")).toBe(true);
+  });
+
+  it("an account store already on the device survives « Pas maintenant », a stop and the local erase", async () => {
+    await pullAccount(account, USER, instance().send);
+    account.close();
+    account = await openPreview(USER);
+    await cancelAttach(account, USER);
+    expect(await exists(ACCOUNT_STORE)).toBe(true);
+    account = await openPreview(USER);
+    expect((await run(instance([() => ({ kind: "consent" })]).send)).kind).toBe("stopped");
+    expect(await exists(ACCOUNT_STORE)).toBe(true);
+    account = await openPreview(USER);
+    await run(instance([() => ({ kind: "offline" })]).send);
+    account.close();
+    local.close();
+    await (await import("./local-account")).forgetLocal(LOCAL);
+    expect(await exists(ACCOUNT_STORE)).toBe(true);
+    expect(localStorage.getItem("belay.attach")).toBeNull();
+  });
+
+  it("a preview killed before the attach leaves a mark the local erase finds, and its store goes", async () => {
+    await previewed();
+    await pullAccount(account, USER, instance().send);
+    account.close();
+    local.close();
+    expect(readAttach()).toMatchObject({ state: "preview", pulled: true });
+    await (await import("./local-account")).forgetLocal(LOCAL);
+    expect(await exists(ACCOUNT_STORE)).toBe(false);
+    expect(localStorage.getItem("belay.attach")).toBeNull();
   });
 
   it("the local store goes only after the account's pull has come to its end", async () => {
@@ -513,6 +552,7 @@ describe("the launch's resume", () => {
   });
 
   it("after an offline stop then the local erase, no account store holds a queue", async () => {
+    await previewed();
     await stopOffline();
     closeBoth();
     await (await import("./local-account")).forgetLocal(LOCAL);
@@ -557,6 +597,7 @@ describe("the launch's resume", () => {
   ])(
     "with %s, a relaunch sends nothing and drops the mark and the pulled store",
     async (_, change) => {
+      await previewed();
       await stopOffline();
       closeBoth();
       change();

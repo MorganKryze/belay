@@ -50,11 +50,11 @@ export const clearTokenForget = (): void => localStorage.removeItem(TOKEN_FORGET
 
 // An attach the person confirmed: the local store sent into an account, kept until the local
 // store is gone. `origin`: the instance it goes to; `batchSize`: what a 413 brought the batch down
-// to. `state`: "sending" while it runs; "offline" or "failed", a stop the next launch resumes;
+// to. `state`: "preview" while the person reads what goes, before any send; "sending" while it runs; "offline" or "failed", a stop the next launch resumes;
 // "refused", the server refused the changes in `refused`, which wait for the person (kept on this
 // phone, or abandoned: `abandoned` then lists them and the finish goes on).
 export const ATTACH_KEY = "belay.attach";
-export type AttachState = "sending" | "offline" | "failed" | "refused";
+export type AttachState = "preview" | "sending" | "offline" | "failed" | "refused";
 export type RefusedKey = { kind: string; key: string; field?: string; at: string; reason: string };
 export type AttachMark = {
   account: string;
@@ -68,8 +68,11 @@ export type AttachMark = {
   // The run that wrote it: a run writes only while the mark is still its own, so a mark cleared
   // meanwhile (an erase, « Pas maintenant ») stays cleared.
   run?: string;
+  // The account store was not on the device before the preview: the attach created it, and only
+  // then may a stop delete it.
+  pulled?: true;
 };
-const STATES: readonly string[] = ["sending", "offline", "failed", "refused"];
+const STATES: readonly string[] = ["preview", "sending", "offline", "failed", "refused"];
 export function readAttach(): AttachMark | null {
   try {
     const v = JSON.parse(localStorage.getItem(ATTACH_KEY) ?? "null") as Partial<AttachMark> | null;
@@ -89,6 +92,7 @@ export function readAttach(): AttachMark | null {
           consent: { version: v.consent.version, at: v.consent.at },
         }),
       ...(typeof v.run === "string" && { run: v.run }),
+      ...(v.pulled === true && { pulled: true }),
     };
   } catch {
     return null;
