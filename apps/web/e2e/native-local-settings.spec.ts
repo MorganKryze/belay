@@ -218,8 +218,9 @@ test("a refused erase after signing in from local mode never signs the relaunch 
   // The relaunch: the app starts on its root.
   await page.goto("/");
   await expect(welcome(page)).toBeVisible();
-  await expect(page.getByText(/Un effacement se termine/)).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Utilisation locale/ })).toBeDisabled();
+  // Cleaned up already: only the old store waits, and local mode stays open.
+  await expect(page.getByText(/Un effacement se termine/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Utilisation locale/ })).toBeEnabled();
   expect(await page.evaluate(() => localStorage.getItem("belay.instance"))).toBeNull();
   expect(await page.evaluate(() => sessionStorage.getItem("belay.fake.token"))).toBeNull();
   expect(asked).toHaveLength(0);

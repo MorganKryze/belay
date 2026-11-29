@@ -4,14 +4,24 @@ export const LOCAL_ID_KEY = "belay.localId";
 // The local ids an erase has started on: a marked id is never the current account again.
 export const LOCAL_ERASING_KEY = "belay.localErasing";
 
-export function readMarkedLocal(): string[] {
+// A mark says whether the erase's cleanup has run: the sweep cleans only a mark that has not, a
+// kill cut in between. The old form, a list of ids, is read as not cleaned.
+export type LocalMark = { id: string; cleaned: boolean };
+export function readMarks(): LocalMark[] {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(LOCAL_ERASING_KEY) ?? "[]");
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    if (!Array.isArray(v)) return [];
+    return v.flatMap((x: unknown): LocalMark[] => {
+      if (typeof x === "string") return [{ id: x, cleaned: false }];
+      const m = x as { id?: unknown; cleaned?: unknown } | null;
+      return typeof m?.id === "string" ? [{ id: m.id, cleaned: m.cleaned === true }] : [];
+    });
   } catch {
     return [];
   }
 }
+
+export const readMarkedLocal = (): string[] => readMarks().map((m) => m.id);
 
 export function readLocalId(): string | null {
   try {

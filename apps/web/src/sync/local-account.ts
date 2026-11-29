@@ -7,8 +7,9 @@ import {
   LOCAL_ERASING_KEY,
   LOCAL_ID_KEY,
   markTokenForget,
+  type LocalMark,
   readLocalId,
-  readMarkedLocal,
+  readMarks,
 } from "@/lib/local-mode";
 import { forgetInstance, isNative, nativeSession, readInstance } from "@/lib/platform";
 import { clearLastUser } from "./last-user";
@@ -36,8 +37,9 @@ export function startLocal(): Promise<string> {
     : underEraseLock(mintLocal);
 }
 
-// An earlier erase is still marked: the launch's sweep has not finished it yet.
-export const erasePending = (): boolean => readMarkedLocal().length > 0;
+// An earlier erase whose cleanup has not run yet (a kill cut it): no local start until the sweep
+// has run it. A mark already cleaned holds only its old store, and blocks nothing.
+export const erasePending = (): boolean => readMarks().some((m) => !m.cleaned);
 
 async function mintLocal(): Promise<string> {
   const kept = readLocalId();
@@ -60,16 +62,29 @@ async function forgetToken(): Promise<void> {
   const session = nativeSession();
   if (session === null) return;
   try {
-    await session.forget();
+    await withTimeout(session.forget());
     clearTokenForget();
   } catch (error) {
     console.error("local: token not forgotten:", error instanceof Error ? error.name : "unknown");
   }
 }
 
-function writeMarked(ids: readonly string[]): void {
-  if (ids.length === 0) localStorage.removeItem(LOCAL_ERASING_KEY);
-  else localStorage.setItem(LOCAL_ERASING_KEY, JSON.stringify(ids));
+function writeMarks(marks: readonly LocalMark[]): void {
+  if (marks.length === 0) localStorage.removeItem(LOCAL_ERASING_KEY);
+  else localStorage.setItem(LOCAL_ERASING_KEY, JSON.stringify(marks));
+}
+const setCleaned = (id: string) =>
+  writeMarks(readMarks().map((m) => (m.id === id ? { id, cleaned: true } : m)));
+
+// A native forget, a delete or a sweep that never answers: past it, the launch goes on and the
+// marks stay for the next one.
+const TIMEOUT_MS = 5000;
+function withTimeout<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timed out")), TIMEOUT_MS);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 // What an erased local account leaves besides its store: the tools' memory, the loops seen, and
@@ -90,43 +105,59 @@ async function forgetLeftovers(): Promise<void> {
   await forgetToken();
 }
 
-// Removes one marked store, then its mark. A delete the browser refuses keeps the mark: the next
-// launch's sweep tries again.
+// Removes one marked store, then its mark. A delete the browser refuses, or holds back for an
+// open connection, keeps the mark: the next launch's sweep tries again.
 async function removeMarked(id: string): Promise<void> {
-  await deleteDB(localDbName(id));
-  writeMarked(readMarkedLocal().filter((m) => m !== id));
+  let blocked: () => void = () => {};
+  const held = new Promise<never>((_, reject) => {
+    blocked = () => reject(new Error("blocked"));
+  });
+  await withTimeout(Promise.race([deleteDB(localDbName(id), { blocked }), held]));
+  writeMarks(readMarks().filter((m) => m.id !== id));
 }
 
 // One erase or sweep at a time across the tabs, under the browser's lock where it has one.
+// A start takes `belay.localId` first, then this one; nothing takes them the other way.
 function underEraseLock<T>(fn: () => Promise<T>): Promise<T> {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
   return locks ? locks.request("belay.localErase", fn) : fn();
 }
 
-// Erases the local store. The mark is the point of no return: the id is dropped and all the
-// account leaves is cleaned up right after it, before the delete, so a refused delete or a kill
-// leaves only the store, which never reopens and the next launch's sweep removes.
-// `id` is the erasing account's own: an id kept by then for another one stays.
+// Erases the local store. The mark is the point of no return, written not cleaned; the id is
+// dropped, all the account leaves is cleaned up, and the mark says so before the delete is
+// tried. A refused delete or a kill then leaves only the store, which never reopens and the
+// sweep removes. `id` is the erasing account's own: an id kept by then for another one stays.
 export async function forgetLocal(id: string): Promise<void> {
-  writeMarked([...new Set([...readMarkedLocal(), id])]);
+  if (!readMarks().some((m) => m.id === id)) writeMarks([...readMarks(), { id, cleaned: false }]);
   await underEraseLock(async () => {
     if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
     await forgetLeftovers();
+    setCleaned(id);
     await removeMarked(id);
   });
 }
 
-// At launch, before any store opens: finishes the erases a kill or a failure cut short. The
-// cleanup runs again only while no local account is current (a kill between the mark and it); a
-// current one's tools, loops and instance stay. An unmarked store always stays.
+// At launch, before any store opens: cleans up after a mark a kill left not cleaned, once, then
+// tries each marked store's delete again. A cleaned mark is never cleaned again: an instance
+// signed in since keeps its sign-in. A delete that fails or never answers keeps its mark for
+// the next launch, and the launch goes on. An unmarked store always stays.
 export function sweepLocal(): Promise<void> {
-  return underEraseLock(async () => {
-    const marked = readMarkedLocal();
-    if (marked.length === 0) return;
-    if (readLocalId() === null) await forgetLeftovers();
-    for (const id of marked) {
-      if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
-      await removeMarked(id);
-    }
-  });
+  return withTimeout(
+    underEraseLock(async () => {
+      for (const mark of readMarks()) {
+        if (mark.cleaned) continue;
+        if (localStorage.getItem(LOCAL_ID_KEY) === mark.id) localStorage.removeItem(LOCAL_ID_KEY);
+        await forgetLeftovers();
+        setCleaned(mark.id);
+      }
+      for (const { id } of readMarks()) {
+        await removeMarked(id).catch((error: unknown) => {
+          console.error(
+            "local: delete not finished:",
+            error instanceof Error ? error.message : "unknown",
+          );
+        });
+      }
+    }),
+  );
 }

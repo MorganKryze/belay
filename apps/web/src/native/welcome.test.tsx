@@ -176,3 +176,24 @@ describe("the first screen while an earlier erase is finishing", () => {
     spy.mockRestore();
   });
 });
+
+describe("the first screen with only a delete left to finish", () => {
+  it("offers « Utilisation locale » and says nothing", async () => {
+    asAndroid();
+    fakeApi();
+    localStorage.setItem(
+      "belay.localErasing",
+      JSON.stringify([{ id: "0192c3d4-0000-7000-8000-00000000000a", cleaned: true }]),
+    );
+    vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(() => {
+      throw new DOMException("refused", "UnknownError");
+    });
+    renderRoute("/");
+    const button = await local();
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(screen.queryByText(/Un effacement se termine/)).toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(readLocalId()).not.toBeNull();
+  });
+});

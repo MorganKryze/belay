@@ -572,7 +572,9 @@ describe("a refused erase and the account started after it", () => {
     await expect(forgetLocal(a)).rejects.toThrow();
     // The cleanup has run at the mark, before the refused delete.
     expect(localStorage.getItem("belay.tools.v1")).toBeNull();
-    await expect(sweepLocal()).rejects.toThrow();
+    // A refused delete leaves the sweep finished for this launch, the mark kept.
+    await sweepLocal();
+    expect(localStorage.getItem("belay.localErasing")).toContain(a);
     spy.mockRestore();
     // A local account current by then, its tools' memory written.
     localStorage.setItem("belay.localId", OTHER);
@@ -630,4 +632,111 @@ describe("a refused erase after a sign-in from local mode", () => {
     expect(readInstance()).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+const refuseDeletes = () =>
+  vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(() => {
+    throw new DOMException("refused", "UnknownError");
+  });
+const cleanedMark = (id: string) =>
+  localStorage.setItem("belay.localErasing", JSON.stringify([{ id, cleaned: true }]));
+
+describe("a mark whose cleanup has run", () => {
+  it("is written cleaned before the delete is tried", async () => {
+    const id = await startLocal();
+    let markAtDelete: string | null = null;
+    vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(() => {
+      markAtDelete = localStorage.getItem("belay.localErasing");
+      throw new DOMException("refused", "UnknownError");
+    });
+    await expect(forgetLocal(id)).rejects.toThrow();
+    expect(JSON.parse(markAtDelete!)).toEqual([{ id, cleaned: true }]);
+  });
+
+  it("never cleans again: an instance signed in meanwhile keeps its sign-in across launches", async () => {
+    asApp();
+    const forget = vi.fn(async () => {});
+    setNativeSession({ token: vi.fn(() => "t1"), forget });
+    cleanedMark(ID);
+    refuseDeletes();
+    writeInstance("https://belay.example.org");
+    localStorage.setItem("belay.lastUser", JSON.stringify({ id: "u1", displayName: "Alex" }));
+    const { keepConsent } = await import("@/lib/consent");
+    keepConsent("https://belay.example.org", 1, "2026-11-29T00:00:00.000Z");
+    localStorage.setItem("belay.tools.v1", "{}");
+    const deleted = vi.fn(async () => true);
+    vi.stubGlobal("caches", { delete: deleted });
+    // The sweep alone keeps the consent; a signed-in launch then sends it, and drops it once sent.
+    await sweepLocal();
+    expect(localStorage.getItem("belay.consent")).toContain("belay.example.org");
+    const fetchMock = vi.fn(async () => Response.json({ id: "u1", displayName: "Alex" }));
+    vi.stubGlobal("fetch", fetchMock);
+    for (let run = 0; run < 3; run++) {
+      launch();
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(readInstance()).toBe("https://belay.example.org");
+      expect(readLastUser()?.id).toBe("u1");
+      expect(localStorage.getItem("belay.tools.v1")).toBe("{}");
+      expect(localStorage.getItem("belay.tokenForget")).toBeNull();
+      expect(forget).not.toHaveBeenCalled();
+      expect(deleted).not.toHaveBeenCalled();
+      expect(localStorage.getItem("belay.localErasing")).toContain(ID);
+      cleanup();
+      fetchMock.mockClear();
+    }
+  });
+
+  it("is read from the old list of ids as not cleaned, and cleaned once by the sweep", async () => {
+    localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
+    localStorage.setItem("belay.tools.v1", "{}");
+    refuseDeletes();
+    await sweepLocal();
+    expect(localStorage.getItem("belay.tools.v1")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("belay.localErasing")!)).toEqual([
+      { id: ID, cleaned: true },
+    ]);
+    localStorage.setItem("belay.tools.v1", "{}");
+    await sweepLocal();
+    expect(localStorage.getItem("belay.tools.v1")).toBe("{}");
+  });
+
+  it("never locks local mode: a delete always refused still lets a new local account start", async () => {
+    cleanedMark(ID);
+    refuseDeletes();
+    await sweepLocal();
+    const id = await startLocal();
+    expect(id).not.toBe(ID);
+    expect(localDbName(id)).not.toBe(localDbName(ID));
+    expect(readLocalId()).toBe(id);
+  });
+});
+
+describe("a sweep that cannot finish", () => {
+  it("lets the launch go on when the delete stays blocked", async () => {
+    const held = await openDB(localDbName(ID), 1);
+    held.addEventListener("versionchange", () => {}); // never closes
+    cleanedMark(ID);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 401 })),
+    );
+    launch();
+    expect(await screen.findByText("signed-out", {}, { timeout: 7000 })).toBeTruthy();
+    expect(localStorage.getItem("belay.localErasing")).toContain(ID);
+    held.close();
+  }, 10_000);
+
+  it("lets the launch go on when the delete never answers", async () => {
+    cleanedMark(ID);
+    vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(
+      () => ({ addEventListener() {}, removeEventListener() {} }) as unknown as IDBOpenDBRequest,
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 401 })),
+    );
+    launch();
+    expect(await screen.findByText("signed-out", {}, { timeout: 7000 })).toBeTruthy();
+    expect(localStorage.getItem("belay.localErasing")).toContain(ID);
+  }, 10_000);
 });
