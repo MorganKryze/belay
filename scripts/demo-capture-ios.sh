@@ -1,72 +1,105 @@
 #!/usr/bin/env bash
-# Optional: iPhone pictures for the README, from the native app's debug fixtures.
+# The README's iPhone pictures, from the native app's `demo` debug fixture (made-up figures).
 #
-# Builds the Debug app for the simulator, installs it on the booted iPhone simulator, then
-# launches it on a few fixture accounts (made-up people, nothing from a server) in light and
-# dark and screenshots each launch screen. It also records one short clip. The files land in
-# docs/media/ as ios-*.png and ios-clip.mp4.
+#   pnpm demo:capture:ios
 #
-# simctl cannot tap, so only what a fixture opens on is captured; other screens need a UI
-# test. Needs Xcode (see apps/apple/README.md) and a booted iPhone simulator that nothing else
-# is using:
+# Creates a simulator of its own (deleted at the end), builds the app and its UI tests once, then
+# runs only DemoCaptureTests with BELAY_DEMO_CAPTURE=1: it walks Accueil, the program, the history,
+# Corps, Outils, Réglages, a session with its rest running and a summary, in light and dark, and
+# Accueil and the session once at a large text size. The screenshots it keeps are exported from the
+# result bundle into docs/media/ as iphone-<screen>-<light|dark|large>.png. A clip of a session is
+# recorded from the simulator meanwhile (iphone-clip.gif and .mp4), then the hero and the social
+# preview are composed again from the new pictures.
 #
-#   xcrun simctl boot "iPhone 17"     # or any installed iPhone
-#   scripts/demo-capture-ios.sh
+# Needs Xcode (see apps/apple/README.md), ffmpeg and the web workspace installed (pnpm install).
+# It waits while another xcodebuild runs or the 1-minute load is 12 or more, and runs niced.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/docs/media"
-DD="${BELAY_DERIVED_DATA:-$HOME/belay-dd}"
-BUNDLE=cloud.libresoftware.belay
-# The clock the web demo stands on too: Wednesday 7 October 2026, 6 p.m.
-NOW="${BELAY_DEMO_NOW:-2026-10-07T18:00:00}"
-# Fixture modes from apps/apple/Belay/Debug/Fixture.swift: twelve weeks of sessions, a weight
-# trend, and a session open on its first work set.
-MODES=(${BELAY_DEMO_MODES:-weeks trend workSet})
+WORK="$(mktemp -d -t belay-ios-demo)"
+DD="${BELAY_DERIVED_DATA:-$WORK/dd}"
+DEVICE_TYPE="${BELAY_DEMO_DEVICE:-iPhone 17 Pro}"
+GATE="${BELAY_LOAD_GATE:-12}"
+PROJECT="$ROOT/apps/apple/Belay.xcodeproj"
 
-booted=$(xcrun simctl list devices booted | grep -c "(Booted)" || true)
-if [ "$booted" -ne 1 ]; then
-  echo "Boot exactly one iPhone simulator first (found $booted booted)." >&2
-  exit 1
-fi
-
-mkdir -p "$OUT"
-xcodebuild -project "$ROOT/apps/apple/Belay.xcodeproj" -scheme Belay -configuration Debug \
-  -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath "$DD" CODE_SIGNING_ALLOWED=NO build -quiet
-xcrun simctl install booted "$DD/Build/Products/Debug-iphonesimulator/Belay.app"
-
-# A tidy status bar: full signal and battery, the classic 9:41.
-xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 \
-  --cellularBars 4 --wifiBars 3
-
-launch() {
-  xcrun simctl launch --terminate-running-process booted "$BUNDLE" \
-    -AppleLanguages "(en)" -AppleLocale en_US -BelayFixture "$1" -BelayNow "$NOW" >/dev/null
-  sleep "${BELAY_DEMO_WAIT:-4}"
+wait_for_quiet() {
+  while pgrep -x xcodebuild >/dev/null ||
+    [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -ge "$GATE" ]; do
+    echo "waiting: another xcodebuild runs or the load is $GATE or more"
+    sleep 120
+  done
 }
 
-for appearance in light dark; do
-  xcrun simctl ui booted appearance "$appearance"
-  for mode in "${MODES[@]}"; do
-    launch "$mode"
-    xcrun simctl io booted screenshot --type=png "$OUT/ios-$mode-$appearance.png" >/dev/null
-    echo "  ios-$mode-$appearance.png"
-  done
-done
+UDID="$(xcrun simctl create belay-demo "$DEVICE_TYPE")"
+cleanup() {
+  xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+  xcrun simctl delete "$UDID" >/dev/null 2>&1 || true
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+xcrun simctl boot "$UDID"
+xcrun simctl bootstatus "$UDID" -b >/dev/null
+xcrun simctl status_bar "$UDID" override --time 17:30 --batteryState charged --batteryLevel 100 \
+  --cellularBars 4 --wifiBars 3
 
-# A short clip of a cold launch on the open session, recorded then cut to a small MP4.
-xcrun simctl ui booted appearance light
-raw="$(mktemp -d)/raw.mov"
-xcrun simctl io booted recordVideo --codec=h264 --force "$raw" &
+xcode() {
+  nice -n 10 xcodebuild -project "$PROJECT" -scheme Belay -configuration Debug \
+    -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$DD" "$@"
+}
+
+wait_for_quiet
+echo "building the app and its UI tests"
+xcode CODE_SIGNING_ALLOWED=NO build-for-testing -quiet
+
+capture() { # result bundle, then the tests to run
+  local bundle="$1"
+  shift
+  local only=()
+  for t in "$@"; do only+=("-only-testing:BelayUITests/DemoCaptureTests/$t"); done
+  wait_for_quiet
+  TEST_RUNNER_BELAY_DEMO_CAPTURE=1 xcode test-without-building -resultBundlePath "$bundle" \
+    "${only[@]}" -quiet
+}
+
+echo "taking the screenshots"
+capture "$WORK/shots.xcresult" testLight testDark testLargeText
+xcrun xcresulttool export attachments --path "$WORK/shots.xcresult" --output-path "$WORK/attachments"
+mkdir -p "$OUT"
+# The manifest maps each exported file to the attachment's name, followed by an index and an id.
+python3 - "$WORK/attachments" "$OUT" <<'PY'
+import json, os, re, shutil, subprocess, sys
+src, out = sys.argv[1], sys.argv[2]
+for test in json.load(open(os.path.join(src, "manifest.json"))):
+    for a in test.get("attachments", []):
+        m = re.match(r"(iphone-[a-z]+-(?:light|dark|large))", a.get("suggestedHumanReadableName", ""))
+        if not m:
+            continue
+        target = os.path.join(out, m.group(1) + ".png")
+        shutil.copyfile(os.path.join(src, a["exportedFileName"]), target)
+        # 3x is more than a README needs: 2x keeps it sharp at a third of the weight.
+        subprocess.run(["sips", "--resampleWidth", "804", target], check=True, capture_output=True)
+        print("  " + os.path.basename(target))
+PY
+
+echo "recording the clip"
+raw="$WORK/clip.mov"
+xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$raw" >/dev/null 2>&1 &
 recorder=$!
-sleep 1
-launch workSet
-sleep 4
+sleep 2
+capture "$WORK/clip.xcresult" testClip
 kill -INT "$recorder"
 wait "$recorder" || true
-ffmpeg -y -v error -i "$raw" -vf "scale=390:-2,fps=24" -c:v libx264 -crf 26 -pix_fmt yuv420p \
-  -movflags +faststart -an "$OUT/ios-clip.mp4"
-echo "  ios-clip.mp4"
+# The test's launch and its first seconds are cut; what is left is the cover, a set, the rest.
+CUT="${BELAY_CLIP_CUT:-6}"
+ffmpeg -y -v error -ss "$CUT" -i "$raw" -vf "scale=390:-2,fps=24" -c:v libx264 -preset slow -crf 27 \
+  -pix_fmt yuv420p -movflags +faststart -an "$OUT/iphone-clip.mp4"
+ffmpeg -y -v error -ss "$CUT" -i "$raw" -vf "fps=10,scale=300:-1:flags=lanczos,palettegen=stats_mode=diff" \
+  "$WORK/palette.png"
+ffmpeg -y -v error -ss "$CUT" -i "$raw" -i "$WORK/palette.png" -lavfi \
+  "fps=10,scale=300:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
+  "$OUT/iphone-clip.gif"
+echo "  iphone-clip.gif, iphone-clip.mp4"
 
-xcrun simctl status_bar booted clear
+echo "composing the hero and the social preview"
+(cd "$ROOT" && pnpm exec tsx apps/web/demo/compose.ts)

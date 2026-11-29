@@ -15,7 +15,7 @@
     "build": "pnpm -r build",
     "size": "size-limit",
     "e2e": "pnpm --filter @belay/web e2e",
-    "demo:capture": "pnpm --filter @belay/web demo:capture",
+    "demo:capture": "pnpm --filter @belay/web demo:capture && tsx apps/web/demo/compose.ts",
     "demo:capture:ios": "scripts/demo-capture-ios.sh",
     "android:build": "pnpm --filter @belay/web build && pnpm --filter @belay/mobile sync:android",
     "android:open": "pnpm --filter @belay/mobile open:android",
