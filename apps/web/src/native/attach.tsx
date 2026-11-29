@@ -457,7 +457,7 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
                 </span>
                 <ChevronRight
                   aria-hidden
-                  className={`size-5 shrink-0 text-muted-foreground transition-transform ${shown ? "rotate-90" : ""}`}
+                  className={`size-5 shrink-0 text-muted-foreground transition-transform duration-(--tint-duration) ease-out ${shown ? "rotate-90" : ""}`}
                 />
               </button>
               {shown && (
