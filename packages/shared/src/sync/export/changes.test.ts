@@ -525,4 +525,31 @@ describe("the values both sides hold", () => {
     const tie = { ...empty(), weights: [{ date: "2026-11-20", weightKg: 81, at: at(21) }] };
     expect(sidedOverlaps(here, tie)).toEqual([expect.objectContaining({ kept: "here" })]);
   });
+
+  it("compares the times as dates, as the merge does, not as strings", () => {
+    const here = {
+      ...empty(),
+      weights: [{ date: "2026-11-20", weightKg: 80, at: "2026-11-20T07:00:00.000Z" }],
+    };
+    // The same instant written with an offset: as strings it would sort later.
+    const incoming = {
+      ...empty(),
+      weights: [{ date: "2026-11-20", weightKg: 81, at: "2026-11-20T08:00:00.000+01:00" }],
+    };
+    expect(sidedOverlaps(here, incoming)).toEqual([expect.objectContaining({ kept: "here" })]);
+  });
+
+  it("brings an incoming time ahead of the export back to it, as the changes are built", () => {
+    const here = {
+      ...empty(),
+      weights: [{ date: "2026-11-20", weightKg: 80, at: EXPORTED }],
+    };
+    const incoming = {
+      ...empty(),
+      weights: [{ date: "2026-11-20", weightKg: 81, at: "2027-01-01T00:00:00.000Z" }],
+    };
+    expect(sidedOverlaps(here, incoming, EXPORTED)).toEqual([
+      expect.objectContaining({ kept: "here" }),
+    ]);
+  });
 });
