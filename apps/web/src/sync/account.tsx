@@ -46,10 +46,13 @@ import {
 import { contractCheck, nativeSession } from "@/lib/platform";
 import { createSyncEngine, type SyncEngine } from "./engine";
 import { clearLastUser, type LastUser, readLastUser, writeLastUser } from "./last-user";
+import { forgetLocal, readLocalId, sweepLocal } from "./local-account";
 
 // erase: after the server's own 204 or 410 for this account's deletion, every tab drops its copy.
+// local: the device's own account, on no instance; its engine never sends.
 export type OpenAccount = {
   kind: "open";
+  local?: true;
   user: LastUser;
   db: AccountDb;
   engine: SyncEngine;
@@ -62,11 +65,29 @@ export type Account =
   | OpenAccount
   | { kind: "unavailable"; user: LastUser }; // this browser refused to open the local database
 
+// A local account has nothing to sync: its engine is always idle and never sends, so the screens
+// that schedule or refresh a sync work as signed in.
+const localEngine = (): SyncEngine => ({
+  sync: async () => {},
+  refresh: async () => {},
+  schedule: () => {},
+  start: () => () => {},
+  status: () => "idle",
+  subscribe: () => () => {},
+  onLanded: () => () => {},
+});
+
 const AccountContext = createContext<Account>({ kind: "loading" });
 export const useAccount = () => useContext(AccountContext);
 
 type Opened =
-  | { userId: string; db: AccountDb; engine: SyncEngine; erase: () => Promise<void> }
+  | {
+      userId: string;
+      db: AccountDb;
+      engine: SyncEngine;
+      erase: () => Promise<void>;
+      local?: true;
+    }
   | { userId: string };
 
 // Every tab of this browser hears when one of them erases a deleted account.
@@ -91,8 +112,15 @@ async function recordKeptConsent(userId: string): Promise<void> {
 
 export function AccountProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  // Read once per launch: a local account asks no server who is signed in.
+  const [localId] = useState(readLocalId);
   // "always": offline, the request fails at once and the last account opens from the device.
-  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, networkMode: "always" });
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: fetchMe,
+    networkMode: "always",
+    enabled: localId === null,
+  });
   useEffect(() => {
     if (me.data) writeLastUser(me.data);
   }, [me.data]);
@@ -100,11 +128,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // or a session that expired (its entries wait on the device for the next sign-in).
   // The account this tab erased, or heard another tab erase: never opened again.
   const [erased, setErased] = useState<string | null>(null);
-  const known = me.data ?? readLastUser();
+  const known = localId !== null ? { id: localId, displayName: "" } : (me.data ?? readLastUser());
   const user = known && known.id !== erased ? known : null;
   const userId = user?.id;
   const signedIn = useRef(false);
   signedIn.current = me.data?.id === userId;
+
+  // Finishes a local erase a kill cut short; a store never marked for erasing stays.
+  useEffect(() => {
+    sweepLocal().catch((error: unknown) => {
+      console.error("account: sweep failed:", error instanceof Error ? error.name : "unknown");
+    });
+  }, []);
 
   useEffect(() => {
     const heard = channel();
@@ -135,6 +170,17 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }).then(
       async (db) => {
         if (cancelled) return db.close();
+        if (userId === localId) {
+          close = () => db.close();
+          const eraseLocal = async () => {
+            cancelled = true;
+            close();
+            setErased(userId);
+            await forgetLocal();
+          };
+          setOpened({ userId, db, engine: localEngine(), erase: eraseLocal, local: true });
+          return;
+        }
         const engine = createSyncEngine({
           userId,
           db,
@@ -215,7 +261,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       close();
     };
-  }, [userId, queryClient, reopen]);
+  }, [userId, localId, queryClient, reopen]);
 
   let account: Account;
   if (erased !== null && !user) account = { kind: "signed-out", unreachable: false, deleted: true };
@@ -223,7 +269,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     account = me.isPending ? { kind: "loading" } : { kind: "signed-out", unreachable: me.isError };
   else if (opened?.userId !== user.id) account = { kind: "loading" };
   else if (!("db" in opened)) account = { kind: "unavailable", user };
-  else account = { kind: "open", user, db: opened.db, engine: opened.engine, erase: opened.erase };
+  else
+    account = {
+      kind: "open",
+      user,
+      db: opened.db,
+      engine: opened.engine,
+      erase: opened.erase,
+      ...(opened.local && { local: true }),
+    };
   return <AccountContext value={account}>{children}</AccountContext>;
 }
 

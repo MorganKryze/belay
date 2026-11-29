@@ -34,13 +34,15 @@ const COUNTED = [
 const DAYS = new Set<keyof Counts>(["intake", "steps"]);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-// Where the file says it comes from. The web opens instance accounts only; a local account names
-// its own id here once it exists.
-const sourceOf = (account: OpenAccount): ExportFile["source"] => ({
-  kind: "instance",
-  origin: consentOrigin() ?? window.location.origin,
-  account: account.user.id,
-});
+// Where the file says it comes from: this device's local account by its id, or an instance's.
+const sourceOf = (account: OpenAccount): ExportFile["source"] =>
+  account.local
+    ? { kind: "local", id: account.user.id }
+    : {
+        kind: "instance",
+        origin: consentOrigin() ?? window.location.origin,
+        account: account.user.id,
+      };
 
 // The file leaves a browser as a download. The Android app will save it through the system's
 // save picker; until that lands, the export is not offered there (`native` below).

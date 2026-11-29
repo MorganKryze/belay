@@ -47,6 +47,7 @@ import {
 } from "@belay/shared/training/stored-program";
 import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB } from "idb";
 import { isNative, readInstance } from "@/lib/platform";
+import { localDbName, readLocalId } from "./local-account";
 
 export type OutboxEntry = { id: number; change: Change };
 // A change the server refused: out of the queue, kept until the person has read about it.
@@ -140,9 +141,12 @@ const ALL: Store[] = [
 // it is ever sent under another identity. Signing out keeps it. In the iPhone app every instance
 // shares the app's own origin, so the name also carries the instance: a cloned or restored server
 // keeps its account ids, and one queue or pull cursor must never serve both. A browser keeps the
-// name it always had, its origin being the instance's.
-export const accountDbName = (userId: string) =>
-  isNative() ? `belay.${userId}@${readInstance() ?? ""}` : `belay.${userId}`;
+// name it always had, its origin being the instance's. A local account's store is named for its
+// local id and for no instance, in a browser and in the app alike.
+export const accountDbName = (userId: string) => {
+  if (readLocalId() === userId) return localDbName(userId);
+  return isNative() ? `belay.${userId}@${readInstance() ?? ""}` : `belay.${userId}`;
+};
 
 // `onLost` fires when this connection is gone for good (closed for another tab's schema upgrade,
 // or terminated by the browser): every call on the handle would throw, so the caller reopens,

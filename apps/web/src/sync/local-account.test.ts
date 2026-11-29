@@ -1,0 +1,204 @@
+import type { Change } from "@belay/shared/sync/schema";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { IDBFactory } from "fake-indexeddb";
+import { openDB } from "idb";
+import { createElement, useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setNativeSession, writeInstance } from "@/lib/platform";
+import { AccountProvider, type OpenAccount, useAccount, useRecord } from "./account";
+import { accountDbName, openAccountDb, recordChanges } from "./db";
+import { readLastUser } from "./last-user";
+import { forgetLocal, localDbName, readLocalId, startLocal, sweepLocal } from "./local-account";
+
+const ID = "0192c3d4-0000-7000-8000-00000000000a";
+const OTHER = "0192c3d4-0000-7000-8000-00000000000b";
+const weighing: Change = {
+  kind: "weight",
+  date: "2026-10-07",
+  weightKg: 79.8,
+  at: "2026-10-07T06:30:00.000Z",
+};
+const asApp = () => vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+const names = async () => (await indexedDB.databases()).map((d) => d.name);
+
+beforeEach(() => {
+  indexedDB = new IDBFactory();
+  localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("the local id", () => {
+  it("is a UUID v7 kept on the device until forgotten", async () => {
+    expect(readLocalId()).toBeNull();
+    const id = startLocal();
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(readLocalId()).toBe(id);
+    expect(startLocal()).toBe(id);
+    await forgetLocal();
+    expect(readLocalId()).toBeNull();
+  });
+
+  it("names the store for the local id while local, in a browser and in the app", () => {
+    localStorage.setItem("belay.localId", ID);
+    expect(accountDbName(ID)).toBe(`belay.${ID}@local`);
+    asApp();
+    writeInstance("https://belay.example.org");
+    expect(accountDbName(ID)).toBe(`belay.${ID}@local`);
+  });
+});
+
+describe("the local store's name", () => {
+  it("no instance's store can take the local name", () => {
+    const local = localDbName(ID);
+    const taken: string[] = [];
+    localStorage.setItem("belay.localId", OTHER);
+    taken.push(accountDbName(ID));
+    asApp();
+    for (const origin of ["https://belay.example.org", "http://localhost:8080", "https://local"]) {
+      writeInstance(origin);
+      taken.push(accountDbName(ID));
+    }
+    localStorage.removeItem("belay.instance");
+    taken.push(accountDbName(ID));
+    expect(taken).not.toContain(local);
+  });
+});
+
+describe("erasing the local store", () => {
+  it("marks it before it removes it, and keeps the id until the store is gone", async () => {
+    const id = startLocal();
+    (await openAccountDb(id)).close();
+    let markedWhileRemoving: string | null = null;
+    let idWhileRemoving: string | null = null;
+    const real = indexedDB.deleteDatabase.bind(indexedDB);
+    vi.spyOn(indexedDB, "deleteDatabase").mockImplementation((name) => {
+      markedWhileRemoving = localStorage.getItem("belay.localErasing");
+      idWhileRemoving = readLocalId();
+      return real(name);
+    });
+    await forgetLocal();
+    expect(markedWhileRemoving).toContain(id);
+    expect(idWhileRemoving).toBe(id);
+    expect(await names()).toEqual([]);
+    expect(localStorage.getItem("belay.localErasing")).toBeNull();
+  });
+
+  it("a launch sweep removes only the marked local stores", async () => {
+    startLocal();
+    const current = readLocalId()!;
+    for (const id of [current, ID, OTHER]) (await openDB(localDbName(id), 1)).close();
+    // OTHER's store was never marked: it stays, though its id is not the current one.
+    localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
+    await sweepLocal();
+    expect((await names()).sort()).toEqual([localDbName(current), localDbName(OTHER)].sort());
+    expect(readLocalId()).toBe(current);
+    expect(localStorage.getItem("belay.localErasing")).toBeNull();
+  });
+});
+
+// A screen that records a weigh-in once the account opens, and says the account's state.
+function Writer({ write }: { write: boolean }) {
+  const account = useAccount();
+  return account.kind === "open"
+    ? createElement(Open, { account, write })
+    : createElement("p", null, account.kind);
+}
+function Open({ account, write }: { account: OpenAccount; write: boolean }) {
+  const record = useRecord(account);
+  useEffect(() => {
+    if (write) void record(weighing).then(() => document.body.append("written"));
+  }, [record, write]);
+  return createElement("p", null, `open${account.local ? ", local" : ""}`);
+}
+function launch(write = false) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(AccountProvider, null, createElement(Writer, { write })),
+    ),
+  );
+}
+
+describe("a local account", () => {
+  it("opens as signed in, its engine idle, with no name and nothing kept as last user", async () => {
+    startLocal();
+    vi.stubGlobal("fetch", vi.fn());
+    launch();
+    expect(await screen.findByText("open, local")).toBeTruthy();
+    expect(readLastUser()).toBeNull();
+  });
+
+  it("a local write keeps the times a signed-in write gives", async () => {
+    const signedIn = await openAccountDb(OTHER);
+    await recordChanges(signedIn, [weighing]);
+    const expected = await signedIn.getAll("weights");
+    signedIn.close();
+
+    const id = startLocal();
+    vi.stubGlobal("fetch", vi.fn());
+    launch(true);
+    await waitFor(() => expect(document.body.textContent).toContain("written"));
+    cleanup();
+    const local = await openAccountDb(id);
+    expect(await local.getAll("weights")).toEqual(expected);
+    local.close();
+  });
+
+  it("nothing is fetched while local", async () => {
+    asApp();
+    writeInstance("https://belay.example.org");
+    const token = vi.fn(() => "kept-token");
+    setNativeSession({ token, forget: vi.fn(async () => {}) });
+    startLocal();
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    launch(true);
+    await waitFor(() => expect(document.body.textContent).toContain("written"));
+    // A reload: the same device opens the app again.
+    cleanup();
+    launch();
+    expect(await screen.findByText("open, local")).toBeTruthy();
+    // A return to the foreground.
+    await act(async () => {
+      Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("online"));
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    // No token is read or kept for the local account.
+    expect(token).not.toHaveBeenCalled();
+  });
+});
+
+describe("a local account's export", () => {
+  it("says it comes from this device's local account", async () => {
+    const id = startLocal();
+    const db = await openAccountDb(id);
+    let blob: Blob | undefined;
+    URL.createObjectURL = (b: Blob) => ((blob = b), "blob:export");
+    URL.revokeObjectURL = () => {};
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const { exportAccount } = await import("@/routes/settings/data-group");
+    const account: OpenAccount = {
+      kind: "open",
+      local: true,
+      user: { id, displayName: "" },
+      db,
+      engine: { status: () => "idle" } as OpenAccount["engine"],
+      erase: async () => {},
+    };
+    await exportAccount(account, "fr");
+    db.close();
+    const file = JSON.parse(await blob!.text()) as { source: unknown };
+    expect(file.source).toEqual({ kind: "local", id });
+  });
+});
