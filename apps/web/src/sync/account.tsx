@@ -180,7 +180,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           // each return to the front, since no sync ever lands: forgotten sessions are closed.
           const settle = () =>
             closeForgotten(db, new Date()).then(
-              (closed) => closed && queryClient.invalidateQueries({ queryKey: ["local", userId] }),
+              async (closed) => {
+                if (closed) await queryClient.invalidateQueries({ queryKey: ["local", userId] });
+              },
               (error: unknown) => {
                 console.error(
                   "account: local settle failed:",
