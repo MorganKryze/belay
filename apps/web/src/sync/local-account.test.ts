@@ -43,11 +43,10 @@ describe("the local id", () => {
   });
 
   it("names the store for the local id while local, in a browser and in the app", () => {
-    localStorage.setItem("belay.localId", ID);
-    expect(accountDbName(ID)).toBe(`belay.${ID}@local`);
+    expect(accountDbName(ID, true)).toBe(`belay.${ID}@local`);
     asApp();
     writeInstance("https://belay.example.org");
-    expect(accountDbName(ID)).toBe(`belay.${ID}@local`);
+    expect(accountDbName(ID, true)).toBe(`belay.${ID}@local`);
   });
 });
 
@@ -55,7 +54,8 @@ describe("the local store's name", () => {
   it("no instance's store can take the local name", () => {
     const local = localDbName(ID);
     const taken: string[] = [];
-    localStorage.setItem("belay.localId", OTHER);
+    // The local id kept on the device does not change an instance's name.
+    localStorage.setItem("belay.localId", ID);
     taken.push(accountDbName(ID));
     asApp();
     for (const origin of ["https://belay.example.org", "http://localhost:8080", "https://local"]) {
@@ -71,7 +71,7 @@ describe("the local store's name", () => {
 describe("erasing the local store", () => {
   it("marks it, drops the id, then removes it", async () => {
     const id = startLocal();
-    (await openAccountDb(id)).close();
+    (await openAccountDb(id, { local: true })).close();
     let markedWhileRemoving: string | null = null;
     let idWhileRemoving: string | null = null;
     const real = indexedDB.deleteDatabase.bind(indexedDB);
@@ -146,7 +146,7 @@ describe("a local account", () => {
     launch(true);
     await waitFor(() => expect(document.body.textContent).toContain("written"));
     cleanup();
-    const local = await openAccountDb(id);
+    const local = await openAccountDb(id, { local: true });
     expect(await local.getAll("weights")).toEqual(expected);
     local.close();
   });
@@ -182,7 +182,7 @@ describe("a local account", () => {
 describe("a local account's export", () => {
   it("says it comes from this device's local account", async () => {
     const id = startLocal();
-    const db = await openAccountDb(id);
+    const db = await openAccountDb(id, { local: true });
     let blob: Blob | undefined;
     URL.createObjectURL = (b: Blob) => ((blob = b), "blob:export");
     URL.revokeObjectURL = () => {};
@@ -232,5 +232,22 @@ describe("a marked local id", () => {
       expect(await names()).not.toContain(localDbName(ID));
       cleanup();
     }
+  });
+});
+
+describe("the local store's connection", () => {
+  it("reopens the local store, whatever the device's kept id says by then", async () => {
+    const id = startLocal();
+    vi.stubGlobal("fetch", vi.fn());
+    launch();
+    expect(await screen.findByText("open, local")).toBeTruthy();
+    localStorage.removeItem("belay.localId");
+    // Another tab upgrades the store: this connection is closed for it, and the account reopens.
+    await new Promise<void>((done) => {
+      const upgrade = indexedDB.open(localDbName(id), 6);
+      upgrade.onsuccess = () => (upgrade.result.close(), done());
+    });
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(await names()).toEqual([localDbName(id)]);
   });
 });

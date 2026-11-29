@@ -47,7 +47,7 @@ import {
 } from "@belay/shared/training/stored-program";
 import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB } from "idb";
 import { isNative, readInstance } from "@/lib/platform";
-import { localDbName, readLocalId } from "./local-account";
+import { localDbName } from "./local-account";
 
 export type OutboxEntry = { id: number; change: Change };
 // A change the server refused: out of the queue, kept until the person has read about it.
@@ -142,9 +142,10 @@ const ALL: Store[] = [
 // shares the app's own origin, so the name also carries the instance: a cloned or restored server
 // keeps its account ids, and one queue or pull cursor must never serve both. A browser keeps the
 // name it always had, its origin being the instance's. A local account's store is named for its
-// local id and for no instance, in a browser and in the app alike.
-export const accountDbName = (userId: string) => {
-  if (readLocalId() === userId) return localDbName(userId);
+// local id and for no instance, in a browser and in the app alike. The caller says which, never
+// the device's kept id read late: a reopen must reach the same store it opened.
+export const accountDbName = (userId: string, local = false) => {
+  if (local) return localDbName(userId);
   return isNative() ? `belay.${userId}@${readInstance() ?? ""}` : `belay.${userId}`;
 };
 
@@ -153,9 +154,9 @@ export const accountDbName = (userId: string) => {
 // unless `deleted`: another tab is erasing the database, and reopening would create it again.
 export async function openAccountDb(
   userId: string,
-  { onLost }: { onLost?: (lost?: { deleted: true }) => void } = {},
+  { onLost, local = false }: { onLost?: (lost?: { deleted: true }) => void; local?: boolean } = {},
 ): Promise<AccountDb> {
-  return openDB<BelaySchema>(accountDbName(userId), 5, {
+  return openDB<BelaySchema>(accountDbName(userId, local), 5, {
     // Each step adds stores and keeps every value and the queue of the earlier versions. A tab
     // still on an earlier version closes its connection when asked (`blocking` below, since M2a),
     // so the upgrade never waits on it.

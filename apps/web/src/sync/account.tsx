@@ -164,6 +164,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     let close = () => {};
     openAccountDb(userId, {
+      local: userId === localId,
       onLost: (lost) => {
         if (cancelled) return;
         setOpened(null);
