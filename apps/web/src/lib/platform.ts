@@ -80,14 +80,18 @@ export function apiUrl(path: string): string {
 // fetch for the server's own routes. In a browser: same origin, with the cookie, as always. In
 // the app: the stored instance, the token in an Authorization header, never a cookie; with no
 // instance stored nothing leaves the device.
-// `attaching`: the one exception, an attach the person confirmed, sent while the store is local.
-export function apiFetch(
-  path: string,
-  init: RequestInit = {},
-  { attaching = false }: { attaching?: boolean } = {},
-): Promise<Response> {
+export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   // A local account asks no server anything, whatever address or cookie is still around.
-  if (!attaching && readLocalId() !== null) return Promise.reject(new Error("local mode"));
+  if (readLocalId() !== null) return Promise.reject(new Error("local mode"));
+  return serverFetch(path, init);
+}
+
+// The one exception to the local refusal: an attach the person confirmed posts its batches to
+// `/api/sync`, and only there, while the store is still local.
+export const attachSyncFetch = (init: RequestInit): Promise<Response> =>
+  serverFetch("/api/sync", init);
+
+function serverFetch(path: string, init: RequestInit): Promise<Response> {
   if (!isNative()) return fetch(path, { ...init, credentials: "same-origin" });
   const origin = readInstance();
   if (origin === null) return Promise.reject(new Error("no instance address yet"));

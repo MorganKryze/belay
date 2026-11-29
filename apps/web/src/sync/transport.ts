@@ -1,5 +1,5 @@
 import { type SyncRequest, SyncResponseSchema } from "@belay/shared/sync/schema";
-import { apiFetch } from "@/lib/platform";
+import { apiFetch, attachSyncFetch } from "@/lib/platform";
 import type { SendResult } from "./engine";
 import { readLastUser } from "./last-user";
 
@@ -9,25 +9,22 @@ const errorOf = async (res: Response): Promise<unknown> =>
 // A request that hangs (a captive portal at the gym) would hold the sync lock for good.
 const TIMEOUT_MS = 20_000;
 
-// `attaching`: sent for an attach while the store is still local (apiFetch's one exception).
+// `attaching`: sent for an attach while the store is still local, through the one fetch that may.
 export async function postSync(
   request: SyncRequest,
   { attaching = false }: { attaching?: boolean } = {},
 ): Promise<SendResult> {
+  const post = attaching ? attachSyncFetch : (init: RequestInit) => apiFetch("/api/sync", init);
   let res: Response;
   try {
     // In a browser the page's own server with the cookie; in the app the stored instance with the
     // token, and no request at all before an address is known.
-    res = await apiFetch(
-      "/api/sync",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(request),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      },
-      { attaching },
-    );
+    res = await post({
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
   } catch {
     return { kind: "offline" };
   }

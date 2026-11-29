@@ -150,6 +150,28 @@ describe("in the app", () => {
   });
 });
 
+describe("a local store", () => {
+  beforeEach(() => {
+    asApp();
+    writeInstance(ORIGIN);
+    localStorage.setItem("belay.localId", "local-1");
+  });
+
+  it("asks no route, an attach's flag passed to the general fetch included", async () => {
+    const loose = apiFetch as (...args: unknown[]) => Promise<Response>;
+    await expect(loose("/api/me", {}, { attaching: true })).rejects.toThrow("local mode");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("posts an attach's batch to the sync route only", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 500 }));
+    const body: SyncRequest = { account: "a", cursor: "0", changes: [] };
+    await postSync(body, { attaching: true });
+    expect(call().url).toBe(`${ORIGIN}/api/sync`);
+    expect(call().headers.get("Authorization")).toBe("Bearer tok-1");
+  });
+});
+
 describe("nativePlatform", () => {
   it("null in a browser", () => expect(nativePlatform()).toBeNull());
 
