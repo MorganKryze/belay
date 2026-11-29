@@ -18,7 +18,9 @@ import {
   type RefusedKey,
   writeAttach as writeMark,
 } from "@/lib/local-mode";
-import { nativeSession, readInstance } from "@/lib/platform";
+import { postConsent } from "@/lib/api";
+import { forgetConsent, keepConsent, keptConsent } from "@/lib/consent";
+import { attachFetch, nativeSession, readInstance } from "@/lib/platform";
 import { type AccountDb, accountDbName, applyServer, openAccountDb, readCursor } from "./db";
 import { importChanges, readExportRows, readExportState } from "./db-export";
 import { readLastUser, writeLastUser } from "./last-user";
@@ -39,6 +41,39 @@ type Refusal = Exclude<SendResult["kind"], "ok">;
 // The one send that may leave while the store is local, to the sync route only.
 const attachSend: Send = (request) =>
   import("./transport").then((m) => m.postSync(request, { attaching: true }));
+
+// The account the sheet just signed in, asked while the store is still local.
+export type Identity = { id: string; displayName: string };
+export async function attachIdentity(): Promise<Identity | "unreached" | "refused"> {
+  let res: Response;
+  try {
+    res = await attachFetch("/api/me");
+  } catch {
+    return "unreached";
+  }
+  if (!res.ok) return res.status >= 500 ? "unreached" : "refused";
+  const body = (await res.json().catch(() => null)) as Partial<Identity> | null;
+  if (typeof body?.id !== "string") return "unreached";
+  return { id: body.id, displayName: typeof body.displayName === "string" ? body.displayName : "" };
+}
+
+// The tap given on the notice before this sign-in, claimed by this account and recorded by the
+// server; the attach keeps it in its mark. No tap, or the server refusing it: null.
+export async function recordAttachConsent(
+  userId: string,
+): Promise<{ version: number; at: string } | null> {
+  const origin = readInstance();
+  const kept = origin === null ? null : keptConsent(origin);
+  if (origin === null || kept === null) return null;
+  if (kept.account !== undefined && kept.account !== userId) {
+    forgetConsent(origin);
+    return null;
+  }
+  keepConsent(origin, kept.version, kept.at, userId);
+  const recorded = await postConsent(kept, userId, attachFetch);
+  forgetConsent(origin);
+  return recorded === "recorded" ? { version: kept.version, at: kept.at } : null;
+}
 
 // What the preview shows: the local records as a person counts them, the changes that would
 // reach the account, and each value both sides hold, with the side the sync's merge keeps.

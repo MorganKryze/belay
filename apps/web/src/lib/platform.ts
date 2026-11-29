@@ -86,10 +86,16 @@ export function apiFetch(path: string, init: RequestInit = {}): Promise<Response
   return serverFetch(path, init);
 }
 
-// The one exception to the local refusal: an attach the person confirmed posts its batches to
-// `/api/sync`, and only there, while the store is still local.
-export const attachSyncFetch = (init: RequestInit): Promise<Response> =>
-  serverFetch("/api/sync", init);
+// The one exception to the local refusal, for an attach the person started: its identity
+// (`/api/me`), the consent the server records (`/api/consent`) and its batches (`/api/sync`),
+// and only those, while the store is still local. Imported by the attach's code only.
+export const ATTACH_PATHS = ["/api/sync", "/api/me", "/api/consent"] as const;
+export type AttachPath = (typeof ATTACH_PATHS)[number];
+export function attachFetch(path: AttachPath, init: RequestInit = {}): Promise<Response> {
+  if (!(ATTACH_PATHS as readonly string[]).includes(path))
+    return Promise.reject(new Error("not an attach route"));
+  return serverFetch(path, init);
+}
 
 function serverFetch(path: string, init: RequestInit): Promise<Response> {
   if (!isNative()) return fetch(path, { ...init, credentials: "same-origin" });

@@ -4,7 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { postSync } from "@/sync/transport";
 import { fetchMe, logout } from "./api";
 import { checkAddress, probeInstance } from "@/native/address";
-import { apiFetch, isNative, nativePlatform, setNativeSession, writeInstance } from "./platform";
+import {
+  ATTACH_PATHS,
+  apiFetch,
+  attachFetch,
+  isNative,
+  nativePlatform,
+  setNativeSession,
+  writeInstance,
+} from "./platform";
 
 const ORIGIN = "https://belay.example.org";
 const asApp = () => vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
@@ -168,6 +176,30 @@ describe("a local store", () => {
     const body: SyncRequest = { account: "a", cursor: "0", changes: [] };
     await postSync(body, { attaching: true });
     expect(call().url).toBe(`${ORIGIN}/api/sync`);
+    expect(call().headers.get("Authorization")).toBe("Bearer tok-1");
+  });
+
+  it("lets an attach reach exactly the sync, identity and consent routes", () => {
+    expect([...ATTACH_PATHS].sort()).toEqual(["/api/consent", "/api/me", "/api/sync"]);
+  });
+
+  it("refuses any other route an attach asks for, before any request", async () => {
+    const loose = attachFetch as (path: string, init?: RequestInit) => Promise<Response>;
+    for (const path of ["/api/me/delete", "/api/sync?x=1", "/api/instance", "//evil/api/me"])
+      await expect(loose(path, {})).rejects.toThrow("not an attach route");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("still refuses every route through the general fetch", async () => {
+    for (const path of [...ATTACH_PATHS, "/api/me/delete", "/api/instance"])
+      await expect(apiFetch(path, {})).rejects.toThrow("local mode");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reads the identity through the attach's fetch with the token", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+    await attachFetch("/api/me", {});
+    expect(call().url).toBe(`${ORIGIN}/api/me`);
     expect(call().headers.get("Authorization")).toBe("Bearer tok-1");
   });
 });

@@ -1,5 +1,5 @@
 import { type SyncRequest, SyncResponseSchema } from "@belay/shared/sync/schema";
-import { apiFetch, attachSyncFetch } from "@/lib/platform";
+import { apiFetch, attachFetch } from "@/lib/platform";
 import type { SendResult } from "./engine";
 import { readLastUser } from "./last-user";
 
@@ -14,7 +14,9 @@ export async function postSync(
   request: SyncRequest,
   { attaching = false }: { attaching?: boolean } = {},
 ): Promise<SendResult> {
-  const post = attaching ? attachSyncFetch : (init: RequestInit) => apiFetch("/api/sync", init);
+  const post = attaching
+    ? (init: RequestInit) => attachFetch("/api/sync", init)
+    : (init: RequestInit) => apiFetch("/api/sync", init);
   let res: Response;
   try {
     // In a browser the page's own server with the cookie; in the app the stored instance with the
