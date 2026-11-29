@@ -52,35 +52,61 @@ public struct Privacy: Sendable, Equatable, Codable {
 
 /// An operator's contact as the instance serves it, an e-mail or an address, ready to show: an
 /// e-mail without its `mailto:`, linked as mail; an https page linked as it is. Any other scheme,
-/// or plain words, is shown as text and never opened: the instance's value is not trusted to be safe.
+/// or plain words, is shown as text and never opened: the instance's value is not trusted to be safe,
+/// so a link never carries a recipient, a header or a look-alike the words do not show.
 public struct Contact: Sendable, Equatable {
   public let shown: String
   public let link: URL?
+  /// The one plain address a mail link writes to; nil for a page or plain words.
+  public let address: String?
 
   public init(_ served: String) {
     let value = served.trimmingCharacters(in: .whitespacesAndNewlines)
-    let lower = value.lowercased()
-    if lower.hasPrefix("mailto:") {
-      let address = String(value.dropFirst("mailto:".count))
-      shown = address
-      link = Self.isMail(address) ? URL(string: "mailto:\(address)") : nil
-    } else if Self.isMail(value) {
-      shown = value
-      link = URL(string: "mailto:\(value)")
-    } else if lower.hasPrefix("https://"), let url = URL(string: value), url.host() != nil {
-      shown = value
+    var address: String?
+    var shown = value
+    var link: URL?
+    if value.lowercased().hasPrefix("mailto:") {
+      let rest = String(value.dropFirst("mailto:".count))
+      // A query or a fragment, raw or escaped, leaves a ? or a # the plain address refuses.
+      let decoded = rest.removingPercentEncoding
+      shown = decoded ?? rest
+      if let decoded, Self.isPlain(decoded) { address = decoded }
+    } else if Self.isPlain(value) {
+      address = value
+    } else if value.lowercased().hasPrefix("https://"), let url = URL(string: value), url.host() != nil,
+      url.user() == nil, url.password() == nil
+    {
       link = url
-    } else {
-      shown = value
-      link = nil
     }
+    if let address { link = Self.mailto(address) }
+    self.shown = shown
+    self.link = link
+    self.address = address
   }
 
-  /// One @ between two parts with no space, no scheme and no separator a URL would read.
-  private static func isMail(_ value: String) -> Bool {
+  /// `address` as a mail link, every character but its one @ percent-encoded.
+  static func mailto(_ address: String, query: String = "") -> URL? {
+    let parts = address.split(separator: "@", omittingEmptySubsequences: false)
+    guard parts.count == 2,
+      let user = String(parts[0]).addingPercentEncoding(withAllowedCharacters: Report.unreserved),
+      let host = String(parts[1]).addingPercentEncoding(withAllowedCharacters: Report.unreserved)
+    else { return nil }
+    return URL(string: "mailto:\(user)@\(host)\(query)")
+  }
+
+  /// One plain address: one @ between a name and a dotted domain, nothing a mail link would read
+  /// as a separator, no control or format character, and no look-alike that normalises to one
+  /// (a full-width comma or @).
+  static func isPlain(_ value: String) -> Bool {
     let parts = value.split(separator: "@", omittingEmptySubsequences: false)
-    guard parts.count == 2, !parts[0].isEmpty, parts[1].contains(".") else { return false }
-    return !value.contains(where: { $0.isWhitespace || ":/?#".contains($0) })
+    guard parts.count == 2, !parts[0].isEmpty, let dot = parts[1].lastIndex(of: "."),
+      parts[1].startIndex < dot, parts[1].index(after: dot) < parts[1].endIndex
+    else { return false }
+    guard value == value.precomposedStringWithCompatibilityMapping else { return false }
+    return !value.unicodeScalars.contains {
+      $0.properties.isWhitespace || "?&=,;%:/#<>\"".unicodeScalars.contains($0)
+        || [.control, .format].contains($0.properties.generalCategory)
+    }
   }
 }
 
