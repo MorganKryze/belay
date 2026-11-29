@@ -275,6 +275,7 @@ final class ExercisesTests: XCTestCase {
         let submit = app.buttons["signin-submit"]
         XCTAssertTrue(submit.waitForExistence(timeout: 5), "signed out")
         submit.tap()
+        app.acceptNotice()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "signed in again")
     }
 
