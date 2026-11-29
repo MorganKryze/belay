@@ -46,7 +46,7 @@ import {
 import { contractCheck, nativeSession } from "@/lib/platform";
 import { createSyncEngine, type SyncEngine } from "./engine";
 import { clearLastUser, type LastUser, readLastUser, writeLastUser } from "./last-user";
-import { forgetLocal, readLocalId, sweepLocal } from "./local-account";
+import { LOCAL_ERASING_KEY, readLocalId } from "@/lib/local-mode";
 
 // erase: after the server's own 204 or 410 for this account's deletion, every tab drops its copy.
 // local: the device's own account, on no instance; its engine never sends.
@@ -137,7 +137,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // before any server is asked who is signed in; a store never marked for erasing stays.
   const [swept, setSwept] = useState(false);
   useEffect(() => {
-    sweepLocal()
+    // The erase code loads only on a launch with marks; none, nothing to sweep.
+    const marked = (() => {
+      try {
+        return localStorage.getItem(LOCAL_ERASING_KEY) !== null;
+      } catch {
+        return false;
+      }
+    })();
+    (marked ? import("./local-account").then((m) => m.sweepLocal()) : Promise.resolve())
       .catch((error: unknown) => {
         console.error("account: sweep failed:", error instanceof Error ? error.name : "unknown");
       })
@@ -228,7 +236,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           const eraseLocal = async () => {
             cancelled = true;
             close();
-            await forgetLocal(userId);
+            await (await import("./local-account")).forgetLocal(userId);
             setErased(userId);
             const told = channel();
             told?.postMessage({ deleted: userId });

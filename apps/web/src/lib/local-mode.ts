@@ -21,6 +21,9 @@ export function readMarks(): LocalMark[] {
   }
 }
 
+// "@local" is no instance's suffix: an instance is kept as its URL origin, which has a scheme.
+export const localDbName = (id: string) => `belay.${id}@local`;
+
 export const readMarkedLocal = (): string[] => readMarks().map((m) => m.id);
 
 export function readLocalId(): string | null {

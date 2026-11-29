@@ -4,6 +4,7 @@ import { forgetConsent } from "@/lib/consent";
 import { MEDIA_CACHE, writeMedia } from "@/lib/media-flag";
 import {
   clearTokenForget,
+  localDbName,
   LOCAL_ERASING_KEY,
   LOCAL_ID_KEY,
   markTokenForget,
@@ -20,8 +21,7 @@ export { readLocalId };
 // else. An erase marks the id before it drops it, so an erase cut short is found again by the
 // mark, and a marked id is never the current account.
 
-// "@local" is no instance's suffix: an instance is kept as its URL origin, which has a scheme.
-export const localDbName = (id: string) => `belay.${id}@local`;
+export { localDbName };
 
 // « Utilisation locale » chosen: the device's local account if one is kept and unmarked (another
 // tab's, say), else a new id. Never while an earlier erase is still marked: its sweep may yet

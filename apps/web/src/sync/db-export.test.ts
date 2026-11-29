@@ -4,14 +4,8 @@ import { sessionByCode, starterProgram } from "@belay/shared/training/program";
 import { DEFAULT_SCHEDULE, SEED, seedId } from "@belay/shared/training/stored-program";
 import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  type AccountDb,
-  importChanges,
-  openAccountDb,
-  readExportRows,
-  readOutbox,
-  recordChanges,
-} from "./db";
+import { type AccountDb, openAccountDb, readOutbox, recordChanges } from "./db";
+import { importChanges, readExportRows } from "./db-export";
 
 const T = (m: number) => new Date(Date.UTC(2026, 10, 20, 7, m)).toISOString();
 const W = "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d90";

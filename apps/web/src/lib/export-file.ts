@@ -17,7 +17,8 @@ import {
   readExportFile,
 } from "@belay/shared/sync/export/format";
 import type { Change } from "@belay/shared/sync/schema";
-import { type AccountDb, importChanges, readExportRows, readExportState } from "@/sync/db";
+import type { AccountDb } from "@/sync/db";
+import { importChanges, readExportRows, readExportState } from "@/sync/db-export";
 
 export type BuiltExport = { name: string; text: string; behind: boolean; lastSync: string | null };
 

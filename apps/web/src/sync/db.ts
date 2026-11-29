@@ -5,7 +5,6 @@ import { EMPTY_PROFILE, type Profile } from "@belay/shared/body/profile";
 import { isCreatineName } from "@belay/shared/body/supplements";
 import { DEFAULT_TARGET, type TargetRange } from "@belay/shared/body/target";
 import type { Weighing } from "@belay/shared/body/weighings";
-import type { ExportRows } from "@belay/shared/sync/export/changes";
 import { isNewer, mergeSlotInBatch } from "@belay/shared/sync/merge";
 import type {
   ActiveProgramRow,
@@ -47,7 +46,7 @@ import {
 } from "@belay/shared/training/stored-program";
 import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB } from "idb";
 import { isNative, readInstance } from "@/lib/platform";
-import { localDbName } from "./local-account";
+import { localDbName } from "@/lib/local-mode";
 
 export type OutboxEntry = { id: number; change: Change };
 // A change the server refused: out of the queue, kept until the person has read about it.
@@ -115,7 +114,7 @@ type Store =
   | "programSlots"
   | "activeProgram";
 type WriteTx = IDBPTransaction<BelaySchema, Store[], "readwrite">;
-const ALL: Store[] = [
+export const ALL: Store[] = [
   "weights",
   "measures",
   "intake",
@@ -317,7 +316,7 @@ async function programRow<K extends ProgramKind>(
 }
 
 // The time of the field a change writes, as this device holds it; null: never written here.
-async function localAt(tx: WriteTx, change: Change): Promise<string | null> {
+export async function localAt(tx: WriteTx, change: Change): Promise<string | null> {
   switch (change.kind) {
     case "weight":
       return (await tx.objectStore("weights").get(change.date))?.at ?? null;
@@ -392,10 +391,10 @@ async function localAt(tx: WriteTx, change: Change): Promise<string | null> {
 
 // The slot times written so far in one batch: the changes recorded together, or the queue
 // replayed over the server's rows, which the server receives as one batch.
-type BatchTimes = Set<string>;
+export type BatchTimes = Set<string>;
 
 // Writes what a change says into the device's copy, the way the server merges it.
-async function applyLocal(
+export async function applyLocal(
   tx: WriteTx,
   change: Change,
   batch: BatchTimes = new Set(),
@@ -559,7 +558,7 @@ async function applyLocal(
 // the server (mergeSlotInBatch). "kept": nothing written, the row holding a later time or the
 // change already. Null: the server refuses it, a rep range or warm-ups written for another
 // measure than the slot's. A row this device holds nowhere is left alone.
-async function applyProgram(
+export async function applyProgram(
   tx: WriteTx,
   change: ProgramChange | ProgramSessionChange | ProgramSlotChange,
   batch: BatchTimes,
@@ -755,111 +754,6 @@ async function recordInTx(
   else if (active) await tx.objectStore("activeSession").put(active, "current");
 }
 
-// What an import would do: the changes it writes and those the merge refuses, a rep range or
-// warm-ups written for another measure than the slot's. A refusal is left out, never queued, and
-// the rest still lands.
-// `entries`: what was written, counted as the queue counts entries (a session with its sets is one).
-export type Imported = { written: number; refused: number; entries: number };
-
-// An import or an attach: changes that carry their own times, from a file or another store. In
-// one write, all or none; each goes through the same merge as a local write, but only where it is
-// later than what this store holds, so an older file never replaces a later value and a second
-// import queues nothing. A start keeps the name it was saved with. No day is checked against this
-// device's date: the file was read whole before, and imports what its preview showed. With `dry`,
-// nothing is kept: the preview's counts.
-export async function importChanges(
-  db: AccountDb,
-  changes: readonly Change[],
-  { dry = false }: { dry?: boolean } = {},
-): Promise<Imported> {
-  if (!changes.every(isValidChange)) throw new RangeError("invalid change");
-  const counts: Imported = { written: 0, refused: 0, entries: 0 };
-  const entries = new Set<string>();
-  const rollback = new Error("dry run");
-  try {
-    await write(db, async (tx) => {
-      const batch: BatchTimes = new Set();
-      for (const change of changes) {
-        if (!isNewer(change.at, await localAt(tx, change))) continue;
-        const outcome =
-          change.kind === "program" ||
-          change.kind === "programSession" ||
-          change.kind === "programSlot"
-            ? await applyProgram(tx, change, batch)
-            : await applyLocal(tx, change, batch);
-        if (outcome === null) counts.refused++;
-        if (outcome === null || outcome === "kept") continue;
-        await tx.objectStore("outbox").add({ change });
-        counts.written++;
-        entries.add(entryOf(change));
-      }
-      counts.entries = entries.size;
-      if (dry) throw rollback;
-    });
-  } catch (error) {
-    if (error !== rollback) throw error;
-  }
-  return counts;
-}
-
-// Every record of the store, as an export writes it; no device state (queue, open session).
-export const readExportRows = async (db: AccountDb) => (await readExportState(db)).rows;
-
-// The rows and the count of changes still queued, read together: a send in between cannot make
-// a file look complete.
-export async function readExportState(
-  db: AccountDb,
-): Promise<{ rows: ExportRows; queued: number; lastSync: string | null }> {
-  const tx = db.transaction(ALL);
-  const queued = tx.objectStore("outbox").count();
-  const lastSync = tx.objectStore("meta").get("lastSync") as Promise<string | undefined>;
-  const [weights, measures, intake, supplements, supplementLogs, annotations, steps] =
-    await Promise.all([
-      tx.objectStore("weights").getAll(),
-      tx.objectStore("measures").getAll(),
-      tx.objectStore("intake").getAll(),
-      tx.objectStore("supplements").getAll(),
-      tx.objectStore("supplementLogs").getAll(),
-      tx.objectStore("annotations").getAll(),
-      tx.objectStore("steps").getAll(),
-    ]);
-  const [activities, workouts, sets, programs, programSessions, programSlots] = await Promise.all([
-    tx.objectStore("activities").getAll(),
-    tx.objectStore("workouts").getAll(),
-    tx.objectStore("sets").getAll(),
-    tx.objectStore("programs").getAll(),
-    tx.objectStore("programSessions").getAll(),
-    tx.objectStore("programSlots").getAll(),
-  ]);
-  const [activeProgram, target, profile] = await Promise.all([
-    tx.objectStore("activeProgram").get("current"),
-    tx.objectStore("profile").get("target"),
-    tx.objectStore("profile").get("body"),
-  ]);
-  return {
-    queued: await queued,
-    lastSync: (await lastSync) ?? null,
-    rows: {
-      weights,
-      measures,
-      intake,
-      supplements,
-      supplementLogs,
-      annotations,
-      steps,
-      activities,
-      workouts,
-      sets,
-      programs,
-      programSessions,
-      programSlots,
-      activeProgram: activeProgram ?? null,
-      target: (target as TargetRow | undefined) ?? null,
-      profile: (profile as ProfileRow | undefined) ?? null,
-    },
-  };
-}
-
 // A start keeps the name its program session holds on this device at that instant, read in the
 // transaction that writes it, so the session done never follows a later rename. Null: the session
 // had none (a starting session shows its translated name); a start with no session keeps none.
@@ -872,7 +766,7 @@ async function withSessionName(tx: WriteTx, start: Start): Promise<Start> {
 }
 
 // One readwrite transaction over every store: all of it is written, or none of it.
-async function write(db: AccountDb, body: (tx: WriteTx) => Promise<void>): Promise<void> {
+export async function write(db: AccountDb, body: (tx: WriteTx) => Promise<void>): Promise<void> {
   const tx: WriteTx = db.transaction(ALL, "readwrite");
   const done = tx.done;
   done.catch(() => {}); // the failure below is the one error that propagates
@@ -1137,7 +1031,7 @@ export async function readCursor(db: AccountDb): Promise<string> {
 
 // The thing an entry is about, as a person counts entries: one weigh-in per day however many
 // corrections, one box per supplement and day, one profile, one session.
-function entryOf(change: Change): string {
+export function entryOf(change: Change): string {
   switch (change.kind) {
     case "weight":
     case "measure":

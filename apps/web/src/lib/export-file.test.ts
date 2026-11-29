@@ -4,14 +4,8 @@ import { seedId } from "@belay/shared/training/stored-program";
 import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answer } from "@/test/answer";
-import {
-  type AccountDb,
-  applyServer,
-  openAccountDb,
-  readExportRows,
-  readOutbox,
-  recordChanges,
-} from "@/sync/db";
+import { type AccountDb, applyServer, openAccountDb, readOutbox, recordChanges } from "@/sync/db";
+import { readExportRows } from "@/sync/db-export";
 import { applyImport, buildExport, previewImport } from "./export-file";
 
 const ORIGIN = "https://belay.example.org";
