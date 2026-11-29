@@ -279,7 +279,8 @@
       "eraseFailed": "L’effacement n’a pas abouti\u202f: il se terminera au prochain lancement.",
       "unreadTitle": "Impossible de vérifier tes séances",
       "unreadBody": "Belay n’a pas pu lire tes séances, et une séance en cours serait perdue. Rien n’est effacé. Réessaie dans un instant.",
-      "openBody": "Termine ou supprime ta séance en cours, puis efface les données."
+      "openBody": "Termine ou supprime ta séance en cours, puis efface les données.",
+      "connectOpenBody": "Termine ou supprime ta séance en cours, puis connecte un serveur."
     }
   },
   "profile": {

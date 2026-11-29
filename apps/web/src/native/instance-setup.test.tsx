@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { readInstance, setNativeSession } from "@/lib/platform";
 import { fakeApi } from "@/test/fake-api";
+import { takeAttachFailed } from "@/lib/local-mode";
 import { renderRoute } from "@/test/render-route";
 import type { Probe } from "./address";
 import { InstanceSetup } from "./instance-setup";
@@ -208,6 +209,22 @@ describe("InstanceSetup", () => {
     expect(signIn).toHaveBeenCalledWith("/");
     expect(localStorage.getItem("belay.consent")).toBeNull();
   });
+
+  for (const [result, kept] of [
+    ["expired", "expired"],
+    ["cancelled", null],
+  ] as const)
+    it(`a sign-in begun in local mode that ends ${result} comes back to Réglages, the reason kept`, async () => {
+      signIn.mockResolvedValueOnce(result);
+      probe.mockResolvedValue({ origin: "https://belay.test" });
+      show({ attach: true });
+      await screen.findByRole("heading", { level: 1, name: "Ton instance" });
+      type("belay.test");
+      fireEvent.click(button());
+      await agree();
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/settings"));
+      expect(takeAttachFailed()).toBe(kept);
+    });
 
   it("with no instance before, the token is forgotten too", async () => {
     probe.mockResolvedValue({ origin: "https://belay.test" });

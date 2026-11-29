@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionSheet } from "@/components/action-sheet";
 import { GroupedList, RowAnchor, RowButton, RowText } from "@/components/grouped-list";
+import { takeAttachFailed } from "@/lib/local-mode";
 import { InstanceSetup } from "@/native/instance-setup";
 import { type OpenAccount, useHistory } from "@/sync/account";
 
@@ -30,6 +31,9 @@ export function LocalAccountGroup({
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  // An open séance holds the attach as it holds the erase: said before the address.
+  const [held, setHeld] = useState(false);
+  const [signInFailed] = useState(takeAttachFailed);
   const connectRow = useRef<HTMLButtonElement>(null);
   const eraseRow = useRef<HTMLButtonElement>(null);
   const past = useHistory(account);
@@ -106,6 +110,11 @@ export function LocalAccountGroup({
 
   return (
     <div className="flex flex-col gap-2">
+      {signInFailed && (
+        <p role="alert" className="px-4 text-body">
+          {t(`signin.${signInFailed}`)}
+        </p>
+      )}
       <GroupedList
         label={t("settings.accountGroup")}
         footer={<span className="block w-fit bg-background">{t("settings.local.notice")}</span>}
@@ -121,6 +130,7 @@ export function LocalAccountGroup({
           label={t("settings.local.connect")}
           trailing="push"
           onClick={() => {
+            if (open === true) return setHeld(true);
             history.pushState({ ...(history.state as object | null), server: true }, "");
             setServer(true);
           }}
@@ -153,6 +163,14 @@ export function LocalAccountGroup({
         <p role="status" className="px-4 text-body">
           {t("settings.local.erasing")}
         </p>
+      )}
+      {held && (
+        <ActionSheet
+          title={t("settings.deleteOpenTitle")}
+          body={t("settings.local.connectOpenBody")}
+          cancel={t("settings.deleteOpenOk")}
+          onClose={() => setHeld(false)}
+        />
       )}
       {asking && open === "unread" && (
         <ActionSheet

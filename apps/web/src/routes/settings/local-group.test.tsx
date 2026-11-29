@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
+import { markAttachFailed } from "@/lib/local-mode";
 import type { OpenAccount } from "@/sync/account";
 
 const history_ = vi.hoisted(() => ({
@@ -125,6 +126,28 @@ describe("local mode's Compte", () => {
     expect(screen.queryByRole("button", { name: "Effacer" })).toBeNull();
     expect(erase).not.toHaveBeenCalled();
   });
+
+  it("asks to finish an open séance before the address", () => {
+    const now = new Date().toISOString();
+    history_.value = {
+      workouts: [{ id: "w", code: "A", startedAt: now, endedAt: null, removed: false }],
+      sets: [{ id: "s", workoutId: "w", doneAt: now, removed: false }],
+    };
+    render(<LocalAccountGroup {...props(vi.fn())} />);
+    fireEvent.click(screen.getByRole("button", { name: "Connecter à un serveur" }));
+    expect(screen.getByRole("dialog", { name: "Termine ta séance d’abord" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Ton instance" })).toBeNull();
+  });
+
+  for (const reason of ["expired", "denied", "unavailable"] as const)
+    it(`says a sign-in begun here did not succeed (${reason}), once`, () => {
+      markAttachFailed(reason);
+      render(<LocalAccountGroup {...props(vi.fn())} />);
+      expect(screen.getByRole("alert").textContent).toBe(i18n.t(`signin.${reason}`));
+      cleanup();
+      render(<LocalAccountGroup {...props(vi.fn())} />);
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
 
   it("leads to the address, and Back returns to Réglages", async () => {
     render(<LocalAccountGroup {...props(vi.fn())} />);

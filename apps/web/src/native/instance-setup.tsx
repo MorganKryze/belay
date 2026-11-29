@@ -11,7 +11,7 @@ import { FieldError } from "@/components/field-error";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { forgetConsent } from "@/lib/consent";
-import { clearAttachSignIn, markAttachSignIn } from "@/lib/local-mode";
+import { clearAttachSignIn, markAttachFailed, markAttachSignIn } from "@/lib/local-mode";
 import { forgetInstance, nativeSession, readInstance, writeInstance } from "@/lib/platform";
 import { checkAddress, probeInstance } from "./address";
 
@@ -103,7 +103,7 @@ export function InstanceSetup({
     let result: Awaited<ReturnType<typeof import("./session").signIn>>;
     try {
       const { signIn } = await import("./session");
-      if (attach) markAttachSignIn(origin);
+      if (attach) markAttachSignIn(origin, before);
       result = await signIn(attach ? "/settings" : "/");
     } catch {
       result = "failed";
@@ -111,6 +111,7 @@ export function InstanceSetup({
     forgetConsent(origin);
     if (attach) {
       clearAttachSignIn();
+      if (result !== "cancelled") markAttachFailed(result);
       if (before === null) forgetInstance();
       else writeInstance(before);
       return location.replace("/settings");

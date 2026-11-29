@@ -105,9 +105,12 @@ export const clearAttach = (): void => localStorage.removeItem(ATTACH_KEY);
 // A sign-in begun from local Réglages to send this phone's records: kept across the page's
 // restart for that one instance, so Réglages opens the attach once, and only after it.
 const ATTACH_SIGN_IN = "belay.attach.signIn";
-export function markAttachSignIn(origin: string): void {
+// The address stored before that sign-in ("" for none): « Pas maintenant » puts it back.
+const ATTACH_BEFORE = "belay.attach.before";
+export function markAttachSignIn(origin: string, before: string | null = null): void {
   try {
     sessionStorage.setItem(ATTACH_SIGN_IN, origin);
+    sessionStorage.setItem(ATTACH_BEFORE, before ?? "");
   } catch {
     // No storage: the sign-in comes back to Réglages with nothing to send.
   }
@@ -119,9 +122,40 @@ export function attachSignedIn(origin: string | null): boolean {
     return false;
   }
 }
+// A sign-in begun from local Réglages that did not succeed: Réglages says why, once.
+const ATTACH_FAILED = "belay.attach.failed";
+export type AttachFailure = "unavailable" | "expired" | "failed" | "denied";
+export function markAttachFailed(reason: AttachFailure): void {
+  try {
+    sessionStorage.setItem(ATTACH_FAILED, reason);
+  } catch {
+    // No storage: Réglages comes back with nothing to say.
+  }
+}
+export function takeAttachFailed(): AttachFailure | null {
+  try {
+    const reason = sessionStorage.getItem(ATTACH_FAILED);
+    sessionStorage.removeItem(ATTACH_FAILED);
+    return ["unavailable", "expired", "failed", "denied"].includes(reason ?? "")
+      ? (reason as AttachFailure)
+      : null;
+  } catch {
+    return null;
+  }
+}
+// undefined: no sign-in marked; null: no address before it.
+export function attachBefore(): string | null | undefined {
+  try {
+    const before = sessionStorage.getItem(ATTACH_BEFORE);
+    return before === null ? undefined : before === "" ? null : before;
+  } catch {
+    return undefined;
+  }
+}
 export function clearAttachSignIn(): void {
   try {
     sessionStorage.removeItem(ATTACH_SIGN_IN);
+    sessionStorage.removeItem(ATTACH_BEFORE);
   } catch {
     // Nothing was kept.
   }

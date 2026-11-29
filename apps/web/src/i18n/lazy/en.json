@@ -279,7 +279,8 @@
       "eraseFailed": "The erase did not finish: it will finish at the next launch.",
       "unreadTitle": "Your sessions could not be checked",
       "unreadBody": "Belay could not read your sessions, and a session in progress would be lost. Nothing is erased. Try again in a moment.",
-      "openBody": "Finish or delete your current session, then erase the data."
+      "openBody": "Finish or delete your current session, then erase the data.",
+      "connectOpenBody": "Finish or delete your current session, then connect a server."
     }
   },
   "profile": {
