@@ -8,3 +8,5 @@ test-results/
 # Exercise loops are operator media; only the synthetic test clip is tracked.
 *.mp4
 !apps/web/e2e/fixtures/loop.mp4
+# The README's clips, recorded from the demo account by `pnpm demo:capture`.
+!docs/media/*.mp4
