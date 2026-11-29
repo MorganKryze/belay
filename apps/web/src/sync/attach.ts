@@ -222,20 +222,23 @@ async function attach(
     // Sealed: the screens hold no connection to the local store, so the rows read here, with the
     // séance in the same read, are the last ones until the erase.
     const unseal = await seal();
-    const last = await readExportState(local);
-    if (last.open) {
-      writeAttach({ ...mark, state: "offline" });
-      unseal();
-      return { kind: "busy" };
+    // Whatever ends the sealed window but the erase, a throw included, gives the screens back.
+    let erased = false;
+    try {
+      const last = await readExportState(local);
+      if (last.open) {
+        writeAttach({ ...mark, state: "offline" });
+        return { kind: "busy" };
+      }
+      // A record written while the batches went out goes in another pass, never lost.
+      if (JSON.stringify(last.rows) !== JSON.stringify(rows)) continue;
+      await moveHealthState(local, account);
+      local.close();
+      await (await import("./local-account")).forgetAttached(localId);
+      erased = true;
+    } finally {
+      if (!erased) unseal();
     }
-    // A record written while the batches went out goes in another pass, never lost.
-    if (JSON.stringify(last.rows) !== JSON.stringify(rows)) {
-      unseal();
-      continue;
-    }
-    await moveHealthState(local, account);
-    local.close();
-    await (await import("./local-account")).forgetAttached(localId);
     clearAttach();
     // Offline after this, the app opens the account, not the first screen.
     const known = readLastUser();

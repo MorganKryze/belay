@@ -409,6 +409,17 @@ describe("the sealed finish", () => {
     expect(server.kept).toContainEqual(expect.objectContaining({ date: "2026-11-23" }));
   });
 
+  it("a read that fails inside the seal still gives the screens their store back", async () => {
+    const unseal = vi.fn();
+    const seal = async () => {
+      local.close();
+      return unseal;
+    };
+    await expect(run(echoing().send, { seal })).rejects.toThrow();
+    expect(unseal).toHaveBeenCalledOnce();
+    expect(await exists("belay.local-1@local")).toBe(true);
+  });
+
   it("Health's days written up to the seal reach the account", async () => {
     const seal = async () => {
       await local.put("meta", { "2026-11-24": { at: T(63) } }, "health.written");
