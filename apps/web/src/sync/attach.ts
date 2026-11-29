@@ -8,7 +8,6 @@ import {
 } from "@belay/shared/sync/export/changes";
 import { MAX_CHANGES } from "@belay/shared/sync/limits";
 import type { Change, SyncRequest } from "@belay/shared/sync/schema";
-import { keptConsent } from "@/lib/consent";
 import {
   type AttachMark,
   clearAttach,
@@ -19,7 +18,8 @@ import {
 } from "@/lib/local-mode";
 import { nativeSession, readInstance } from "@/lib/platform";
 import { type AccountDb, applyServer, openAccountDb, readCursor } from "./db";
-import { importChanges, readExportRows } from "./db-export";
+import { importChanges, readExportRows, readExportState } from "./db-export";
+import { readLastUser, writeLastUser } from "./last-user";
 import type { SendResult } from "./engine";
 
 // The attach: this device's local records sent into the account just signed in, once the person
@@ -62,23 +62,25 @@ export async function planAttach(local: AccountDb, account: AccountDb): Promise<
   };
 }
 
-// A server answering hasMore forever, or a proxy halving down to one change: the attach stops
-// and a later run resumes it. A launch's resume takes fewer.
+// A server answering hasMore forever: the pull stops and a later run resumes it; a launch's
+// resume takes fewer. A proxy refusing ever smaller batches: at most this many halvings.
 const MAX_ROUNDS = 1000;
 const LAUNCH_ROUNDS = 20;
+const MAX_HALVINGS = 9;
 // Records written while the batches went out go in another pass; a few at most.
 const MAX_PASSES = 5;
 
-type Budget = { left: number };
-
-// The account's rows, pulled to the end with no change in the request.
+// The account's rows, pulled to the end with no change in the request, from the instance stored
+// when it began: another one stored meanwhile ends it.
 export async function pullAccount(
   account: AccountDb,
   userId: string,
   send: Send = attachSend,
-  budget: Budget = { left: MAX_ROUNDS },
+  rounds = MAX_ROUNDS,
 ): Promise<Refusal | null> {
-  while (budget.left-- > 0) {
+  const origin = readInstance();
+  for (let round = 0; round < rounds; round++) {
+    if (readInstance() !== origin) return "expired";
     const result = await send({ account: userId, cursor: await readCursor(account), changes: [] });
     if (result.kind !== "ok") return result.kind;
     await applyServer(account, [], result.response);
@@ -104,37 +106,71 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 // done: the local store is gone. stopped: offline or failed keep the mark for a resume; any other
-// reason (consent, another account, a deleted one) drops it and everything stays local. refused:
-// the server refused these changes; the local store stays until the person keeps them on this
-// phone or abandons them (`abandonRefused`). busy: a session is open, nothing was sent.
+// reason (consent, another account, a deleted one) drops it and the store the preview pulled,
+// and everything stays local. refused: the server refused these changes; the local store stays
+// until the person keeps them on this phone or abandons them (`abandonRefused`). busy: a séance
+// is open, and the attach waits for its end.
 export type AttachResult =
   | { kind: "done" }
   | { kind: "stopped"; reason: Refusal }
   | { kind: "refused"; refused: RefusedKey[] }
   | { kind: "busy" };
 
-type Run = {
+// `seal`: called before the last read of the local rows; the screens close their connection to
+// the local store, so nothing is written there until the erase, and it returns the unseal that
+// gives them back their store. `consent`: what the server recorded before the pull, kept in the
+// mark for a resume. The account store is closed by a stop that deletes it.
+export type Run = {
   local: AccountDb;
   account: AccountDb;
   localId: string;
   userId: string;
+  displayName?: string;
+  consent?: { version: number; at: string };
   send?: Send;
   rounds?: number;
+  seal?: () => Promise<() => void>;
 };
 
 // The person said « Envoyer ».
 export function runAttach(run: Run): Promise<AttachResult> {
-  return attach(run, false);
+  return locked(() => attach(run, false));
 }
 
 // The person confirmed « Abandonner ces saisies »: the changes the server refused are left out,
-// and the finish goes on. A change refused for the first time still holds it.
+// and the finish goes on. A change refused for the first time, or written since, still holds it.
 export function abandonRefused(run: Run): Promise<AttachResult> {
-  return attach(run, true);
+  return locked(() => attach(run, true));
 }
 
+// « Pas maintenant », or a preview left: no mark, and the store the preview pulled goes.
+export async function cancelAttach(account: AccountDb, userId: string): Promise<void> {
+  const origin = readInstance();
+  account.close();
+  if (origin === null) clearAttach();
+  else await (await import("./local-account")).cancelAttach(userId, origin);
+}
+
+// One attach at a time across the tabs, under the browser's lock where it has one.
+function locked<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  return locks ? locks.request("belay.attach", fn) : fn();
+}
+
+const noSeal = async () => () => {};
+
 async function attach(
-  { local, account, localId, userId, send = attachSend, rounds = MAX_ROUNDS }: Run,
+  {
+    local,
+    account,
+    localId,
+    userId,
+    displayName,
+    consent,
+    send = attachSend,
+    rounds = MAX_ROUNDS,
+    seal = noSeal,
+  }: Run,
   abandoning: boolean,
 ): Promise<AttachResult> {
   // « Termine ta séance avant de connecter un serveur. »
@@ -143,20 +179,24 @@ async function attach(
   if (origin === null) return { kind: "stopped", reason: "failed" };
   const kept = readAttach();
   const same = kept !== null && kept.account === userId && kept.origin === origin;
+  const recorded = consent ?? (same ? kept.consent : undefined);
   let mark: AttachMark = {
     account: userId,
     origin,
     batchSize: same ? kept.batchSize : MAX_CHANGES,
     state: "sending",
+    ...(recorded && { consent: recorded }),
   };
   const left = abandoning && same ? (kept.refused ?? []) : [];
   const abandoned = new Set(left.map(refusedId));
   if (left.length > 0) mark = { ...mark, refused: left, abandoned: true };
   writeAttach(mark);
-  const budget = { left: rounds };
-  const stop = (reason: Refusal): AttachResult => {
+  const stop = async (reason: Refusal): Promise<AttachResult> => {
     if (reason === "offline" || reason === "failed") writeAttach({ ...mark, state: reason });
-    else clearAttach();
+    else {
+      account.close();
+      await (await import("./local-account")).cancelAttach(userId, origin);
+    }
     return { kind: "stopped", reason };
   };
 
@@ -164,7 +204,7 @@ async function attach(
     const rows = await readExportRows(local);
     const sent = await sendAll(
       changesFromRows(rows, new Date().toISOString()),
-      { userId, origin, cursor: await readCursor(account), send, budget },
+      { userId, origin, cursor: await readCursor(account), send },
       mark.batchSize,
       (batchSize) => {
         mark = { ...mark, batchSize };
@@ -177,46 +217,76 @@ async function attach(
       writeAttach({ ...mark, state: "refused", refused });
       return { kind: "refused", refused };
     }
-    const pulled = await pullAccount(account, userId, send, budget);
+    const pulled = await pullAccount(account, userId, send, rounds);
     if (pulled !== null) return stop(pulled);
+    // Sealed: the screens hold no connection to the local store, so the rows read here, with the
+    // séance in the same read, are the last ones until the erase.
+    const unseal = await seal();
+    const last = await readExportState(local);
+    if (last.open) {
+      writeAttach({ ...mark, state: "offline" });
+      unseal();
+      return { kind: "busy" };
+    }
     // A record written while the batches went out goes in another pass, never lost.
-    if (JSON.stringify(await readExportRows(local)) !== JSON.stringify(rows)) continue;
+    if (JSON.stringify(last.rows) !== JSON.stringify(rows)) {
+      unseal();
+      continue;
+    }
     await moveHealthState(local, account);
     local.close();
     await (await import("./local-account")).forgetAttached(localId);
     clearAttach();
+    // Offline after this, the app opens the account, not the first screen.
+    const known = readLastUser();
+    writeLastUser({
+      id: userId,
+      displayName: displayName ?? (known?.id === userId ? known.displayName : ""),
+    });
     return { kind: "done" };
   }
   return stop("failed");
 }
 
-const refusedId = (r: RefusedKey) => `${r.kind}|${r.key}|${r.field ?? ""}`;
+const refusedId = (r: RefusedKey) => `${r.kind}|${r.key}|${r.field ?? ""}|${r.at}`;
 function refusedKey(change: Change, reason: string): RefusedKey {
   const c = change as Record<string, unknown>;
   const key = [c.id, c.supplementId, c.date].filter((v) => typeof v === "string").join("/");
-  return { kind: change.kind, key, ...(typeof c.field === "string" && { field: c.field }), reason };
+  return {
+    kind: change.kind,
+    key,
+    ...(typeof c.field === "string" && { field: c.field }),
+    at: change.at,
+    reason,
+  };
 }
 
-// The changes, oldest first, in batches the server takes; a 413 halves the batch, and the
-// halving is kept in the mark for a resume. The rows each answer carries are left for the pull.
-// A request goes to the instance the mark names, or not at all: another one drops the attach.
+// The changes, oldest first, in batches the server takes: as many requests as batches. A 413
+// halves the batch, at most MAX_HALVINGS times, and the halving is kept in the mark for a
+// resume. The rows each answer carries are left for the pull. A request goes to the instance
+// the mark names, or not at all: another one drops the attach.
 async function sendAll(
   changes: Change[],
-  to: { userId: string; origin: string; cursor: string; send: Send; budget: Budget },
+  to: { userId: string; origin: string; cursor: string; send: Send },
   batchSize: number,
   halved: (batchSize: number) => void,
 ): Promise<RefusedKey[] | Refusal> {
   let most = batchSize;
   let cursor = to.cursor;
   let at = 0;
+  let halvings = 0;
   const refused: RefusedKey[] = [];
   while (at < changes.length) {
-    if (to.budget.left-- <= 0) return "failed";
     if (readInstance() !== to.origin) return "expired";
-    const batch = fitBatch(changes.slice(at), (c) => c, { account: to.userId, cursor }, most);
+    const batch = fitBatch(
+      changes.slice(at, at + most),
+      (c) => c,
+      { account: to.userId, cursor },
+      most,
+    );
     const result = await to.send({ account: to.userId, cursor, changes: batch });
     if (result.kind === "too_large") {
-      if (batch.length === 1) return "failed";
+      if (batch.length === 1 || ++halvings > MAX_HALVINGS) return "failed";
       most = Math.floor(batch.length / 2);
       halved(most);
       continue;
@@ -233,9 +303,10 @@ async function sendAll(
 }
 
 // At launch, once the local store has opened: an attach a stop cut short goes on, only when it
-// stopped offline or failing, on the same instance, with its token and this account's consent
-// still kept. Otherwise nothing is sent on its own: the mark goes and everything stays local.
-export async function resumeAttach(): Promise<AttachResult | null> {
+// stopped offline or failing, on the same instance, with its token and the consent the server
+// recorded. Otherwise nothing is sent on its own: the mark and the store the preview pulled go,
+// and everything stays local.
+export async function resumeAttach(seal?: () => Promise<() => void>): Promise<AttachResult | null> {
   const mark = readAttach();
   if (mark === null) return null;
   if (mark.state !== "offline" && mark.state !== "failed") return null;
@@ -245,21 +316,23 @@ export async function resumeAttach(): Promise<AttachResult | null> {
     localId !== null &&
     origin === mark.origin &&
     (nativeSession()?.token(origin) ?? null) !== null &&
-    keptConsent(origin)?.account === mark.account;
+    mark.consent !== undefined;
   if (!fits) {
-    clearAttach();
+    await (await import("./local-account")).cancelAttach(mark.account, mark.origin);
     return null;
   }
   const local = await openAccountDb(localId, { local: true });
   const account = await openAccountDb(mark.account);
+  const run: Run = {
+    local,
+    account,
+    localId,
+    userId: mark.account,
+    rounds: LAUNCH_ROUNDS,
+    ...(seal && { seal }),
+  };
   try {
-    return await runAttach({
-      local,
-      account,
-      localId,
-      userId: mark.account,
-      rounds: LAUNCH_ROUNDS,
-    });
+    return await locked(() => attach(run, mark.abandoned === true));
   } finally {
     local.close();
     account.close();

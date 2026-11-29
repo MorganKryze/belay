@@ -61,7 +61,8 @@ export type OpenAccount = {
   erase: () => Promise<void>;
 };
 export type Account =
-  | { kind: "loading" }
+  // finishing: an attach is erasing the local store, its records now the account's.
+  | { kind: "loading"; finishing?: true }
   // deleted: the account was deleted on the server, and this device's copy erased.
   | { kind: "signed-out"; unreachable: boolean; deleted?: true }
   | OpenAccount
@@ -141,6 +142,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [swept, setSwept] = useState(false);
   // An attach a stop cut short, sent again while the local store's screens stay usable.
   const [attaching, setAttaching] = useState(false);
+  // Its last step: the local store's screens hold no connection until the erase.
+  const [finishing, setFinishing] = useState(false);
   const resumed = useRef(false);
   useEffect(() => {
     // The erase code loads only on a launch with marks; none, nothing to sweep.
@@ -257,8 +260,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           if (!resumed.current && readAttach()) {
             resumed.current = true;
             setAttaching(true);
+            // Before the attach's last read of the local rows: this connection goes as for an
+            // erase, so the attach's own is the only one until the delete; given back when the
+            // attach needs another pass or waits for a séance.
+            const seal = async () => {
+              cancelled = true;
+              close();
+              setOpened(null);
+              setFinishing(true);
+              return () => {
+                setFinishing(false);
+                setReopen((n) => n + 1);
+              };
+            };
             void import("./attach")
-              .then((m) => m.resumeAttach())
+              .then((m) => m.resumeAttach(seal))
               .catch((error: unknown) => {
                 console.error(
                   "account: attach failed:",
@@ -267,6 +283,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
               })
               .finally(() => {
                 setAttaching(false);
+                setFinishing(false);
                 setLocalId(readLocalId());
               });
           }
@@ -350,7 +367,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       !swept || me.isPending
         ? { kind: "loading" }
         : { kind: "signed-out", unreachable: me.isError };
-  else if (opened?.userId !== user.id) account = { kind: "loading" };
+  else if (opened?.userId !== user.id)
+    account = { kind: "loading", ...(finishing && { finishing: true }) };
   else if (!("db" in opened))
     account = { kind: "unavailable", user, ...(user.id === localId && { local: true }) };
   else

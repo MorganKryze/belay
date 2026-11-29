@@ -4,17 +4,19 @@ import { sessionByCode, starterProgram } from "@belay/shared/training/program";
 import { seedId } from "@belay/shared/training/stored-program";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keepConsent } from "@/lib/consent";
-import { readAttach } from "@/lib/local-mode";
+import { type AttachMark, readAttach } from "@/lib/local-mode";
+import { readLastUser } from "./last-user";
 import { setNativeSession } from "@/lib/platform";
 import { answer } from "@/test/answer";
 import {
   abandonRefused,
+  cancelAttach,
   moveHealthState,
   planAttach,
   pullAccount,
   resumeAttach,
   runAttach,
+  type Run,
 } from "./attach";
 import { type AccountDb, openAccountDb, readOutbox, readWeights, recordChanges } from "./db";
 import { readExportRows } from "./db-export";
@@ -90,7 +92,6 @@ beforeEach(async () => {
   localStorage.setItem("belay.instance", X1);
   localStorage.setItem("belay.tools.v1", "{}");
   setNativeSession({ token: (o) => (o === X1 ? "t1" : null), forget: async () => {} });
-  keepConsent(X1, 1, T(0), USER);
   local = await openAccountDb(LOCAL, { local: true });
   account = await openAccountDb(USER);
   for (const change of fixture) await recordChanges(local, [change]);
@@ -102,8 +103,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const run = (send: (r: SyncRequest) => Promise<SendResult>) =>
-  runAttach({ local, account, localId: LOCAL, userId: USER, send });
+const CONSENT = { version: 1, at: T(0) };
+const run = (send: (r: SyncRequest) => Promise<SendResult>, more: Partial<Run> = {}) =>
+  runAttach({ local, account, localId: LOCAL, userId: USER, send, consent: CONSENT, ...more });
+const ACCOUNT_STORE = `belay.${USER}`;
 
 describe("the attach's preview", () => {
   it("counts what goes and sends nothing, the local store and queue untouched", async () => {
@@ -182,6 +185,7 @@ describe("sending the local records into the account", () => {
     expect(localStorage.getItem("belay.tools.v1")).toBeNull();
     expect(localStorage.getItem("belay.instance")).toBe(X1);
     expect(readAttach()).toBeNull();
+    expect(readLastUser()?.id).toBe(USER);
   });
 
   it("writes nothing into the account's store before the server has acknowledged", async () => {
@@ -312,8 +316,23 @@ describe("sending the local records into the account", () => {
     expect(localStorage.getItem("belay.tools.v1")).toBe("{}");
     expect(await exists("belay.local-1@local")).toBe(true);
     expect((await readWeights(local)).length).toBe(2);
-    expect(await readOutbox(account)).toEqual([]);
+    expect(await exists(ACCOUNT_STORE)).toBe(false);
     expect(localStorage.getItem("belay.attach")).toBeNull();
+  });
+
+  it("a stop keeps an account store that holds unsent changes from an earlier sign-in", async () => {
+    await recordChanges(account, [{ kind: "weight", date: "2026-10-01", weightKg: 82, at: T(0) }]);
+    expect((await run(instance([() => ({ kind: "consent" })]).send)).kind).toBe("stopped");
+    expect(await exists(ACCOUNT_STORE)).toBe(true);
+  });
+
+  it("« Pas maintenant » drops the store the preview pulled, and any mark", async () => {
+    await pullAccount(account, USER, instance().send);
+    await run(instance([() => ({ kind: "offline" })]).send);
+    await cancelAttach(account, USER);
+    expect(await exists(ACCOUNT_STORE)).toBe(false);
+    expect(localStorage.getItem("belay.attach")).toBeNull();
+    expect(await exists("belay.local-1@local")).toBe(true);
   });
 
   it("the local store goes only after the account's pull has come to its end", async () => {
@@ -358,6 +377,88 @@ describe("sending the local records into the account", () => {
   });
 });
 
+describe("the sealed finish", () => {
+  it("a séance started just before the seal stops it as busy, keeps everything and unseals", async () => {
+    const unseal = vi.fn();
+    const seal = vi.fn(async () => {
+      await local.put("activeSession", { workoutId: W } as never, "current");
+      return unseal;
+    });
+    expect(await run(echoing().send, { seal })).toEqual({ kind: "busy" });
+    expect(unseal).toHaveBeenCalledOnce();
+    expect(await exists("belay.local-1@local")).toBe(true);
+    expect(readAttach()).toMatchObject({ state: "offline" });
+  });
+
+  it("a record written up to the seal goes in another pass, after an unseal", async () => {
+    const unseal = vi.fn();
+    let first = true;
+    const seal = vi.fn(async () => {
+      if (first) {
+        first = false;
+        await recordChanges(local, [
+          { kind: "weight", date: "2026-11-23", weightKg: 77, at: T(62) },
+        ]);
+      }
+      return unseal;
+    });
+    const server = echoing();
+    expect(await run(server.send, { seal })).toEqual({ kind: "done" });
+    expect(seal).toHaveBeenCalledTimes(2);
+    expect(unseal).toHaveBeenCalledOnce();
+    expect(server.kept).toContainEqual(expect.objectContaining({ date: "2026-11-23" }));
+  });
+
+  it("Health's days written up to the seal reach the account", async () => {
+    const seal = async () => {
+      await local.put("meta", { "2026-11-24": { at: T(63) } }, "health.written");
+      return () => {};
+    };
+    // Health's own key is no record: the rows stay the same and the finish goes on.
+    expect(await run(echoing().send, { seal })).toEqual({ kind: "done" });
+    expect(await account.get("meta", "health.written")).toEqual({ "2026-11-24": { at: T(63) } });
+  });
+
+  it("runs under the attach's own lock", async () => {
+    const request = vi.fn((_: string, fn: () => Promise<unknown>) => fn());
+    Object.defineProperty(navigator, "locks", { value: { request }, configurable: true });
+    try {
+      await run(echoing().send);
+    } finally {
+      Reflect.deleteProperty(navigator, "locks");
+    }
+    expect(request.mock.calls.map((c) => c[0])).toContain("belay.attach");
+  });
+
+  it("the pull stops once another instance is stored", async () => {
+    let n = 0;
+    const send = vi.fn(async (): Promise<SendResult> => {
+      if (++n === 1) localStorage.setItem("belay.instance", "https://other.example");
+      return { kind: "ok", response: answer({ hasMore: true }) };
+    });
+    expect(await pullAccount(account, USER, send)).toBe("expired");
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("an abandoned change edited since is refused again, and holds the finish", async () => {
+    const refuseFirst = (): SendResult => ({
+      kind: "ok",
+      response: answer({ rejected: [{ index: 0, reason: "unknown" }] }),
+    });
+    expect((await run(instance([refuseFirst]).send)).kind).toBe("refused");
+    await recordChanges(local, [{ kind: "weight", date: "2026-11-19", weightKg: 83, at: T(70) }]);
+    const again = await abandonRefused({
+      local,
+      account,
+      localId: LOCAL,
+      userId: USER,
+      send: instance([refuseFirst]).send,
+    });
+    expect(again.kind).toBe("refused");
+    expect(await exists("belay.local-1@local")).toBe(true);
+  });
+});
+
 describe("a second preview", () => {
   it("after a stop, counts the same local records as the first", async () => {
     const first = await planAttach(local, account);
@@ -391,6 +492,8 @@ describe("the launch's resume", () => {
     await stopOffline();
     closeBoth();
     await (await import("./local-account")).forgetLocal(LOCAL);
+    expect(localStorage.getItem("belay.attach")).toBeNull();
+    expect(await exists(ACCOUNT_STORE)).toBe(false);
     const spy = fetched();
     expect(await resumeAttach()).toBeNull();
     expect(spy).not.toHaveBeenCalled();
@@ -410,7 +513,6 @@ describe("the launch's resume", () => {
     closeBoth();
     localStorage.setItem("belay.instance", "https://other.example");
     setNativeSession({ token: () => "t1", forget: async () => {} });
-    keepConsent("https://other.example", 1, T(0), USER);
     const spy = fetched();
     expect(await resumeAttach()).toBeNull();
     expect(spy).not.toHaveBeenCalled();
@@ -420,16 +522,69 @@ describe("the launch's resume", () => {
 
   it.each([
     ["no token", () => setNativeSession({ token: () => null, forget: async () => {} })],
-    ["no consent kept", () => localStorage.removeItem("belay.consent")],
-    ["another account's consent", () => keepConsent(X1, 1, T(0), "user-z")],
-  ])("with %s, a relaunch sends nothing and drops the mark", async (_, change) => {
+    [
+      "no consent the server recorded",
+      () => {
+        const mark: Partial<AttachMark> = { ...readAttach()! };
+        delete mark.consent;
+        localStorage.setItem("belay.attach", JSON.stringify(mark));
+      },
+    ],
+  ])(
+    "with %s, a relaunch sends nothing and drops the mark and the pulled store",
+    async (_, change) => {
+      await stopOffline();
+      closeBoth();
+      change();
+      const spy = fetched();
+      expect(await resumeAttach()).toBeNull();
+      expect(spy).not.toHaveBeenCalled();
+      expect(readAttach()).toBeNull();
+      expect(await exists(ACCOUNT_STORE)).toBe(false);
+    },
+  );
+
+  it("10,000 local weights reach the server in one resume", async () => {
+    const many: Change[] = [];
+    for (let d = 0; d < 10_000; d++) {
+      const date = new Date(Date.UTC(1990, 0, 1 + d)).toISOString().slice(0, 10);
+      many.push({ kind: "weight", date, weightKg: 80, at: T(0) });
+    }
+    await recordChanges(local, many);
     await stopOffline();
     closeBoth();
-    change();
-    const spy = fetched();
-    expect(await resumeAttach()).toBeNull();
-    expect(spy).not.toHaveBeenCalled();
-    expect(readAttach()).toBeNull();
+    const spy = vi.fn(async () => new Response(JSON.stringify(answer()), { status: 200 }));
+    vi.stubGlobal("fetch", spy);
+    expect(await resumeAttach()).toEqual({ kind: "done" });
+    expect(spy.mock.calls.length).toBeGreaterThan(20);
+    local = await openAccountDb(LOCAL, { local: true });
+    account = await openAccountDb(USER);
+  }, 60_000);
+
+  it("a resume keeps an abandoned refusal abandoned", async () => {
+    const refuseFirst = (): SendResult => ({
+      kind: "ok",
+      response: answer({ rejected: [{ index: 0, reason: "unknown" }] }),
+    });
+    await run(instance([refuseFirst]).send);
+    await abandonRefused({
+      local,
+      account,
+      localId: LOCAL,
+      userId: USER,
+      send: instance([() => ({ kind: "offline" })]).send,
+    });
+    expect(readAttach()).toMatchObject({ state: "offline", abandoned: true });
+    closeBoth();
+    const spy = vi.fn(async (_: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as SyncRequest;
+      const rejected = body.changes.length ? [{ index: 0, reason: "unknown" as const }] : [];
+      return new Response(JSON.stringify(answer({ rejected })), { status: 200 });
+    });
+    vi.stubGlobal("fetch", spy);
+    expect(await resumeAttach()).toEqual({ kind: "done" });
+    local = await openAccountDb(LOCAL, { local: true });
+    account = await openAccountDb(USER);
   });
 
   it("an attach a kill cut while it ran is not resumed on its own", async () => {
@@ -453,7 +608,8 @@ describe("the launch's resume", () => {
     vi.stubGlobal("fetch", spy);
     expect(await resumeAttach()).toEqual({ kind: "stopped", reason: "failed" });
     expect(spy.mock.calls.length).toBeGreaterThan(1);
-    expect(spy.mock.calls.length).toBeLessThanOrEqual(20);
+    // One batch, then the pull's 20 rounds.
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(21);
     expect(readAttach()).toMatchObject({ state: "failed" });
     local = await openAccountDb(LOCAL, { local: true });
     account = await openAccountDb(USER);

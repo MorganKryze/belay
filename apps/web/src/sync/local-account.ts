@@ -1,14 +1,16 @@
 import { newId } from "@belay/shared";
-import { deleteDB } from "idb";
+import { deleteDB, openDB } from "idb";
 import { forgetConsent } from "@/lib/consent";
 import { MEDIA_CACHE, writeMedia } from "@/lib/media-flag";
 import {
+  clearAttach,
   clearTokenForget,
   localDbName,
   LOCAL_ERASING_KEY,
   LOCAL_ID_KEY,
   markTokenForget,
   type LocalMark,
+  readAttach,
   readLocalId,
   readMarks,
 } from "@/lib/local-mode";
@@ -128,6 +130,9 @@ function underEraseLock<T>(fn: () => Promise<T>): Promise<T> {
 // tried. A refused delete or a kill then leaves only the store, which never reopens and the
 // sweep removes. `id` is the erasing account's own: an id kept by then for another one stays.
 export async function forgetLocal(id: string): Promise<void> {
+  // An attach left stopped goes with the local store, and the account store its preview pulled.
+  const mark = readAttach();
+  if (mark) await cancelAttach(mark.account, mark.origin);
   if (!readMarks().some((m) => m.id === id)) writeMarks([...readMarks(), { id, cleaned: false }]);
   await underEraseLock(async () => {
     if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
@@ -180,4 +185,30 @@ export async function forgetAttached(id: string): Promise<void> {
       );
     });
   });
+}
+
+// The account store an attach's preview pulled, deleted when the attach goes no further: only
+// while it holds nothing of its own to send (no queue, no refused entries), so a store an earlier
+// sign-in left with unsent changes always stays. Named for the instance the attach went to.
+export async function dropPulled(userId: string, origin: string): Promise<void> {
+  const name = isNative() ? `belay.${userId}@${origin}` : `belay.${userId}`;
+  try {
+    if (!(await indexedDB.databases()).some((d) => d.name === name)) return;
+    const db = await openDB(name);
+    const names = [...db.objectStoreNames];
+    const held =
+      (names.includes("outbox") ? await db.count("outbox") : 0) +
+      (names.includes("rejected") ? await db.count("rejected") : 0);
+    db.close();
+    if (held === 0) await withTimeout(deleteDB(name));
+  } catch (error) {
+    console.error("local: pulled store kept:", error instanceof Error ? error.name : "unknown");
+  }
+}
+
+// « Pas maintenant », or an attach that goes no further: its mark and the store its preview
+// pulled go; the local store stays as it was.
+export async function cancelAttach(userId: string, origin: string): Promise<void> {
+  clearAttach();
+  await dropPulled(userId, origin);
 }

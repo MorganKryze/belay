@@ -69,8 +69,10 @@ export const readExportRows = async (db: AccountDb) => (await readExportState(db
 // a file look complete.
 export async function readExportState(
   db: AccountDb,
-): Promise<{ rows: ExportRows; queued: number; lastSync: string | null }> {
+): Promise<{ rows: ExportRows; queued: number; lastSync: string | null; open: boolean }> {
   const tx = db.transaction(ALL);
+  // A séance open on the device, read with the rows.
+  const active = tx.objectStore("activeSession").get("current");
   const queued = tx.objectStore("outbox").count();
   const lastSync = tx.objectStore("meta").get("lastSync") as Promise<string | undefined>;
   const [weights, measures, intake, supplements, supplementLogs, annotations, steps] =
@@ -99,6 +101,7 @@ export async function readExportState(
   return {
     queued: await queued,
     lastSync: (await lastSync) ?? null,
+    open: (await active) !== undefined,
     rows: {
       weights,
       measures,

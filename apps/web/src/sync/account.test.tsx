@@ -624,7 +624,6 @@ describe("attaching the local records at launch", () => {
     localStorage.setItem("belay.localId", "local-1");
     localStorage.setItem("belay.instance", "https://belay.example");
     setNativeSession({ token: () => "t1", forget: async () => {} });
-    keepConsent("https://belay.example", 1, "2026-10-07T06:00:00.000Z", ADA.id);
     localStorage.setItem(
       "belay.attach",
       JSON.stringify({
@@ -632,6 +631,7 @@ describe("attaching the local records at launch", () => {
         origin: "https://belay.example",
         batchSize: 500,
         state: "offline",
+        consent: { version: 1, at: "2026-10-07T06:00:00.000Z" },
       }),
     );
     writeLastUser(ADA);

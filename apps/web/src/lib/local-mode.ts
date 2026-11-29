@@ -55,7 +55,7 @@ export const clearTokenForget = (): void => localStorage.removeItem(TOKEN_FORGET
 // phone, or abandoned: `abandoned` then lists them and the finish goes on).
 export const ATTACH_KEY = "belay.attach";
 export type AttachState = "sending" | "offline" | "failed" | "refused";
-export type RefusedKey = { kind: string; key: string; field?: string; reason: string };
+export type RefusedKey = { kind: string; key: string; field?: string; at: string; reason: string };
 export type AttachMark = {
   account: string;
   origin: string;
@@ -63,6 +63,8 @@ export type AttachMark = {
   state: AttachState;
   refused?: RefusedKey[];
   abandoned?: true;
+  // The consent the server recorded for this account, before the pull: a resume needs it.
+  consent?: { version: number; at: string };
 };
 const STATES: readonly string[] = ["sending", "offline", "failed", "refused"];
 export function readAttach(): AttachMark | null {
@@ -79,6 +81,10 @@ export function readAttach(): AttachMark | null {
       state: v.state,
       ...(Array.isArray(v.refused) && { refused: v.refused }),
       ...(v.abandoned === true && { abandoned: true }),
+      ...(typeof v.consent?.version === "number" &&
+        typeof v.consent.at === "string" && {
+          consent: { version: v.consent.version, at: v.consent.at },
+        }),
     };
   } catch {
     return null;
