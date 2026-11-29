@@ -14,11 +14,13 @@ export { readLocalId };
 // "@local" is no instance's suffix: an instance is kept as its URL origin, which has a scheme.
 export const localDbName = (id: string) => `belay.${id}@local`;
 
-// « Utilisation locale » chosen: always a new id, never one kept or marked before, so a new
-// local account never opens what an earlier one left.
+// « Utilisation locale » chosen: the device's local account if one is kept and unmarked (another
+// tab's, say), else a new id, never one an erase marked.
 // A session kept from before goes with its instance, the token included: an erase of the local
 // account and a relaunch must never sign back into it, and nothing reaches that instance meanwhile.
 export function startLocal(): string {
+  const kept = readLocalId();
+  if (kept !== null) return kept;
   nativeSession()
     ?.forget()
     .catch((error: unknown) => {
@@ -46,9 +48,8 @@ async function removeMarked(id: string): Promise<void> {
 
 // Erases the local store: marked, the id dropped, then removed; a kill midway is finished by the
 // next launch's sweep.
-export async function forgetLocal(): Promise<void> {
-  const id = readLocalId();
-  if (id === null) return;
+// `id` is the erasing account's own: an id kept by then for another one stays.
+export async function forgetLocal(id: string): Promise<void> {
   writeMarked([...readMarkedLocal(), id]);
   await removeMarked(id);
 }

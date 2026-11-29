@@ -41,7 +41,7 @@ describe("the local id", () => {
     const id = startLocal();
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(readLocalId()).toBe(id);
-    await forgetLocal();
+    await forgetLocal(id);
     expect(readLocalId()).toBeNull();
   });
 
@@ -83,7 +83,7 @@ describe("erasing the local store", () => {
       idWhileRemoving = readLocalId();
       return real(name);
     });
-    await forgetLocal();
+    await forgetLocal(id);
     expect(markedWhileRemoving).toContain(id);
     // The mark keeps the id for the sweep; the id itself goes first, so it never opens again.
     expect(idWhileRemoving).toBeNull();
@@ -207,13 +207,14 @@ describe("a local account's export", () => {
 });
 
 describe("a marked local id", () => {
-  it("is never given again: a start mints a new id", () => {
+  it("is never given again: a start mints a new id, and keeps an unmarked one", () => {
     localStorage.setItem("belay.localId", ID);
     localStorage.setItem("belay.localErasing", JSON.stringify([ID]));
-    expect(startLocal()).not.toBe(ID);
-    localStorage.setItem("belay.localId", OTHER);
-    localStorage.removeItem("belay.localErasing");
-    expect(startLocal()).not.toBe(OTHER);
+    const minted = startLocal();
+    expect(minted).not.toBe(ID);
+    // An unmarked local id, say another tab's, is the device's local account: kept as it is.
+    expect(startLocal()).toBe(minted);
+    expect(localStorage.getItem("belay.localId")).toBe(minted);
   });
 
   it("is never the current account, at this launch and the next", async () => {
@@ -348,5 +349,22 @@ describe("a local erase", () => {
     await waitFor(() => expect(first.container.textContent).toBe("open"));
     await act(() => erase!());
     await waitFor(() => expect(second.container.textContent).toBe("signed-out"));
+  });
+});
+
+describe("two tabs in local mode", () => {
+  it("share one local id, and an erase removes that id's store only", async () => {
+    const mine = startLocal();
+    vi.stubGlobal("fetch", vi.fn());
+    launch();
+    expect(await screen.findByText("open, local")).toBeTruthy();
+    // Tab B picks « Utilisation locale » meanwhile: it gets tab A's id.
+    expect(startLocal()).toBe(mine);
+    (await openDB(localDbName(OTHER), 1)).close();
+    // A later id kept by the time A erases: A's erase removes its own store and no other.
+    localStorage.setItem("belay.localId", OTHER);
+    await forgetLocal(mine);
+    expect(await names()).toEqual([localDbName(OTHER)]);
+    expect(readLocalId()).toBe(OTHER);
   });
 });

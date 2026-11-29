@@ -207,7 +207,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             cancelled = true;
             close();
             setErased(userId);
-            await forgetLocal();
+            await forgetLocal(userId);
           };
           setOpened({ userId, db, engine: localEngine(), erase: eraseLocal, local: true });
           return;
