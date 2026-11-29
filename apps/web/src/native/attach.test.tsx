@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { attachSignedIn, markAttachSignIn } from "@/lib/local-mode";
@@ -13,13 +13,24 @@ const attach = vi.hoisted(() => ({
   runAttach: vi.fn(),
   abandonRefused: vi.fn(),
   cancelAttach: vi.fn(),
+  logoutAttach: vi.fn(async () => {}),
+  labelsOf: vi.fn(async (_db: unknown, refused: { kind: string }[]) =>
+    refused.map((r) =>
+      r.kind === "set"
+        ? { kind: "sets", exerciseId: "nope", n: 2, date: "2026-11-18" }
+        : r.kind === "weight"
+          ? { kind: "weights", date: "2026-11-29" }
+          : { kind: "other" },
+    ),
+  ),
 }));
 const local = vi.hoisted(() => ({ get: vi.fn(), close: vi.fn() }));
 const control = vi.hoisted(() => ({ begin: vi.fn(), seal: vi.fn() }));
 vi.mock("@/sync/attach", () => attach);
 vi.mock("@/sync/db", () => ({ openAccountDb: vi.fn(async () => local) }));
+const accounts = vi.hoisted(() => ({ next: [] as unknown[] }));
 vi.mock("@/sync/account", () => ({
-  useAccount: () => ({ kind: "open", local: true, attach: control }),
+  useAccount: () => accounts.next.shift() ?? { kind: "open", local: true, attach: control },
 }));
 
 const ORIGIN = "https://belay.test";
@@ -40,10 +51,27 @@ const COUNTS = {
 };
 const plan = (counts = COUNTS) => ({
   counts,
+  accountCounts: { ...COUNTS, sessions: 18, sets: 240, weighIns: 22 },
   changes: 3,
   overlaps: [
-    { kind: "weights", key: "2026-11-29", field: "weightKg", kept: "local" },
-    { kind: "profile", key: "profile", field: "height", kept: "account" },
+    {
+      kind: "weights",
+      key: "2026-11-18",
+      field: "weightKg",
+      kept: "local",
+      local: 80.6,
+      account: 80.4,
+      label: { kind: "weights", date: "2026-11-18" },
+    },
+    {
+      kind: "profile",
+      key: "profile",
+      field: "heightCm",
+      kept: "account",
+      local: 180,
+      account: 181,
+      label: { kind: "profile" },
+    },
   ],
 });
 
@@ -69,6 +97,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   cleanup();
+  // A window left while it read or showed the preview ends its session after the unmount.
+  await new Promise((r) => setTimeout(r, 0));
   localStorage.clear();
   sessionStorage.clear();
   vi.clearAllMocks();
@@ -91,17 +121,26 @@ describe("the attach's preview", () => {
     show();
     await previewed();
     expect(attachSignedIn(ORIGIN)).toBe(false);
-    expect(screen.getByText("2 séances")).toBeTruthy();
-    expect(screen.getByText("1 série")).toBeTruthy();
-    expect(screen.getByText("0 activité")).toBeTruthy();
+    const row = (list: string, name: string) =>
+      Array.from(screen.getByRole("list", { name: list }).querySelectorAll("li")).find((li) =>
+        li.textContent?.startsWith(name),
+      )?.textContent;
+    expect(row("Part de ce téléphone", "Séances")).toBe("Séances2");
+    expect(row("Part de ce téléphone", "Activités")).toBe("Activités0");
+    expect(row("Déjà sur ton compte", "Séries")).toBe("Séries240");
+    expect(screen.getByText("Rien ne sera en double.")).toBeTruthy();
     expect(screen.getByText(/^2 valeurs existent des deux côtés/)).toBeTruthy();
-    const toggle = screen.getByRole("button", { name: "Voir les valeurs" });
+    const toggle = screen.getByRole("button", { name: /^2 valeurs existent/ });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
-    expect(screen.getByText(/^Pesée, 2026-11-29.*celle de ce téléphone$/)).toBeTruthy();
-    expect(screen.getByText(/^Profil, profile.*celle de ton compte$/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Masquer les valeurs" }));
-    expect(screen.queryByText(/^Pesée, 2026-11-29/)).toBeNull();
+    const nbsp = (v: string) => v.replace(/[\u202f\u00a0]/g, " ");
+    const list = nbsp(screen.getByRole("list", { name: "Des deux côtés" }).textContent ?? "");
+    expect(list).toMatch(/Pesée du mercredi 18 novembre/);
+    expect(list).toMatch(/Gardé : 80,6 kg, de ce téléphone/);
+    expect(list).toMatch(/Remplacé : 80,4 kg, de ton compte/);
+    expect(list).not.toMatch(/2026-11-18|weightKg/);
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("list", { name: "Des deux côtés" })).toBeNull();
     expect(attach.runAttach).not.toHaveBeenCalled();
     expect(attach.recordAttachConsent).toHaveBeenCalledWith("ada");
     expect(attach.pullAccount).toHaveBeenCalledWith(remote, "ada");
@@ -113,9 +152,10 @@ describe("the attach's preview", () => {
     show();
     await previewed();
     fireEvent.click(sendButton());
-    expect((await screen.findByRole("status")).textContent).toBe(
-      "Envoi de tes données vers belay.test…",
-    );
+    expect((await screen.findByRole("status")).textContent).toBe("0 sur 3changements envoyés");
+    const progress = attach.runAttach.mock.calls[0]![0].progress as (n: number, t: number) => void;
+    act(() => progress(2, 5));
+    expect(screen.getByRole("status").textContent).toBe("2 sur 5changements envoyés");
     expect(control.begin).toHaveBeenCalledOnce();
     expect(attach.runAttach).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -125,9 +165,10 @@ describe("the attach's preview", () => {
         userId: "ada",
         displayName: "Ada",
         consent: { version: 1, at: "2026-11-29T08:00:00.000Z" },
-        seal: control.seal,
       }),
     );
+    void attach.runAttach.mock.calls[0]![0].seal();
+    expect(control.seal).toHaveBeenCalledOnce();
     finish({ kind: "done" });
     await screen.findByRole("heading", { name: "Tes données sont sur belay.test" });
     expect(end).not.toHaveBeenCalled();
@@ -155,6 +196,106 @@ describe("the attach's preview", () => {
     expect(local.close).toHaveBeenCalled();
     expect(forget).toHaveBeenCalled();
     expect(attach.runAttach).not.toHaveBeenCalled();
+  });
+});
+
+describe("the attach's session and window", () => {
+  it("waits for the account to open before it starts, then seals and begins", async () => {
+    accounts.next = [{ kind: "loading" }];
+    attach.runAttach.mockResolvedValue({ kind: "done" });
+    const { rerender } = render(<AttachFlow onClose={vi.fn()} />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(attach.attachIdentity).not.toHaveBeenCalled();
+    rerender(<AttachFlow onClose={vi.fn()} />);
+    await previewed();
+    fireEvent.click(sendButton());
+    await screen.findByRole("heading", { name: "Tes données sont sur belay.test" });
+    expect(control.begin).toHaveBeenCalledOnce();
+    void attach.runAttach.mock.calls[0]![0].seal();
+    expect(control.seal).toHaveBeenCalledOnce();
+  });
+
+  it("a preview that cannot open ends the session on the instance", async () => {
+    attach.openPreview.mockRejectedValue(new Error("x"));
+    show();
+    await screen.findByRole("button", { name: "OK" });
+    expect(attach.logoutAttach).toHaveBeenCalledOnce();
+    expect(forget).toHaveBeenCalled();
+  });
+
+  it("Pas maintenant gives the phone back its earlier address", async () => {
+    markAttachSignIn(ORIGIN, "https://old.test");
+    const onClose = show();
+    await previewed();
+    fireEvent.click(screen.getByRole("button", { name: "Pas maintenant" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(attach.logoutAttach).toHaveBeenCalledOnce();
+    expect(localStorage.getItem("belay.instance")).toBe("https://old.test");
+  });
+
+  it("Back while the preview shows ends the session as Pas maintenant does", async () => {
+    const onClose = show();
+    await previewed();
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(attach.cancelAttach).toHaveBeenCalledWith(remote, "ada");
+    expect(forget).toHaveBeenCalled();
+  });
+
+  it("leaving while the preview shows ends the session", async () => {
+    show();
+    await previewed();
+    cleanup();
+    await waitFor(() => expect(forget).toHaveBeenCalled());
+    expect(attach.logoutAttach).toHaveBeenCalled();
+  });
+
+  it("keeps Tab and Shift+Tab inside the window", async () => {
+    show();
+    await previewed();
+    const dialog = screen.getByRole("dialog");
+    const buttons = Array.from(dialog.querySelectorAll("button"));
+    buttons.at(-1)!.focus();
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(document.activeElement).toBe(buttons[0]);
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(buttons.at(-1));
+  });
+
+  it("names a set by its exercise, and a session by its title", async () => {
+    attach.runAttach.mockResolvedValue({
+      kind: "refused",
+      refused: [
+        { kind: "set", key: "s", at: "2026-11-29T08:00:00.000Z", reason: "x" },
+        { kind: "workout", key: "w", at: "2026-11-29T08:00:00.000Z", reason: "x" },
+        { kind: "supplement", key: "p", at: "2026-11-29T08:00:00.000Z", reason: "x" },
+      ],
+    });
+    attach.labelsOf.mockResolvedValueOnce([
+      { kind: "sets", exerciseId: "bench-press", n: 1, date: "2026-11-18" },
+      { kind: "workouts", code: "A", name: "Poussée", date: "2026-11-18" },
+      { kind: "supplements", name: "Créatine" },
+    ]);
+    show();
+    await previewed();
+    fireEvent.click(sendButton());
+    const items = await screen.findByRole("list", { name: "Le serveur a refusé ces saisies" });
+    const shown = (items.textContent ?? "").replace(/[\u202f\u00a0]/g, " ");
+    expect(shown).toMatch(/Poussée du mercredi 18 novembre/);
+    expect(shown).toMatch(/Complément « Créatine »/);
+  });
+
+  it("is a modal dialog over an inert app", async () => {
+    const app = document.createElement("div");
+    app.id = "root";
+    document.body.append(app);
+    show();
+    await previewed();
+    expect(screen.getByRole("dialog").getAttribute("aria-modal")).toBe("true");
+    expect(app.hasAttribute("inert")).toBe(true);
+    cleanup();
+    expect(app.hasAttribute("inert")).toBe(false);
+    app.remove();
   });
 });
 
@@ -195,7 +336,8 @@ describe("after Envoyer", () => {
     fireEvent.click(sendButton());
     return onClose;
   };
-  const text = (s: string) => screen.findByText(s, { normalizer: (v) => v.replace(/\u202f/g, " ") });
+  const text = (s: string) =>
+    screen.findByText(s, { normalizer: (v) => v.replace(/\u202f/g, " ") });
 
   it("an open séance waits for its end", async () => {
     await sendWith({ kind: "busy" });
@@ -210,6 +352,23 @@ describe("after Envoyer", () => {
       await text("L’envoi reprendra à la prochaine ouverture.");
       expect(forget).not.toHaveBeenCalled();
     });
+
+  it("an interrupted send offers a retry now, or later", async () => {
+    const onClose = await sendWith({ kind: "stopped", reason: "offline" });
+    await screen.findByRole("heading", { name: "Envoi interrompu" });
+    attach.runAttach.mockResolvedValue({ kind: "done" });
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer maintenant" }));
+    await screen.findByRole("heading", { name: "Tes données sont sur belay.test" });
+    expect(attach.runAttach).toHaveBeenCalledTimes(2);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("Plus tard keeps the session for the resume", async () => {
+    const onClose = await sendWith({ kind: "stopped", reason: "offline" });
+    fireEvent.click(await screen.findByRole("button", { name: "Plus tard" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(forget).not.toHaveBeenCalled();
+  });
 
   for (const reason of ["consent", "expired", "deleted"])
     it(`a stop for ${reason} says nothing was sent and ends the session`, async () => {
@@ -231,18 +390,30 @@ describe("after Envoyer", () => {
     refused: [
       { kind: "weight", key: "2026-11-29", at: "2026-11-29T08:00:00.000Z", reason: "refused" },
       { kind: "mystery", key: "x", at: "2026-11-29T08:00:00.000Z", reason: "unknown" },
+      {
+        kind: "set",
+        key: "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d91",
+        at: "2026-11-29T08:00:00.000Z",
+        reason: "refused",
+      },
     ],
   };
 
   it("refused entries are listed, and kept on this phone says the export comes later", async () => {
     const onClose = await sendWith(REFUSED);
     await screen.findByRole("heading", { name: "Le serveur a refusé ces saisies" });
-    expect(screen.getByText("Pesée, 2026-11-29")).toBeTruthy();
-    expect(screen.getByText("Saisie, x")).toBeTruthy();
+    const items = await screen.findByRole("list", { name: "Le serveur a refusé ces saisies" });
+    const shown = (items.textContent ?? "").replace(/[\u202f\u00a0]/g, " ");
+    expect(shown).toMatch(/Pesée du dimanche 29 novembre/);
+    expect(shown).toMatch(/Série 2, séance du mercredi 18 novembre/);
+    expect(shown).toMatch(/Saisie/);
+    expect(document.body.textContent).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+    expect(document.body.textContent).not.toMatch(/2026-11-29|, x/);
     fireEvent.click(screen.getByRole("button", { name: "Les garder sur ce téléphone" }));
-    expect(screen.getByRole("status").textContent).toMatch(/^L’export de tes données arrive/);
+    expect(screen.getByRole("status").textContent).toMatch(/^Elles restent sur ce téléphone/);
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(forget).toHaveBeenCalled());
     expect(attach.abandonRefused).not.toHaveBeenCalled();
   });
 
@@ -251,7 +422,7 @@ describe("after Envoyer", () => {
     await sendWith(REFUSED);
     fireEvent.click(await screen.findByRole("button", { name: "Abandonner ces saisies" }));
     expect(attach.abandonRefused).not.toHaveBeenCalled();
-    const sheet = await screen.findByRole("dialog");
+    const sheet = await screen.findByRole("dialog", { name: /^Abandonner ces saisies/ });
     fireEvent.click(
       Array.from(sheet.querySelectorAll("button")).find((b) => b.textContent === "Abandonner")!,
     );

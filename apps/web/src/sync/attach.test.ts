@@ -15,6 +15,7 @@ import {
   moveHealthState,
   openPreview,
   labelOf,
+  labelsOf,
   planAttach,
   pullAccount,
   resumeAttach,
@@ -188,6 +189,21 @@ describe("what the preview and the refused list say", () => {
     });
     expect(labelOf(rows, "supplement", SUP)).toEqual({ kind: "supplements", name: "Créatine" });
     expect(labelOf(rows, "weight", "2026-11-19")).toEqual({ kind: "weights", date: "2026-11-19" });
+  });
+
+  it("names the refused changes from the local rows", async () => {
+    const at = T(0);
+    expect(
+      await labelsOf(local, [
+        { kind: "supplementLog", key: `${SUP}/2026-11-20`, at, reason: "x" },
+        { kind: "programSession", key: A, at, reason: "x" },
+        { kind: "measure", key: "2026-11-20", at, reason: "x" },
+      ]),
+    ).toEqual([
+      { kind: "supplementLogs", name: "Créatine", date: "2026-11-20" },
+      { kind: "programs", name: "Poussée" },
+      { kind: "measures", date: "2026-11-20" },
+    ]);
   });
 
   it("tells each acknowledged batch, out of every change to send", async () => {

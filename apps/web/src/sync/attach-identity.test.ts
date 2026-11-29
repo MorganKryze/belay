@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepConsent, keptConsent } from "@/lib/consent";
 import { setNativeSession } from "@/lib/platform";
-import { attachIdentity, recordAttachConsent } from "./attach";
+import { attachIdentity, logoutAttach, recordAttachConsent } from "./attach";
 
 const ORIGIN = "https://belay.test";
 const fetchMock = vi.fn();
@@ -66,5 +66,19 @@ describe("the attach's consent", () => {
     fetchMock.mockResolvedValue(Response.json({ error: "consent_version" }, { status: 409 }));
     expect(await recordAttachConsent("ada")).toBeNull();
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the attach's sign-out", () => {
+  it("posts the sign-out to the instance while local, and ignores where it points", async () => {
+    fetchMock.mockResolvedValue(Response.json({ redirectTo: "https://idp.example/logout" }));
+    await logoutAttach();
+    expect(url()).toBe(`${ORIGIN}/auth/logout`);
+    expect((fetchMock.mock.calls[0]![1] as RequestInit).method).toBe("POST");
+  });
+
+  it("an unreached instance throws nothing", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await expect(logoutAttach()).resolves.toBeUndefined();
   });
 });

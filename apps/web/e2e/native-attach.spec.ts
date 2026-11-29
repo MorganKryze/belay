@@ -65,12 +65,17 @@ test("counts what goes and what overlaps, then sends each session once", async (
   const server = await localPhone(page);
   await connect(page);
   await expect(preview(page)).toBeVisible();
-  await expect(page.getByText("1 pesée", { exact: true })).toBeVisible();
-  await expect(page.getByText("0 séance", { exact: true })).toBeVisible();
-  const overlaps = page.getByText("1 valeur existe des deux côtés : la plus récente est gardée.");
-  await expect(overlaps).toBeVisible();
-  await page.getByRole("button", { name: "Voir les valeurs" }).click();
-  await expect(page.getByText(/Pesée.*: celle de ce téléphone/)).toBeVisible();
+  const mine = page.getByRole("list", { name: "Part de ce téléphone" });
+  await expect(mine.getByRole("listitem").filter({ hasText: "Pesées" })).toHaveText("Pesées1");
+  await expect(mine.getByRole("listitem").filter({ hasText: "Séances" })).toHaveText("Séances0");
+  const theirs = page.getByRole("list", { name: "Déjà sur ton compte" });
+  await expect(theirs.getByRole("listitem").filter({ hasText: "Pesées" })).toHaveText("Pesées1");
+  await expect(page.getByText("Rien ne sera en double.")).toBeVisible();
+  await page.getByRole("button", { name: /^1 valeur existe des deux côtés/ }).click();
+  const both = page.getByRole("list", { name: "Des deux côtés" });
+  await expect(both).toContainText(/Pesée du/);
+  await expect(both).toContainText(/Gardé.: 72,4 kg, de ce téléphone/);
+  await expect(both).toContainText(/Remplacé.: 80 kg, de ton compte/);
   // Signed in, consent recorded, the account pulled: still nothing of this phone has left.
   expect(sent.length).toBeGreaterThan(0);
   expect(sent.filter((s) => s.changes > 0)).toEqual([]);
@@ -93,7 +98,12 @@ test("counts what goes and what overlaps, then sends each session once", async (
 
 test("Pas maintenant ends the session and stays local", async ({ page }) => {
   const sent = syncSpy(page);
+  let logouts = 0;
   await localPhone(page);
+  await page.route("**/auth/logout", (route) => {
+    if (route.request().method() === "POST") logouts++;
+    return route.fulfill({ json: { redirectTo: "https://idp.example/logout" } });
+  });
   await connect(page);
   await expect(preview(page)).toBeVisible();
   await page.getByRole("button", { name: "Pas maintenant" }).click();
@@ -101,24 +111,24 @@ test("Pas maintenant ends the session and stays local", async ({ page }) => {
   expect(sent.filter((s) => s.changes > 0)).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem("belay.attach"))).toBeNull();
   expect(await page.evaluate(() => sessionStorage.getItem("belay.fake.token"))).toBeNull();
+  expect(logouts).toBe(1);
+  expect(await page.evaluate(() => localStorage.getItem("belay.instance"))).toBeNull();
   await stillLocal(page);
+  expect(logouts).toBe(1);
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
 });
 
-test("an open session says Termine ta séance and sends nothing", async ({ page }) => {
+test("an open session says Termine ta séance before the address", async ({ page }) => {
   const sent = syncSpy(page);
   await localPhone(page);
   await page.goto("/workout?start=A");
   await expect(page).toHaveURL(/\/workout$/);
-  await connect(page);
-  await expect(
-    page.getByRole("heading", { name: "Termine ta séance avant de connecter un serveur." }),
-  ).toBeVisible();
-  await expect(preview(page)).toHaveCount(0);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Connecter à un serveur" }).click();
+  await expect(page.getByText("Termine ta séance d’abord")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Adresse de l’instance" })).toHaveCount(0);
   expect(sent.filter((s) => s.changes > 0)).toEqual([]);
-  await page.getByRole("button", { name: "OK" }).click();
-  await stillLocal(page);
 });
 
 test("a stopped send says it resumes at the next launch", async ({ page }) => {
@@ -127,7 +137,47 @@ test("a stopped send says it resumes at the next launch", async ({ page }) => {
   await expect(preview(page)).toBeVisible();
   server.offline = true;
   await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Envoi interrompu" })).toBeVisible();
   await expect(page.getByText("L’envoi reprendra à la prochaine ouverture.")).toBeVisible();
+  server.offline = false;
+  await page.getByRole("button", { name: "Réessayer maintenant" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Tes données sont sur belay.test" }),
+  ).toBeVisible();
+});
+
+test("while sending, the window keeps the focus and counts the changes", async ({ page }) => {
+  await localPhone(page);
+  await connect(page);
+  await expect(preview(page)).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/sync", async (route) => {
+    const body = route.request().postDataJSON() as SyncRequest;
+    if (body.changes.length > 0) await held;
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Envoi vers belay.test" });
+  await expect(dialog.getByRole("status")).toContainText(/^0 sur \d+/);
+  await page.screenshot({ path: "test-results/l5-sending-390-light.png" });
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    expect(
+      await page.evaluate(
+        () =>
+          !!document.activeElement?.closest("[aria-modal='true']") ||
+          document.activeElement === document.body,
+      ),
+    ).toBe(true);
+  }
+  expect(await page.evaluate(() => document.getElementById("root")?.hasAttribute("inert"))).toBe(
+    true,
+  );
+  release();
+  await expect(
+    page.getByRole("heading", { name: "Tes données sont sur belay.test" }),
+  ).toBeVisible();
 });
 
 test("refused entries stay on this phone or are abandoned after a confirm", async ({ page }) => {
@@ -139,11 +189,13 @@ test("refused entries stay on this phone or are abandoned after a confirm", asyn
   await expect(
     page.getByRole("heading", { name: "Le serveur a refusé ces saisies" }),
   ).toBeVisible();
-  await expect(page.getByText(`Pesée, ${today()}`)).toBeVisible();
+  const refused = page.getByRole("list", { name: "Le serveur a refusé ces saisies" });
+  await expect(refused).toContainText("Pesée du");
+  await expect(refused).not.toContainText(today());
   await expectNoAxeViolations(page);
   await page.screenshot({ path: "test-results/l5-refused-390-light.png" });
   await page.getByRole("button", { name: "Les garder sur ce téléphone" }).click();
-  await expect(page.getByText(/^L’export de tes données arrive/)).toBeVisible();
+  await expect(page.getByText(/^Elles restent sur ce téléphone/)).toBeVisible();
   await page.getByRole("button", { name: "OK" }).click();
   await stillLocal(page);
 });
@@ -155,7 +207,7 @@ test("abandoning refused entries asks first, then finishes the send", async ({ p
   await refuseChanges(page);
   await page.getByRole("button", { name: "Envoyer", exact: true }).click();
   await page.getByRole("button", { name: "Abandonner ces saisies" }).click();
-  const sheet = page.getByRole("dialog", { name: "Abandonner ces saisies ?" });
+  const sheet = page.getByRole("dialog", { name: /^Abandonner ces saisies/ });
   await expect(sheet).toBeVisible();
   // The first tap only asks: still refused, still local.
   expect(await page.evaluate(() => localStorage.getItem("belay.localId"))).not.toBeNull();
@@ -177,9 +229,9 @@ for (const scheme of ["light", "dark"] as const) {
         await localPhone(page, textScale);
         await connect(page);
         await expect(preview(page)).toBeVisible();
-        await page.getByRole("button", { name: "Voir les valeurs" }).click();
-        for (const name of ["Envoyer", "Pas maintenant", "Masquer les valeurs"]) {
-          const button = page.getByRole("button", { name, exact: true });
+        await page.getByRole("button", { name: /^1 valeur existe/ }).click();
+        for (const name of ["Envoyer", "Pas maintenant", /^1 valeur existe/]) {
+          const button = page.getByRole("button", { name, exact: typeof name === "string" });
           await button.scrollIntoViewIfNeeded();
           await expect(button).toBeInViewport();
           expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
