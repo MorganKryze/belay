@@ -226,8 +226,14 @@ export const barStyles = (page: Page): Promise<string[]> =>
   page.evaluate(() => JSON.parse(sessionStorage.getItem("belay.fake.barStyles") ?? "[]"));
 
 // The address the sign-in sheet was last opened at, or null.
+// A read racing a navigation answers null, so a poll asks again once the page has settled.
 export const sheetOpenedAt = (page: Page): Promise<string | null> =>
-  page.evaluate(() => sessionStorage.getItem("belay.fake.sheet"));
+  page
+    .evaluate(() => sessionStorage.getItem("belay.fake.sheet"))
+    .catch((error: Error) => {
+      if (error.message.includes("Execution context was destroyed")) return null;
+      throw error;
+    });
 
 // What iOS would show on the lock screen: the last description the app sent, null once it asked
 // for none, undefined when it never asked.
