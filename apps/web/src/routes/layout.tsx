@@ -8,7 +8,8 @@ import { TopBar } from "@/components/top-bar";
 import { UpdateBanner } from "@/components/update-banner";
 import { holdLaunch } from "@/lib/launch";
 import { useOnline } from "@/lib/online";
-import { isNative, readInstance } from "@/lib/platform";
+import { readLocalId } from "@/lib/local-mode";
+import { isNative, offersLocalMode, readInstance } from "@/lib/platform";
 import { usePresence } from "@/lib/presence";
 import { type Account, AccountProvider, useAccount, useHistory } from "@/sync/account";
 
@@ -78,11 +79,14 @@ function Shell() {
   // The session and its summary are full screen covers, and Réglages with its pages is pushed
   // from the avatar, outside every tab: no dock on either (§4.2).
   // The notice shows alone, signed in or out: nothing to leave it by but its own two answers.
-  const docked = !/^\/(?:workout|settings|consent)(?:\/|$)/.test(pathname);
+  // Android's first screen too: local mode or a server is chosen before anything else.
+  const choosing =
+    pathname === "/" && offersLocalMode() && readInstance() === null && readLocalId() === null;
+  const docked = !choosing && !/^\/(?:workout|settings|consent)(?:\/|$)/.test(pathname);
   // The tab screens' frosted header pads itself below the notch; other screens keep the padding.
   // A banner sits above that header, so on a tab screen the padding comes back while one shows.
   const tabRoot = TAB_ROOTS.includes(pathname);
-  const topBar = !/^\/(?:workout|consent)(?:\/|$)/.test(pathname);
+  const topBar = !choosing && !/^\/(?:workout|consent)(?:\/|$)/.test(pathname);
   const session = useOpenSession(account);
   // The launch screen of index.html sits outside the root and covers the wait for the account,
   // so the first screen shows the right one; the class fades it out once the account is known
