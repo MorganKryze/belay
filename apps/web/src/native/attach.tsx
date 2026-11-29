@@ -10,7 +10,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
-  ArrowLeftRight,
+  ArrowRightLeft,
   CalendarDays,
   Check,
   ChevronRight,
@@ -446,7 +446,7 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
                 className="flex min-h-11 items-center gap-3 rounded-xl bg-card px-3 py-2 text-left"
                 onClick={() => setShown((s) => !s)}
               >
-                <ArrowLeftRight aria-hidden className="size-5 shrink-0" />
+                <ArrowRightLeft aria-hidden className="size-5 shrink-0" />
                 <span className="flex flex-1 flex-col">
                   <span className="text-body font-semibold">
                     {t("native.attach.overlaps", { count: overlaps.length })}
