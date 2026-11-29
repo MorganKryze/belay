@@ -76,7 +76,7 @@ describe("local mode's Compte", () => {
     expect(erase).toHaveBeenCalledOnce();
   });
 
-  it("says a failed erase ends at the next launch, and stays on Réglages", async () => {
+  it("ends on a final screen when the erase fails, which says it finishes at the next launch and offers no retry", async () => {
     const erase = vi.fn(async () => {
       throw new Error("refused");
     });
@@ -87,6 +87,9 @@ describe("local mode's Compte", () => {
       "il se terminera au prochain lancement",
     );
     expect(replace).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /^Effacer/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connecter à un serveur" })).toBeNull();
+    expect(screen.getByRole("heading", { name: /L’effacement n’a pas abouti/ })).toBeTruthy();
   });
 
   it("refuses the erase when the séances cannot be read, and says why", () => {

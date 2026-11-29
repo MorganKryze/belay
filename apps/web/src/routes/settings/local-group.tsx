@@ -54,8 +54,9 @@ export function LocalAccountGroup({
     if (wasServer.current && !server) connectRow.current?.focus();
     wasServer.current = server;
   }, [server]);
+  const unfinished = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (failed) eraseRow.current?.focus();
+    if (failed) unfinished.current?.focus();
   }, [failed]);
 
   async function erase() {
@@ -72,6 +73,25 @@ export function LocalAccountGroup({
     // Erased: the app starts again, with no account, on its first screen.
     location.replace("/");
   }
+  // The mark is set: the store never reopens and the next launch finishes the erase, so this
+  // launch ends here, over the whole app, with no retry that could only mislead.
+  if (failed)
+    return (
+      <section
+        role="alert"
+        aria-labelledby="erase-unfinished"
+        className="fixed inset-0 z-50 flex flex-col justify-center gap-4 bg-background px-6"
+      >
+        <h1
+          ref={unfinished}
+          id="erase-unfinished"
+          tabIndex={-1}
+          className="display-title text-title-lg"
+        >
+          {t("settings.local.eraseFailed")}
+        </h1>
+      </section>
+    );
 
   // The instance's address, as the first screen leads to it. What follows, sending this
   // phone's data, is not offered yet: nothing local leaves from here.
@@ -132,11 +152,6 @@ export function LocalAccountGroup({
       {busy && (
         <p role="status" className="px-4 text-body">
           {t("settings.local.erasing")}
-        </p>
-      )}
-      {failed && (
-        <p role="alert" className="px-4 text-body">
-          {t("settings.local.eraseFailed")}
         </p>
       )}
       {asking && open === "unread" && (
