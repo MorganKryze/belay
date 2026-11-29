@@ -25,7 +25,14 @@ export const localDbName = (id: string) => `belay.${id}@local`;
 // tab's, say), else a new id, never one an erase marked.
 // A session kept from before goes with its instance, the token included: an erase of the local
 // account and a relaunch must never sign back into it, and nothing reaches that instance meanwhile.
-export async function startLocal(): Promise<string> {
+// Under the browser's lock where it has one: two tabs starting at once read and mint in turn,
+// so both get one id.
+export function startLocal(): Promise<string> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  return locks ? locks.request(LOCAL_ID_KEY, mintLocal) : mintLocal();
+}
+
+async function mintLocal(): Promise<string> {
   const kept = readLocalId();
   if (kept !== null) return kept;
   clearLastUser();

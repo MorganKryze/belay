@@ -435,3 +435,22 @@ describe("the native token at a local start", () => {
     expect(localStorage.getItem("belay.tokenForget")).toBeNull();
   });
 });
+
+describe("two tabs starting local at once", () => {
+  it("get the same id, minted under the browser's lock", async () => {
+    // Web Locks as a browser gives them: one holder per name at a time, across tabs.
+    let queue = Promise.resolve();
+    const request = vi.fn((_name: string, body: () => Promise<unknown>) => {
+      const run = queue.then(body);
+      queue = run.then(
+        () => {},
+        () => {},
+      );
+      return run;
+    });
+    vi.stubGlobal("navigator", { ...navigator, locks: { request } });
+    const [a, b] = await Promise.all([startLocal(), startLocal()]);
+    expect(a).toBe(b);
+    expect(request).toHaveBeenCalledWith("belay.localId", expect.any(Function));
+  });
+});
