@@ -53,6 +53,8 @@ import { LOCAL_ERASING_KEY, readAttach, readLocalId } from "@/lib/local-mode";
 export type OpenAccount = {
   kind: "open";
   local?: true;
+  // A local store whose attach, cut short by a stop, is being sent again.
+  attaching?: true;
   user: LastUser;
   db: AccountDb;
   engine: SyncEngine;
@@ -137,6 +139,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // Finishes a local erase a kill or a refused delete cut short, before any store opens and
   // before any server is asked who is signed in; a store never marked for erasing stays.
   const [swept, setSwept] = useState(false);
+  // An attach a stop cut short, sent again while the local store's screens stay usable.
+  const [attaching, setAttaching] = useState(false);
+  const resumed = useRef(false);
   useEffect(() => {
     // The erase code loads only on a launch with marks; none, nothing to sweep.
     const marked = (() => {
@@ -153,16 +158,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         console.error("account: sweep failed:", error instanceof Error ? error.name : "unknown");
       })
-      // An attach the person confirmed and a stop cut short goes on before any store opens; its
-      // code loads only then. No mark, nothing is ever sent from the local store.
-      .then(() => (readAttach() ? import("./attach").then((m) => m.resumeAttach()) : null))
-      .catch((error: unknown) => {
-        console.error("account: attach failed:", error instanceof Error ? error.name : "unknown");
-      })
-      .finally(() => {
-        setLocalId(readLocalId());
-        setSwept(true);
-      });
+      .finally(() => setSwept(true));
   }, []);
   const me = useQuery({
     queryKey: ["me"],
@@ -256,6 +252,24 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             told?.close();
           };
           setOpened({ userId, db, engine: localEngine(), erase: eraseLocal, local: true });
+          // An attach the person confirmed and a stop cut short goes on once the store is open,
+          // once per launch; its code loads only then. No mark, nothing is ever sent from here.
+          if (!resumed.current && readAttach()) {
+            resumed.current = true;
+            setAttaching(true);
+            void import("./attach")
+              .then((m) => m.resumeAttach())
+              .catch((error: unknown) => {
+                console.error(
+                  "account: attach failed:",
+                  error instanceof Error ? error.name : "unknown",
+                );
+              })
+              .finally(() => {
+                setAttaching(false);
+                setLocalId(readLocalId());
+              });
+          }
           return;
         }
         const engine = createSyncEngine({
@@ -347,6 +361,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       engine: opened.engine,
       erase: opened.erase,
       ...(opened.local && { local: true }),
+      ...(opened.local && attaching && { attaching: true }),
     };
   return <AccountContext value={account}>{children}</AccountContext>;
 }

@@ -619,16 +619,25 @@ describe("attaching the local records at launch", () => {
     expect(api.fetchMock).not.toHaveBeenCalled();
   });
 
-  it("resumes an attach a stop cut short, then opens the account with the records", async () => {
+  it("resumes an attach a stop cut short after the local screen, then opens the account", async () => {
     await localWeighIn("local-1");
     localStorage.setItem("belay.localId", "local-1");
+    localStorage.setItem("belay.instance", "https://belay.example");
+    setNativeSession({ token: () => "t1", forget: async () => {} });
+    keepConsent("https://belay.example", 1, "2026-10-07T06:00:00.000Z", ADA.id);
     localStorage.setItem(
       "belay.attach",
-      JSON.stringify({ local: "local-1", account: ADA.id, most: 500 }),
+      JSON.stringify({
+        account: ADA.id,
+        origin: "https://belay.example",
+        batchSize: 500,
+        state: "offline",
+      }),
     );
     writeLastUser(ADA);
     const api = fakeApi({ me: ADA });
     mount();
+    expect(await screen.findByText(": 1 weigh-ins")).toBeTruthy();
     expect(await screen.findByText("Ada: 1 weigh-ins")).toBeTruthy();
     expect(api.requests.flatMap((r) => r.changes)).toHaveLength(1);
     expect(localStorage.getItem("belay.localId")).toBeNull();

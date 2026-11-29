@@ -7,26 +7,35 @@ import {
   sidedOverlaps,
 } from "@belay/shared/sync/export/changes";
 import { MAX_CHANGES } from "@belay/shared/sync/limits";
-import type { SyncRequest } from "@belay/shared/sync/schema";
+import type { Change, SyncRequest } from "@belay/shared/sync/schema";
+import { keptConsent } from "@/lib/consent";
 import {
   type AttachMark,
   clearAttach,
   readAttach,
   readLocalId,
+  type RefusedKey,
   writeAttach,
 } from "@/lib/local-mode";
-import { type AccountDb, applyServer, openAccountDb, readCursor, readOutbox } from "./db";
+import { nativeSession, readInstance } from "@/lib/platform";
+import { type AccountDb, applyServer, openAccountDb, readCursor } from "./db";
 import { importChanges, readExportRows } from "./db-export";
 import type { SendResult } from "./engine";
 
 // The attach: this device's local records sent into the account just signed in, once the person
 // has seen what goes. Loaded on demand, only when an attach is shown, started or resumed.
+//
+// The account's store is never written before the server has acknowledged: every run builds the
+// changes again from the local rows and sends them in the server's batches. Sending twice is
+// safe, the server's merge being idempotent (ids of their own, the later write wins). Once every
+// batch is acknowledged, a pull fills the account's store, and only then, with nothing written
+// meanwhile and nothing refused, is the local store erased.
 
 type Send = (request: SyncRequest) => Promise<SendResult>;
 type Refusal = Exclude<SendResult["kind"], "ok">;
 
-// The one send that may leave while the store is local.
-export const attachSend: Send = (request) =>
+// The one send that may leave while the store is local, to the sync route only.
+const attachSend: Send = (request) =>
   import("./transport").then((m) => m.postSync(request, { attaching: true }));
 
 // What the preview shows: the local records as a person counts them, the changes that would
@@ -41,27 +50,35 @@ export type AttachPlan = {
 // been pulled whole before (`pullAccount`), so its overlaps are the server's.
 export async function planAttach(local: AccountDb, account: AccountDb): Promise<AttachPlan> {
   const [mine, theirs] = [await readExportRows(local), await readExportRows(account)];
-  const { written } = await importChanges(account, changesOf(mine), { dry: true });
+  const now = new Date().toISOString();
+  const { written } = await importChanges(account, changesFromRows(mine, now), { dry: true });
   return {
     counts: countsOf(mine),
     changes: written,
-    overlaps: sidedOverlaps(theirs, mine).map((o) => ({
+    overlaps: sidedOverlaps(theirs, mine, now).map((o) => ({
       ...o,
       kept: o.kept === "incoming" ? "local" : "account",
     })),
   };
 }
 
-const changesOf = (rows: Awaited<ReturnType<typeof readExportRows>>) =>
-  changesFromRows(rows, new Date().toISOString());
+// A server answering hasMore forever, or a proxy halving down to one change: the attach stops
+// and a later run resumes it. A launch's resume takes fewer.
+const MAX_ROUNDS = 1000;
+const LAUNCH_ROUNDS = 20;
+// Records written while the batches went out go in another pass; a few at most.
+const MAX_PASSES = 5;
+
+type Budget = { left: number };
 
 // The account's rows, pulled to the end with no change in the request.
 export async function pullAccount(
   account: AccountDb,
   userId: string,
-  send: Send,
+  send: Send = attachSend,
+  budget: Budget = { left: MAX_ROUNDS },
 ): Promise<Refusal | null> {
-  for (let round = 0; round < MAX_ROUNDS; round++) {
+  while (budget.left-- > 0) {
     const result = await send({ account: userId, cursor: await readCursor(account), changes: [] });
     if (result.kind !== "ok") return result.kind;
     await applyServer(account, [], result.response);
@@ -70,120 +87,178 @@ export async function pullAccount(
   return "failed";
 }
 
-// A server answering hasMore forever, or a proxy halving down to one change: the attach stops
-// and the next launch resumes it.
-const MAX_ROUNDS = 1000;
-
-// The Health import's state (which days it read and wrote) goes with the records, unless the
-// account already has its own.
+// The Health import's state goes with the records. The days written to Health Connect are the
+// union of both sides', so none is written twice; any other key the account lacks is copied.
 export async function moveHealthState(local: AccountDb, account: AccountDb): Promise<void> {
   const keys = (await local.getAllKeys("meta")).filter(
     (k): k is string => typeof k === "string" && k.startsWith("health."),
   );
-  for (const key of keys)
-    if ((await account.get("meta", key)) === undefined)
-      await account.put("meta", await local.get("meta", key), key);
+  for (const key of keys) {
+    const [mine, theirs] = [await local.get("meta", key), await account.get("meta", key)];
+    if (key === "health.written" && isRecord(mine) && isRecord(theirs))
+      await account.put("meta", { ...mine, ...theirs }, key);
+    else if (theirs === undefined) await account.put("meta", mine, key);
+  }
 }
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
-const HANDED = "attach.handed";
+// done: the local store is gone. stopped: offline or failed keep the mark for a resume; any other
+// reason (consent, another account, a deleted one) drops it and everything stays local. refused:
+// the server refused these changes; the local store stays until the person keeps them on this
+// phone or abandons them (`abandonRefused`). busy: a session is open, nothing was sent.
+export type AttachResult =
+  | { kind: "done" }
+  | { kind: "stopped"; reason: Refusal }
+  | { kind: "refused"; refused: RefusedKey[] }
+  | { kind: "busy" };
 
-export type AttachResult = { kind: "done"; refused: number } | { kind: "stopped"; reason: Refusal };
-
-// The person said « Envoyer ». The mark first, so a stop at any point resumes here: the local
-// rows go into the account's store as an import does (a second run writes nothing the first
-// did), then the account's queue is sent in the server's batches until the server has
-// acknowledged every one and has nothing more to send back. Any refusal (consent, another
-// account, offline) stops it with everything local. Only then is the local store erased; the
-// instance, its token and the consent are the account's now and stay.
-export async function runAttach({
-  local,
-  account,
-  localId,
-  userId,
-  send,
-}: {
+type Run = {
   local: AccountDb;
   account: AccountDb;
   localId: string;
   userId: string;
-  send: Send;
-}): Promise<AttachResult> {
-  const kept = readAttach();
-  let mark: AttachMark =
-    kept?.local === localId && kept.account === userId
-      ? kept
-      : { local: localId, account: userId, most: MAX_CHANGES };
-  writeAttach(mark);
-  let refused = 0;
-  if (!mark.sent) {
-    if ((await local.get("meta", HANDED)) !== true) {
-      await importChanges(account, changesOf(await readExportRows(local)));
-      await moveHealthState(local, account);
-      await local.put("meta", true, HANDED);
-    }
-    const sent = await sendAll(account, userId, send, mark, (n) => (refused += n));
-    if (typeof sent !== "object") return { kind: "stopped", reason: sent };
-    mark = { ...sent, sent: true };
-    writeAttach(mark);
-  }
-  local.close();
-  await (await import("./local-account")).forgetAttached(localId);
-  clearAttach();
-  return { kind: "done", refused };
+  send?: Send;
+  rounds?: number;
+};
+
+// The person said « Envoyer ».
+export function runAttach(run: Run): Promise<AttachResult> {
+  return attach(run, false);
 }
 
-// The account's queue, oldest first, in batches the server takes; a 413 halves the next batch,
-// and the halving is kept in the mark for a resume. A refused change (an id another account
-// holds comes back unknown) leaves the queue for the refused list: it is never sent again.
-async function sendAll(
-  account: AccountDb,
-  userId: string,
-  send: Send,
-  mark: AttachMark,
-  onRefused: (n: number) => void,
-): Promise<AttachMark | Refusal> {
-  let { most } = mark;
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    const cursor = await readCursor(account);
-    const batch = fitBatch(
-      await readOutbox(account, most),
-      (e) => e.change,
-      { account: userId, cursor },
-      most,
+// The person confirmed « Abandonner ces saisies »: the changes the server refused are left out,
+// and the finish goes on. A change refused for the first time still holds it.
+export function abandonRefused(run: Run): Promise<AttachResult> {
+  return attach(run, true);
+}
+
+async function attach(
+  { local, account, localId, userId, send = attachSend, rounds = MAX_ROUNDS }: Run,
+  abandoning: boolean,
+): Promise<AttachResult> {
+  // « Termine ta séance avant de connecter un serveur. »
+  if ((await local.get("activeSession", "current")) !== undefined) return { kind: "busy" };
+  const origin = readInstance();
+  if (origin === null) return { kind: "stopped", reason: "failed" };
+  const kept = readAttach();
+  const same = kept !== null && kept.account === userId && kept.origin === origin;
+  let mark: AttachMark = {
+    account: userId,
+    origin,
+    batchSize: same ? kept.batchSize : MAX_CHANGES,
+    state: "sending",
+  };
+  const left = abandoning && same ? (kept.refused ?? []) : [];
+  const abandoned = new Set(left.map(refusedId));
+  if (left.length > 0) mark = { ...mark, refused: left, abandoned: true };
+  writeAttach(mark);
+  const budget = { left: rounds };
+  const stop = (reason: Refusal): AttachResult => {
+    if (reason === "offline" || reason === "failed") writeAttach({ ...mark, state: reason });
+    else clearAttach();
+    return { kind: "stopped", reason };
+  };
+
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    const rows = await readExportRows(local);
+    const sent = await sendAll(
+      changesFromRows(rows, new Date().toISOString()),
+      { userId, origin, cursor: await readCursor(account), send, budget },
+      mark.batchSize,
+      (batchSize) => {
+        mark = { ...mark, batchSize };
+        writeAttach(mark);
+      },
     );
-    const result = await send({ account: userId, cursor, changes: batch.map((e) => e.change) });
-    if (result.kind === "too_large" && batch.length > 1) {
+    if (typeof sent === "string") return stop(sent);
+    const refused = sent.filter((r) => !abandoned.has(refusedId(r)));
+    if (refused.length > 0) {
+      writeAttach({ ...mark, state: "refused", refused });
+      return { kind: "refused", refused };
+    }
+    const pulled = await pullAccount(account, userId, send, budget);
+    if (pulled !== null) return stop(pulled);
+    // A record written while the batches went out goes in another pass, never lost.
+    if (JSON.stringify(await readExportRows(local)) !== JSON.stringify(rows)) continue;
+    await moveHealthState(local, account);
+    local.close();
+    await (await import("./local-account")).forgetAttached(localId);
+    clearAttach();
+    return { kind: "done" };
+  }
+  return stop("failed");
+}
+
+const refusedId = (r: RefusedKey) => `${r.kind}|${r.key}|${r.field ?? ""}`;
+function refusedKey(change: Change, reason: string): RefusedKey {
+  const c = change as Record<string, unknown>;
+  const key = [c.id, c.supplementId, c.date].filter((v) => typeof v === "string").join("/");
+  return { kind: change.kind, key, ...(typeof c.field === "string" && { field: c.field }), reason };
+}
+
+// The changes, oldest first, in batches the server takes; a 413 halves the batch, and the
+// halving is kept in the mark for a resume. The rows each answer carries are left for the pull.
+// A request goes to the instance the mark names, or not at all: another one drops the attach.
+async function sendAll(
+  changes: Change[],
+  to: { userId: string; origin: string; cursor: string; send: Send; budget: Budget },
+  batchSize: number,
+  halved: (batchSize: number) => void,
+): Promise<RefusedKey[] | Refusal> {
+  let most = batchSize;
+  let cursor = to.cursor;
+  let at = 0;
+  const refused: RefusedKey[] = [];
+  while (at < changes.length) {
+    if (to.budget.left-- <= 0) return "failed";
+    if (readInstance() !== to.origin) return "expired";
+    const batch = fitBatch(changes.slice(at), (c) => c, { account: to.userId, cursor }, most);
+    const result = await to.send({ account: to.userId, cursor, changes: batch });
+    if (result.kind === "too_large") {
+      if (batch.length === 1) return "failed";
       most = Math.floor(batch.length / 2);
-      writeAttach({ ...mark, most });
+      halved(most);
       continue;
     }
     if (result.kind !== "ok") return result.kind;
-    await applyServer(account, batch, result.response);
-    onRefused(result.response.rejected.length);
-    if (!result.response.hasMore && (await readOutbox(account, 1)).length === 0)
-      return { ...mark, most };
+    for (const { index, reason } of result.response.rejected) {
+      const change = batch[index];
+      if (change) refused.push(refusedKey(change, reason));
+    }
+    cursor = result.response.cursor;
+    at += batch.length;
   }
-  return "failed";
+  return refused;
 }
 
-// At launch, before any store opens: an attach the person confirmed and a stop cut short goes
-// on. A mark whose local store is no longer the current one, and was not yet sent, is stale.
+// At launch, once the local store has opened: an attach a stop cut short goes on, only when it
+// stopped offline or failing, on the same instance, with its token and this account's consent
+// still kept. Otherwise nothing is sent on its own: the mark goes and everything stays local.
 export async function resumeAttach(): Promise<AttachResult | null> {
   const mark = readAttach();
   if (mark === null) return null;
-  if (!mark.sent && readLocalId() !== mark.local) {
+  if (mark.state !== "offline" && mark.state !== "failed") return null;
+  const localId = readLocalId();
+  const origin = readInstance();
+  const fits =
+    localId !== null &&
+    origin === mark.origin &&
+    (nativeSession()?.token(origin) ?? null) !== null &&
+    keptConsent(origin)?.account === mark.account;
+  if (!fits) {
     clearAttach();
     return null;
   }
-  const local = await openAccountDb(mark.local, { local: true });
+  const local = await openAccountDb(localId, { local: true });
   const account = await openAccountDb(mark.account);
   try {
     return await runAttach({
       local,
       account,
-      localId: mark.local,
+      localId,
       userId: mark.account,
-      send: attachSend,
+      rounds: LAUNCH_ROUNDS,
     });
   } finally {
     local.close();

@@ -48,17 +48,38 @@ export const tokenForgetPending = (): boolean => {
 export const markTokenForget = (): void => localStorage.setItem(TOKEN_FORGET_KEY, "1");
 export const clearTokenForget = (): void => localStorage.removeItem(TOKEN_FORGET_KEY);
 
-// An attach the person confirmed: the local store going into an account. Written before the first
-// send and dropped once the local store is gone, so a launch in between resumes it. `most`: the
-// batch size a 413 brought it down to. `sent`: every batch acknowledged, only the erase left.
+// An attach the person confirmed: the local store sent into an account, kept until the local
+// store is gone. `origin`: the instance it goes to; `batchSize`: what a 413 brought the batch down
+// to. `state`: "sending" while it runs; "offline" or "failed", a stop the next launch resumes;
+// "refused", the server refused the changes in `refused`, which wait for the person (kept on this
+// phone, or abandoned: `abandoned` then lists them and the finish goes on).
 export const ATTACH_KEY = "belay.attach";
-export type AttachMark = { local: string; account: string; most: number; sent?: true };
+export type AttachState = "sending" | "offline" | "failed" | "refused";
+export type RefusedKey = { kind: string; key: string; field?: string; reason: string };
+export type AttachMark = {
+  account: string;
+  origin: string;
+  batchSize: number;
+  state: AttachState;
+  refused?: RefusedKey[];
+  abandoned?: true;
+};
+const STATES: readonly string[] = ["sending", "offline", "failed", "refused"];
 export function readAttach(): AttachMark | null {
   try {
     const v = JSON.parse(localStorage.getItem(ATTACH_KEY) ?? "null") as Partial<AttachMark> | null;
-    if (typeof v?.local !== "string" || typeof v.account !== "string") return null;
-    const most = typeof v.most === "number" && v.most >= 1 ? Math.floor(v.most) : 500;
-    return { local: v.local, account: v.account, most, ...(v.sent === true && { sent: true }) };
+    if (typeof v?.account !== "string" || typeof v.origin !== "string") return null;
+    if (typeof v.state !== "string" || !STATES.includes(v.state)) return null;
+    const batchSize =
+      typeof v.batchSize === "number" && v.batchSize >= 1 ? Math.floor(v.batchSize) : 500;
+    return {
+      account: v.account,
+      origin: v.origin,
+      batchSize,
+      state: v.state,
+      ...(Array.isArray(v.refused) && { refused: v.refused }),
+      ...(v.abandoned === true && { abandoned: true }),
+    };
   } catch {
     return null;
   }
