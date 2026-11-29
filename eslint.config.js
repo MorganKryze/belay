@@ -34,4 +34,31 @@ export default defineConfig(
       ],
     },
   },
+  // The one fetch that works while local reaches the instance for an attach only: its sync, its
+  // identity, its consent and its sign-out. No screen or other module may import it.
+  {
+    files: ["apps/web/**/*.{ts,tsx}"],
+    ignores: [
+      "apps/web/src/lib/utils.ts",
+      "apps/web/src/lib/platform.ts",
+      "apps/web/src/lib/platform.test.ts",
+      "apps/web/src/sync/transport.ts",
+      "apps/web/src/sync/attach.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [{ name: "cn", message: "use cn from @/lib/utils" }],
+          patterns: [
+            {
+              group: ["@/lib/platform", "**/lib/platform", "./platform"],
+              importNames: ["attachFetch"],
+              message: "attachFetch is the attach's own: sync/transport.ts and sync/attach.ts only",
+            },
+          ],
+        },
+      ],
+    },
+  },
 );
