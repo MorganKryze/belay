@@ -740,3 +740,18 @@ describe("a sweep that cannot finish", () => {
     expect(localStorage.getItem("belay.localErasing")).toContain(ID);
   }, 10_000);
 });
+
+describe("a sweep whose loops' cache never answers", () => {
+  it("has forgotten the instance and the last user before it times out", async () => {
+    localStorage.setItem("belay.localErasing", JSON.stringify([ID, OTHER]));
+    writeInstance("https://belay.example.org");
+    localStorage.setItem("belay.lastUser", JSON.stringify({ id: "u1", displayName: "Alex" }));
+    const deleted = vi.fn(() => new Promise<boolean>(() => {}));
+    vi.stubGlobal("caches", { delete: deleted });
+    await expect(sweepLocal()).rejects.toThrow();
+    expect(readInstance()).toBeNull();
+    expect(readLastUser()).toBeNull();
+    // One cleanup for all the marks a kill left uncleaned.
+    expect(deleted).toHaveBeenCalledTimes(1);
+  }, 10_000);
+});

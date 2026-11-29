@@ -100,6 +100,7 @@ export function Welcome() {
         icon={<Server aria-hidden className="size-6" />}
         title={t("native.welcome.server")}
         lines={[t("native.welcome.serverLine")]}
+        disabled={finishing}
         buttonRef={serverCard}
         onClick={() => {
           // A step of its own in the history: the system's Back returns to the cards.

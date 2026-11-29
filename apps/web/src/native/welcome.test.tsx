@@ -170,6 +170,7 @@ describe("the first screen while an earlier erase is finishing", () => {
     expect(await screen.findByText(/Un effacement se termine/)).toBeTruthy();
     const button = await local();
     expect(button.hasAttribute("disabled")).toBe(true);
+    expect((await server()).hasAttribute("disabled")).toBe(true);
     fireEvent.click(button);
     expect(readLocalId()).toBeNull();
     expect(replace).not.toHaveBeenCalled();

@@ -91,17 +91,18 @@ function withTimeout<T>(work: Promise<T>): Promise<T> {
 // any instance this device met meanwhile (its address, its token, a tap kept on its notice), so
 // the relaunch shows the first screen, never that instance's account.
 const TOOL_STATE_KEY = "belay.tools.v1";
+// The synchronous forgets come first: a slow cache or native side never leaves the instance kept.
 async function forgetLeftovers(): Promise<void> {
-  localStorage.removeItem(TOOL_STATE_KEY);
-  try {
-    await caches.delete(MEDIA_CACHE);
-  } catch {
-    // No Cache Storage: no loops kept.
-  }
   const origin = readInstance();
   if (origin !== null) forgetConsent(origin);
   forgetInstance();
   clearLastUser();
+  localStorage.removeItem(TOOL_STATE_KEY);
+  try {
+    await withTimeout(caches.delete(MEDIA_CACHE));
+  } catch {
+    // No Cache Storage, or it never answered: no loops kept, or the next erase tries again.
+  }
   await forgetToken();
 }
 
@@ -143,11 +144,13 @@ export async function forgetLocal(id: string): Promise<void> {
 export function sweepLocal(): Promise<void> {
   return withTimeout(
     underEraseLock(async () => {
-      for (const mark of readMarks()) {
-        if (mark.cleaned) continue;
-        if (localStorage.getItem(LOCAL_ID_KEY) === mark.id) localStorage.removeItem(LOCAL_ID_KEY);
+      // One cleanup for all the marks a kill left uncleaned.
+      const uncleaned = readMarks().filter((m) => !m.cleaned);
+      if (uncleaned.length > 0) {
+        for (const { id } of uncleaned)
+          if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
         await forgetLeftovers();
-        setCleaned(mark.id);
+        for (const { id } of uncleaned) setCleaned(id);
       }
       for (const { id } of readMarks()) {
         await removeMarked(id).catch((error: unknown) => {
