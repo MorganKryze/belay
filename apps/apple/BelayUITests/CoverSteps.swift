@@ -49,7 +49,7 @@ extension XCUIApplication {
             alert.buttons["Arrêter"].tap()
         }
         XCTAssertTrue(
-            buttons["Enregistrer et fermer"].waitForExistence(timeout: 5), "the summary shows", file: file, line: line)
+            buttons["summary-close"].waitForExistence(timeout: 5), "the summary shows", file: file, line: line)
     }
 }
 
