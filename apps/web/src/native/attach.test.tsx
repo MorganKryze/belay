@@ -300,15 +300,73 @@ describe("the attach's session and window", () => {
   });
 });
 
+describe("the session's end", () => {
+  it("a logout that never answers: Pas maintenant closes at once, the token forgotten", async () => {
+    attach.logoutAttach.mockReturnValueOnce(new Promise(() => {}));
+    markAttachSignIn(ORIGIN, "https://old.test");
+    const onClose = show();
+    await previewed();
+    fireEvent.click(screen.getByRole("button", { name: "Pas maintenant" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(forget).toHaveBeenCalledOnce();
+    // Forgotten first, the logout started while the address was still the instance's.
+    expect(forget.mock.invocationCallOrder[0]!).toBeLessThan(
+      attach.logoutAttach.mock.invocationCallOrder[0]!,
+    );
+    expect(localStorage.getItem("belay.instance")).toBe("https://old.test");
+  });
+
+  it("Back while it reads stops the flow: no consent, no preview, the local store closed", async () => {
+    let identify!: (v: unknown) => void;
+    attach.attachIdentity.mockReturnValue(new Promise((r) => (identify = r)));
+    const onClose = show();
+    await waitFor(() => expect(attach.attachIdentity).toHaveBeenCalled());
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    identify({ id: "ada", displayName: "Ada" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(attach.recordAttachConsent).not.toHaveBeenCalled();
+    expect(attach.openPreview).not.toHaveBeenCalled();
+    expect(forget).toHaveBeenCalledOnce();
+  });
+
+  it("Back while the consent is recorded opens no preview and closes the local store", async () => {
+    let record!: (v: unknown) => void;
+    attach.recordAttachConsent.mockReturnValue(new Promise((r) => (record = r)));
+    show();
+    await waitFor(() => expect(attach.recordAttachConsent).toHaveBeenCalled());
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    record({ version: 1, at: "2026-11-29T08:00:00.000Z" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(attach.openPreview).not.toHaveBeenCalled();
+    expect(local.close).toHaveBeenCalled();
+  });
+
+  it("Back while the account is pulled drops the preview's store and plans nothing", async () => {
+    let pull!: (v: unknown) => void;
+    attach.pullAccount.mockReturnValue(new Promise((r) => (pull = r)));
+    show();
+    await waitFor(() => expect(attach.pullAccount).toHaveBeenCalled());
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    pull(null);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(attach.planAttach).not.toHaveBeenCalled();
+    expect(attach.cancelAttach).toHaveBeenCalledWith(remote, "ada");
+    expect(local.close).toHaveBeenCalled();
+  });
+});
+
 describe("before the preview", () => {
   it("an open séance says to finish it, and nothing is asked of the server", async () => {
     local.get.mockResolvedValue({ id: "w1" });
+    markAttachSignIn(ORIGIN, null);
     show();
     await screen.findByRole("heading", {
       name: "Termine ta séance avant de connecter un serveur.",
     });
     expect(attach.recordAttachConsent).not.toHaveBeenCalled();
     expect(forget).toHaveBeenCalled();
+    expect(localStorage.getItem("belay.instance")).toBeNull();
   });
 
   for (const [what, setup] of [
@@ -317,13 +375,15 @@ describe("before the preview", () => {
     ["a pull refused", () => attach.pullAccount.mockResolvedValue("expired")],
     ["a throw", () => attach.openPreview.mockRejectedValue(new Error("x"))],
   ] as const)
-    it(`${what} says nothing was sent`, async () => {
+    it(`${what} says nothing was sent and gives back the earlier address`, async () => {
       setup();
+      markAttachSignIn(ORIGIN, "https://old.test");
       const onClose = show();
       await screen.findByText("Rien n’a été envoyé : tes données restent sur ce téléphone.", {
         normalizer: (s) => s.replace(/\u202f/g, " "),
       });
       expect(attach.runAttach).not.toHaveBeenCalled();
+      expect(localStorage.getItem("belay.instance")).toBe("https://old.test");
       fireEvent.click(screen.getByRole("button", { name: "OK" }));
       expect(onClose).toHaveBeenCalled();
     });
@@ -373,9 +433,11 @@ describe("after Envoyer", () => {
 
   for (const reason of ["consent", "expired", "deleted"])
     it(`a stop for ${reason} says nothing was sent and ends the session`, async () => {
+      markAttachSignIn(ORIGIN, "https://old.test");
       await sendWith({ kind: "stopped", reason });
       await text("Rien n’a été envoyé : tes données restent sur ce téléphone.");
       expect(forget).toHaveBeenCalled();
+      expect(localStorage.getItem("belay.instance")).toBe("https://old.test");
     });
 
   it("a throw reads as a stop that resumes", async () => {

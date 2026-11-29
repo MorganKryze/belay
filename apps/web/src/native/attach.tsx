@@ -136,15 +136,18 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
         ? v
         : t("native.attach.version");
 
-  // The session the sheet opened goes, on the instance first, then the token on the phone. Once.
-  async function endSession(restore = false) {
+  // The session the sheet opened goes, once, and the phone gets its earlier address back. Nothing
+  // waits on the network: the token is forgotten first (the logout still carries the one this
+  // page read), the logout leaves while the address is still the instance's, and the window
+  // closes whether it answers or not.
+  function endSession() {
     if (ended.current) return;
     ended.current = true;
-    await logoutAttach().catch(() => {});
-    await nativeSession()
+    void nativeSession()
       ?.forget()
       .catch(() => {});
-    if (restore && before !== undefined) {
+    void logoutAttach().catch(() => {});
+    if (before !== undefined) {
       if (before === null) forgetInstance();
       else writeInstance(before);
     }
@@ -185,20 +188,25 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
     void (async () => {
       const localId = readLocalId();
       const me = await attachIdentity();
+      // Left meanwhile (Back, the page gone): nothing more is asked or written.
+      if (ended.current) return;
       if (localId === null || typeof me === "string") {
-        await endSession();
+        endSession();
         return setView({ k: "nothing" });
       }
       const local = await openAccountDb(localId, { local: true });
-      if ((await local.get("activeSession", "current")) !== undefined) {
+      const busy = (await local.get("activeSession", "current")) !== undefined;
+      if (ended.current) return local.close();
+      if (busy) {
         local.close();
-        await endSession();
+        endSession();
         return setView({ k: "busyBefore" });
       }
       const consent = await recordAttachConsent(me.id);
+      if (ended.current) return local.close();
       if (consent === null) {
         local.close();
-        await endSession();
+        endSession();
         return setView({ k: "nothing" });
       }
       let pulled: AccountDb;
@@ -207,6 +215,10 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
       } catch (error) {
         local.close();
         throw error;
+      }
+      if (ended.current) {
+        local.close();
+        return cancelAttach(pulled, me.id);
       }
       run.current = {
         local,
@@ -217,10 +229,13 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
         consent,
         seal: () => control.current?.seal() ?? Promise.resolve(() => {}),
       };
-      if ((await pullAccount(pulled, me.id)) !== null) {
+      const refused = (await pullAccount(pulled, me.id)) !== null;
+      if (ended.current || refused) {
+        run.current = null;
         await cancelAttach(pulled, me.id);
         local.close();
-        await endSession();
+        if (ended.current) return;
+        endSession();
         return setView({ k: "nothing" });
       }
       const plan = await planAttach(local, pulled);
@@ -228,8 +243,9 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
       if (KINDS.every((k) => plan.counts[k] === 0)) return send(runAttach);
       setProgress([0, plan.changes]);
       setView({ k: "preview", plan });
-    })().catch(async () => {
-      await endSession();
+    })().catch(() => {
+      if (ended.current) return;
+      endSession();
       setView({ k: "nothing" });
     });
     // Started once, as soon as the account the sign-in came back to is open.
@@ -261,7 +277,7 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
       case "stopped":
         if (result.reason === "offline" || result.reason === "failed")
           return setView({ k: "resume" });
-        await endSession();
+        endSession();
         return setView({ k: "nothing" });
     }
   }
@@ -274,7 +290,7 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
       await cancelAttach(r.account, r.userId);
       r.local.close();
     }
-    await endSession(true);
+    endSession();
   }
   async function notNow() {
     await leave();
@@ -285,7 +301,7 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
   const close = (end: boolean) => {
     run.current?.local.close();
     run.current?.account.close();
-    if (end) void endSession();
+    if (end) endSession();
     onClose();
   };
 

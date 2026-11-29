@@ -308,8 +308,9 @@ async function endAttachSession(): Promise<void> {
 }
 
 // « Pas maintenant », or a preview left: no mark, and the store the preview pulled goes.
+// The mark's instance first: the earlier address may be back already.
 export async function cancelAttach(account: AccountDb, userId: string): Promise<void> {
-  const origin = readInstance();
+  const origin = readAttach()?.origin ?? readInstance();
   account.close();
   if (origin === null) clearAttach();
   else await (await import("./local-account")).cancelAttach(userId, origin);
