@@ -9,7 +9,25 @@ import { exerciseById } from "@belay/shared/exercises/catalog";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import {
+  ArrowLeftRight,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Dumbbell,
+  Footprints,
+  ListOrdered,
+  type LucideIcon,
+  Mountain,
+  Pill,
+  Ruler,
+  Scale,
+  Undo2,
+  Utensils,
+  WifiOff,
+} from "lucide-react";
 import { ActionSheet } from "@/components/action-sheet";
+import { type Domain, DomainTile } from "@/components/domain";
 import { Button } from "@/components/ui/button";
 import { formatWeekday, sessionTitle } from "@/lib/format";
 import { attachBefore } from "@/lib/attach-marks";
@@ -43,7 +61,7 @@ type View =
   | { k: "sending" }
   | { k: "done" }
   | { k: "busy" }
-  | { k: "resume" }
+  | { k: "resume"; offline: boolean }
   | { k: "refused"; refused: RefusedKey[]; labels: Label[]; asking?: boolean; kept?: boolean };
 
 const KINDS: (keyof Counts)[] = [
@@ -57,6 +75,18 @@ const KINDS: (keyof Counts)[] = [
   "supplements",
   "programs",
 ];
+// Each kind's icon on its domain's tint, as the rest of the app draws them.
+const ICONS: Record<keyof Counts, [Domain, LucideIcon]> = {
+  sessions: ["session", Dumbbell],
+  sets: ["session", ListOrdered],
+  activities: ["activity", Mountain],
+  weighIns: ["body", Scale],
+  measures: ["body", Ruler],
+  intake: ["intake", Utensils],
+  steps: ["activity", Footprints],
+  supplements: ["intake", Pill],
+  programs: ["session", CalendarDays],
+};
 // Counted in days, as the board writes them: « Apports 12 jours ».
 const IN_DAYS: readonly string[] = ["measures", "intake", "steps"];
 // A value's unit, by the field that holds it.
@@ -129,6 +159,9 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
       date: l.date ? day(l.date) : "",
     });
   };
+  // « 19 novembre »: the day a value was entered.
+  const entered = (at: string) =>
+    new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "long" }).format(new Date(at));
   const value = (v: unknown, field: string) =>
     typeof v === "number"
       ? [new Intl.NumberFormat(i18n.language).format(v), UNITS[field]].filter(Boolean).join(" ")
@@ -276,7 +309,7 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
       }
       case "stopped":
         if (result.reason === "offline" || result.reason === "failed")
-          return setView({ k: "resume" });
+          return setView({ k: "resume", offline: result.reason === "offline" });
         endSession();
         return setView({ k: "nothing" });
     }
@@ -346,8 +379,9 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
         className="flex flex-col divide-y divide-border rounded-xl bg-card text-body"
       >
         {KINDS.filter((k) => all || counts[k] > 0).map((k) => (
-          <li key={k} className="flex min-h-11 items-center justify-between gap-3 px-3 py-2">
-            <span className="font-medium">{t(`native.attach.rows.${k}`)}</span>
+          <li key={k} className="flex min-h-11 items-center gap-3 px-3 py-2">
+            <DomainTile domain={ICONS[k][0]} icon={ICONS[k][1]} />
+            <span className="flex-1 font-medium">{t(`native.attach.rows.${k}`)}</span>
             <span className="tabular-nums text-muted-foreground">{count(counts[k], k)}</span>
           </li>
         ))}
@@ -409,15 +443,22 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
                 type="button"
                 aria-expanded={shown}
                 aria-controls="attach-overlaps"
-                className="flex min-h-11 flex-col items-start rounded-xl bg-card px-3 py-2 text-left"
+                className="flex min-h-11 items-center gap-3 rounded-xl bg-card px-3 py-2 text-left"
                 onClick={() => setShown((s) => !s)}
               >
-                <span className="text-body font-semibold">
-                  {t("native.attach.overlaps", { count: overlaps.length })}
+                <ArrowLeftRight aria-hidden className="size-5 shrink-0" />
+                <span className="flex flex-1 flex-col">
+                  <span className="text-body font-semibold">
+                    {t("native.attach.overlaps", { count: overlaps.length })}
+                  </span>
+                  <span className="text-(length:--text-secondary) text-muted-foreground">
+                    {t("native.attach.overlapsKept")}
+                  </span>
                 </span>
-                <span className="text-(length:--text-secondary) text-muted-foreground">
-                  {t("native.attach.overlapsKept")}
-                </span>
+                <ChevronRight
+                  aria-hidden
+                  className={`size-5 shrink-0 text-muted-foreground transition-transform ${shown ? "rotate-90" : ""}`}
+                />
               </button>
               {shown && (
                 <ul
@@ -426,35 +467,38 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
                   className="flex flex-col divide-y divide-border rounded-xl bg-card text-(length:--text-secondary)"
                 >
                   {overlaps.map((o) => {
-                    const [kept, replaced] =
-                      o.kept === "local"
-                        ? [
-                            [o.local, "fromLocal"],
-                            [o.account, "fromAccount"],
-                          ]
-                        : [
-                            [o.account, "fromAccount"],
-                            [o.local, "fromLocal"],
-                          ];
+                    const mine = [o.local, "fromLocal", o.localAt] as const;
+                    const theirs = [o.account, "fromAccount", o.accountAt] as const;
+                    const [kept, replaced] = o.kept === "local" ? [mine, theirs] : [theirs, mine];
+                    const line = (side: typeof mine | typeof theirs, key: string) => {
+                      const words = t(`native.attach.${key}`, {
+                        value: value(side[0], o.field),
+                        side: t(`native.attach.${side[1]}`),
+                      });
+                      return side[2]
+                        ? t("native.attach.enteredOn", { words, date: entered(side[2]) })
+                        : words;
+                    };
                     return (
                       <li key={`${o.kind}|${o.key}|${o.field}`} className="break-words px-3 py-2">
                         <p className="font-semibold">{name(o.label)}</p>
-                        <p>
-                          {t("native.attach.keptValue", {
-                            value: value(kept[0], o.field),
-                            side: t(`native.attach.${kept[1] as string}`),
-                          })}
+                        <p className="flex items-start gap-2">
+                          <Check aria-hidden className="mt-0.5 size-4 shrink-0" />
+                          <span>{line(kept, "keptValue")}</span>
                         </p>
-                        <p className="text-muted-foreground">
-                          {t("native.attach.replacedValue", {
-                            value: value(replaced[0], o.field),
-                            side: t(`native.attach.${replaced[1] as string}`),
-                          })}
+                        <p className="flex items-start gap-2 text-muted-foreground">
+                          <Undo2 aria-hidden className="mt-0.5 size-4 shrink-0" />
+                          <span>{line(replaced, "replacedValue")}</span>
                         </p>
                       </li>
                     );
                   })}
                 </ul>
+              )}
+              {shown && (
+                <p className="px-3 text-(length:--text-secondary) text-muted-foreground">
+                  {t("native.attach.latestWins")}
+                </p>
               )}
             </div>
           )}
@@ -487,9 +531,12 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
     case "resume":
       body = (
         <>
+          <WifiOff aria-hidden className="size-7" />
           {title(t("native.attach.resumeTitle"))}
           {sent}
-          <p className="text-body">{t("native.attach.resume")}</p>
+          <p className="text-body">
+            {t(view.offline ? "native.attach.resumeOffline" : "native.attach.resumeFailed")}
+          </p>
           <Button type="button" className="mt-2" onClick={() => void send(runAttach)}>
             {t("native.attach.retry")}
           </Button>

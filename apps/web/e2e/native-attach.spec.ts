@@ -47,6 +47,7 @@ async function localPhone(page: Page, textScale?: number) {
   const sheet = page.getByRole("dialog", { name: "Pesée" });
   await sheet.getByRole("textbox", { name: "Poids" }).fill("72,4");
   await sheet.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(sheet).toBeHidden();
   await expect(page.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
   return server;
 }
@@ -143,7 +144,7 @@ test("a stopped send says it resumes at the next launch", async ({ page }) => {
   server.offline = true;
   await page.getByRole("button", { name: "Envoyer", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Envoi interrompu" })).toBeVisible();
-  await expect(page.getByText("L’envoi reprendra à la prochaine ouverture.")).toBeVisible();
+  await expect(page.getByText(/La suite part dès la prochaine ouverture/)).toBeVisible();
   server.offline = false;
   await page.getByRole("button", { name: "Réessayer maintenant" }).click();
   await expect(

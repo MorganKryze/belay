@@ -63,6 +63,8 @@ const plan = (counts = COUNTS) => ({
       local: 80.6,
       account: 80.4,
       label: { kind: "weights", date: "2026-11-18" },
+      localAt: "2026-11-19T08:00:00.000Z",
+      accountAt: "2026-11-18T08:00:00.000Z",
     },
     {
       kind: "profile",
@@ -127,6 +129,14 @@ describe("the attach's preview", () => {
         li.textContent?.startsWith(name),
       )?.textContent;
     expect(row("Part de ce téléphone", "Séances")).toBe("Séances2");
+    // A kind's icon on each count row, and ⇄ with a chevron on the overlap card.
+    for (const li of screen
+      .getByRole("list", { name: "Part de ce téléphone" })
+      .querySelectorAll("li"))
+      expect(li.querySelector("svg")).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: /^2 valeurs existent/ }).querySelectorAll("svg"),
+    ).toHaveLength(2);
     expect(row("Part de ce téléphone", "Activités")).toBe("Activités0");
     expect(row("Déjà sur ton compte", "Séries")).toBe("Séries240");
     expect(screen.getByText("Rien ne sera en double.")).toBeTruthy();
@@ -137,8 +147,14 @@ describe("the attach's preview", () => {
     const nbsp = (v: string) => v.replace(/[\u202f\u00a0]/g, " ");
     const list = nbsp(screen.getByRole("list", { name: "Des deux côtés" }).textContent ?? "");
     expect(list).toMatch(/Pesée du mercredi 18 novembre/);
-    expect(list).toMatch(/Gardé : 80,6 kg, de ce téléphone/);
-    expect(list).toMatch(/Remplacé : 80,4 kg, de ton compte/);
+    expect(list).toMatch(/Gardé : 80,6 kg, de ce téléphone, saisi le 19 novembre/);
+    expect(list).toMatch(/Remplacé : 80,4 kg, de ton compte, saisi le 18 novembre/);
+    // Each row as the board draws it: ✓ for the kept value, ↺ for the replaced one.
+    const first = screen.getByRole("list", { name: "Des deux côtés" }).querySelector("li")!;
+    expect(first.querySelectorAll("svg")).toHaveLength(2);
+    expect(
+      screen.getByText("La saisie la plus récente gagne, comme entre tes appareils aujourd’hui."),
+    ).toBeTruthy();
     expect(list).not.toMatch(/2026-11-18|weightKg/);
     fireEvent.click(toggle);
     expect(screen.queryByRole("list", { name: "Des deux côtés" })).toBeNull();
@@ -410,13 +426,21 @@ describe("after Envoyer", () => {
   for (const reason of ["offline", "failed"])
     it(`a stop ${reason} resumes at the next launch, the session kept`, async () => {
       await sendWith({ kind: "stopped", reason });
-      await text("L’envoi reprendra à la prochaine ouverture.");
+      await text(
+        reason === "offline"
+          ? "Le réseau a coupé. La suite part dès la prochaine ouverture : rien n’est perdu, rien ne sera en double."
+          : "L’envoi s’est arrêté. La suite part dès la prochaine ouverture : rien n’est perdu, rien ne sera en double.",
+      );
       expect(forget).not.toHaveBeenCalled();
     });
 
   it("an interrupted send offers a retry now, or later", async () => {
     const onClose = await sendWith({ kind: "stopped", reason: "offline" });
     await screen.findByRole("heading", { name: "Envoi interrompu" });
+    expect(screen.getByRole("dialog").querySelector("svg.lucide-wifi-off")).not.toBeNull();
+    await text(
+      "Le réseau a coupé. La suite part dès la prochaine ouverture : rien n’est perdu, rien ne sera en double.",
+    );
     attach.runAttach.mockResolvedValue({ kind: "done" });
     fireEvent.click(screen.getByRole("button", { name: "Réessayer maintenant" }));
     await screen.findByRole("heading", { name: "Tes données sont sur belay.test" });
@@ -445,7 +469,9 @@ describe("after Envoyer", () => {
     show();
     await previewed();
     fireEvent.click(sendButton());
-    await text("L’envoi reprendra à la prochaine ouverture.");
+    await text(
+      "L’envoi s’est arrêté. La suite part dès la prochaine ouverture : rien n’est perdu, rien ne sera en double.",
+    );
   });
 
   const REFUSED = {

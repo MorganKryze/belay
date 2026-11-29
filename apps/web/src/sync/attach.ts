@@ -88,6 +88,9 @@ export type AttachPlan = {
     kept: "local" | "account";
     local: unknown;
     account: unknown;
+    // When each side's value was written, when its row says so.
+    localAt: string | null;
+    accountAt: string | null;
     label: Label;
   })[];
 };
@@ -181,9 +184,11 @@ export async function planAttach(local: AccountDb, account: AccountDb): Promise<
     counts: countsOf(mine),
     accountCounts: countsOf(theirs),
     changes: written,
-    overlaps: sidedOverlaps(theirs, mine, now).map((o) => ({
+    overlaps: sidedOverlaps(theirs, mine, now).map(({ hereAt, incomingAt, ...o }) => ({
       ...o,
       kept: o.kept === "incoming" ? "local" : "account",
+      localAt: incomingAt,
+      accountAt: hereAt,
       local: find(mine, o.kind, o.key)?.[o.field],
       account: find(theirs, o.kind, o.key)?.[o.field],
       label: labelOf(mine, o.kind, o.key),

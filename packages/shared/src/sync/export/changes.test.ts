@@ -522,6 +522,7 @@ describe("the values both sides hold", () => {
       expect.objectContaining({ kind: "weights", kept: "here" }),
       expect.objectContaining({ kind: "steps", kept: "incoming" }),
     ]);
+    expect(sidedOverlaps(here, incoming)[0]).toMatchObject({ hereAt: at(21), incomingAt: at(19) });
     const tie = { ...empty(), weights: [{ date: "2026-11-20", weightKg: 81, at: at(21) }] };
     expect(sidedOverlaps(here, tie)).toEqual([expect.objectContaining({ kept: "here" })]);
   });

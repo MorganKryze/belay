@@ -435,7 +435,12 @@ export function overlapCount(
 // Each value both sides hold with other contents, and the one the sync's merge keeps: the later
 // write as `isNewer` reads it, the side already there on a tie (nothing older overwrites newer).
 // `exportedAt`: the incoming side's times are brought back to it, as `changesFromRows` does.
-export type SidedOverlap = Overlap & { kept: "here" | "incoming" };
+// `hereAt`, `incomingAt`: when each side's value was written, when its row says so.
+export type SidedOverlap = Overlap & {
+  kept: "here" | "incoming";
+  hereAt: string | null;
+  incomingAt: string | null;
+};
 export function sidedOverlaps(
   here: ExportRows,
   incoming: ExportRows,
@@ -453,7 +458,7 @@ export function sidedOverlaps(
     const raw = at(theirs);
     const coming = raw !== null && exportedAt !== undefined && raw > exportedAt ? exportedAt : raw;
     const wins = coming !== null && isNewer(coming, at(mine));
-    return { ...o, kept: wins ? "incoming" : "here" };
+    return { ...o, kept: wins ? "incoming" : "here", hereAt: at(mine), incomingAt: raw };
   });
 }
 
