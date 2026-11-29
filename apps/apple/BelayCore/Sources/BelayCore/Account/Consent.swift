@@ -86,23 +86,32 @@ public struct Contact: Sendable, Equatable {
 
   /// `address` as a mail link, every character but its one @ percent-encoded.
   static func mailto(_ address: String, query: String = "") -> URL? {
-    let parts = address.split(separator: "@", omittingEmptySubsequences: false)
-    guard parts.count == 2,
-      let user = String(parts[0]).addingPercentEncoding(withAllowedCharacters: Report.unreserved),
-      let host = String(parts[1]).addingPercentEncoding(withAllowedCharacters: Report.unreserved)
+    guard let (name, domain) = atSplit(address),
+      let user = name.addingPercentEncoding(withAllowedCharacters: Report.unreserved),
+      let host = domain.addingPercentEncoding(withAllowedCharacters: Report.unreserved)
     else { return nil }
     return URL(string: "mailto:\(user)@\(host)\(query)")
+  }
+
+  /// The two sides of the one U+0040 in `value`, counted by code point so that an @ fused with a
+  /// combining mark or a variation selector still counts; nil for any other number.
+  static func atSplit(_ value: String) -> (String, String)? {
+    let parts = value.unicodeScalars.split(separator: "@", omittingEmptySubsequences: false)
+    guard parts.count == 2 else { return nil }
+    return (String(String.UnicodeScalarView(parts[0])), String(String.UnicodeScalarView(parts[1])))
   }
 
   /// One plain address: one @ between a name and a dotted domain, nothing a mail link would read
   /// as a separator, no control or format character, and no look-alike that normalises to one
   /// (a full-width comma or @).
   static func isPlain(_ value: String) -> Bool {
-    let parts = value.split(separator: "@", omittingEmptySubsequences: false)
-    guard parts.count == 2, !parts[0].isEmpty, let dot = parts[1].lastIndex(of: "."),
-      parts[1].startIndex < dot, parts[1].index(after: dot) < parts[1].endIndex
+    guard let (name, domain) = atSplit(value), !name.isEmpty, let dot = domain.lastIndex(of: "."),
+      domain.startIndex < dot, domain.index(after: dot) < domain.endIndex
     else { return false }
-    guard value == value.precomposedStringWithCompatibilityMapping else { return false }
+    // Scalar by scalar: `String ==` holds a canonical equivalent (an NFD é, a Greek question mark
+    // for a semicolon) equal to its normal form.
+    guard value.unicodeScalars.elementsEqual(value.precomposedStringWithCompatibilityMapping.unicodeScalars)
+    else { return false }
     return !value.unicodeScalars.contains {
       $0.properties.isWhitespace || "?&=,;%:/#<>\"".unicodeScalars.contains($0)
         || [.control, .format].contains($0.properties.generalCategory)

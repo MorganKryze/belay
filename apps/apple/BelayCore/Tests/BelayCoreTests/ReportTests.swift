@@ -82,6 +82,24 @@ import Testing
     }
   }
 
+  @Test func anAtSignFusedWithAMarkIsNoLink() {
+    for served in ["a@\u{301}evil@x.co", "mailto:a@%CC%81evil@x.co", "a@\u{FE0F}e@x.co", "a\u{D4E}@evil@x.co"] {
+      #expect(Contact(served).link == nil, "\(served.unicodeScalars.map { String($0.value, radix: 16) })")
+    }
+  }
+
+  @Test func aFormThatNormalisesElsewhereIsNoLink() {
+    for served in ["a\u{37E}b@x.co", "\u{212A}@b.co", "a@cafe\u{301}.fr", "help@belay.org\u{37E}evil@\u{34F}x.co"] {
+      #expect(Contact(served).link == nil, "\(served.unicodeScalars.map { String($0.value, radix: 16) })")
+    }
+  }
+
+  @Test func aComposedOrTaggedAddressStaysALink() {
+    for served in ["a@caf\u{E9}.fr", "first.last+tag@mail.sub.example.co.uk"] {
+      #expect(Contact(served).link != nil, "\(served)")
+    }
+  }
+
   @Test func aPageWithAUserOrAPasswordIsNoLink() {
     for served in ["https://user@example.org/aide", "https://user:pw@example.org", "https://:pw@example.org"] {
       #expect(Contact(served).link == nil, "\(served)")
