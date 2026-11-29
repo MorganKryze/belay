@@ -42,8 +42,12 @@ struct ConsentView: View {
             Section {
                 ConsentRow(symbol: "server.rack", title: Text(verbatim: host), detail: operatorLine(privacy), ink: true)
                     .accessibilityIdentifier("consent-instance")
-                if let reach = privacy.operator ?? privacy.contact {
-                    contactRow(Contact(reach))
+                // How to reach the operator, then the privacy contact, each on its own line.
+                if let reach = privacy.operator {
+                    contactRow(Contact(reach)).accessibilityIdentifier("consent-contact")
+                }
+                if let reach = privacy.contact, reach != privacy.operator {
+                    contactRow(Contact(reach)).accessibilityIdentifier("consent-privacy-contact")
                 }
             } footer: {
                 Text(
@@ -192,7 +196,6 @@ struct ConsentView: View {
                 words.foregroundStyle(.ink)
             }
         }
-        .accessibilityIdentifier("consent-contact")
     }
 
     private func howLong(_ privacy: Privacy) -> Text {

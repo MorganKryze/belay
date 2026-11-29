@@ -61,6 +61,7 @@ struct ReglagesView: View {
                 }
                 .listRowBackground(Color.surface)
             }
+            ReportProblemSection(account: account)
             // Local mode sends nothing: no sign-out, no count of what waits; its own Compte instead.
             if account.isLocal {
                 LocalAccountSection(account: account)

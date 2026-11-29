@@ -372,6 +372,23 @@ final class AccessibilityAuditTests: XCTestCase {
         }
     }
 
+    /// « Signaler un problème »'s sheet, its mail offered, audited in each configuration.
+    func testReportSheetPassesTheAudit() {
+        eachConfiguration("fresh") { app, place in
+            app.openReglages()
+            let row = app.buttons["reglages-report"]
+            XCTAssertTrue(app.swipeUpUntil(row, swipes: 24), "the report row is reached")
+            // One more swipe: at AX5 a row just reached can still sit under the tab bar.
+            app.swipeUp(velocity: .slow)
+            row.tap()
+            // GitHub is there from the start; at AX5 the mail row may sit below the screen, where a
+            // list does not build it until it scrolls.
+            XCTAssertTrue(app.buttons["report-github"].waitForExistence(timeout: 10), "the sheet opens")
+            XCTAssertTrue(app.swipeUpUntil(app.buttons["report-mail"]), "the sheet reads its mail")
+            check(app, "Signaler un problème", at: place)
+        }
+    }
+
     func testOneRepMaxPassesTheAudit() {
         eachConfiguration("tools") { app, place in
             app.openTool("one-rep-max")

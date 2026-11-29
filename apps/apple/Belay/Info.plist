@@ -4,6 +4,8 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>BelaySupportAddress</key>
+	<string>$(BELAY_SUPPORT_ADDRESS)</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>CFBundleLocalizations</key>

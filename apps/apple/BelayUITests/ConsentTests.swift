@@ -44,6 +44,7 @@ final class ConsentTests: XCTestCase {
         XCTAssertTrue(element(app, "consent-instance").label.contains("Club du Rocher"), "the operator is named")
         XCTAssertEqual(element(app, "consent-contact").label, "contact@belay.example", "the contact reads as an address")
         XCTAssertGreaterThanOrEqual(element(app, "consent-contact").frame.height, 44)
+        XCTAssertEqual(element(app, "consent-privacy-contact").label, "privacy@belay.example", "the privacy contact has its own line")
         let mailto = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "mailto:"))
         XCTAssertEqual(mailto.count, 0, "no mailto: is shown")
         XCTAssertTrue(element(app, "consent-what").label.contains("programmes"), "programs are listed as stored")

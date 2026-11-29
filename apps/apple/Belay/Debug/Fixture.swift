@@ -92,7 +92,9 @@ import WebKit
 /// holds the account's consent. Its notice is version 1, run by « Club du Rocher ». `failing` holds
 /// none and fails every post; `unreadable` holds none and serves no notice.
 /// `-BelayNoticeLocation <words>` has the notice say them for where the data is kept;
-/// `-BelayNoticeDelay <s>` delays every `/api/instance` answer; `-BelaySheet cancelOnce` has the
+/// `-BelayNoticeDelay <s>` delays every `/api/instance` answer; `-BelayReport noMail` serves no
+/// support or operator contact to write to, `failing` serves no notice after the address check,
+/// `slow` serves it 3 s late; `-BelaySupportAddress <address>` stands for the build's own; `-BelaySheet cancelOnce` has the
 /// first sign-in sheet cancelled. `staleId` keeps a token and its owner's id with no address.
 /// `staleUnreachable` keeps a token no owner was named for, with its address, on an instance whose
 /// `/api/me` is never reached, so the launch stays signed out on the sign-in.
@@ -116,6 +118,7 @@ enum Fixture {
     nonisolated static let loopsFolder = URL.cachesDirectory.appending(path: "BelayFixture/Loops", directoryHint: .isDirectory)
 
     /// `queueUnreadable`: Réglages cannot read what waits to be sent, as when the store fails.
+    static var active: Bool { UserDefaults.standard.string(forKey: "BelayFixture") != nil }
     static var queueUnreadable: Bool { UserDefaults.standard.string(forKey: "BelayFixture") == "queueUnreadable" }
 
     static func account() -> AccountModel? {
@@ -317,9 +320,11 @@ enum Fixture {
         return mode
     }
     nonisolated fileprivate static var noticePrivacy: Privacy {
-        Privacy(
-            operator: "mailto:contact@belay.example", contact: "mailto:contact@belay.example",
-            support: "https://belay.example/aide",
+        let noMail = UserDefaults.standard.string(forKey: "BelayReport") == "noMail"
+        return Privacy(
+            operator: noMail ? "Le club, 3 rue du Roc" : "mailto:contact@belay.example",
+            contact: "mailto:privacy@belay.example",
+            support: noMail ? nil : "https://belay.example/aide",
             location: UserDefaults.standard.string(forKey: "BelayNoticeLocation") ?? "France", backupDays: 30,
             operatorName: "Club du Rocher")
     }
@@ -1449,6 +1454,14 @@ private nonisolated struct FixtureClient: HTTPClient {
             answer = #"{"cursor":"fixture","workouts":[],"sets":[],"activities":[],"rejected":[],"hasMore":false}"#
         case "/api/instance":
             guard let api else { throw URLError(.timedOut) }
+            // The notice read for a report, after the address check: unread, or read slowly.
+            if Self.versionChecks.withLock({ $0 }) > 1 {
+                switch UserDefaults.standard.string(forKey: "BelayReport") {
+                case "failing": throw URLError(.timedOut)
+                case "slow": try await Task.sleep(for: .seconds(3))
+                default: break
+                }
+            }
             let privacy = String(decoding: try JSONEncoder().encode(Fixture.noticePrivacy), as: UTF8.self)
             // The address check answers at once; the notice read after it waits.
             if Self.versionChecks.withLock({ $0 }) > 1,

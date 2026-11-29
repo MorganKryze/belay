@@ -572,6 +572,21 @@ final class AccountModel {
     /// The instance's full privacy page, opened from Réglages › Compte; nil with no instance kept.
     var privacyPage: URL? { storedInstance?.origin.appending(path: "privacy") }
 
+    /// Where a report by mail can go, read when « Signaler un problème » opens: the instance's
+    /// notice, or in local mode the support address this build carries. Nil when the notice was
+    /// not read.
+    func reportSource() async -> Report.Source? {
+        if isLocal {
+            var built = Bundle.main.object(forInfoDictionaryKey: "BelaySupportAddress") as? String
+            #if DEBUG
+                built = UserDefaults.standard.string(forKey: "BelaySupportAddress") ?? built
+            #endif
+            return .local(built: built)
+        }
+        guard let instance = storedInstance, let notice = await Instance.notice(at: instance, using: http) else { return nil }
+        return .instance(notice.privacy)
+    }
+
     /// The address to show in the field: the last instance, without its https://.
     var lastAddress: String {
         guard let origin = storedInstance?.origin.absoluteString else { return "" }
