@@ -1104,7 +1104,7 @@
       "refusedTitle": "The server refused these entries",
       "refusedBody": "The rest is sent. These entries stay on this phone until you choose.",
       "keep": "Keep them on this phone",
-      "keepNote": "They stay on this phone, in local use. You can send them later.",
+      "keepNote": "They stay on this phone.",
       "abandon": "Abandon these entries",
       "abandonTitle": "Abandon these entries?",
       "abandonBody": "They are erased from this phone with the rest of its local use, once everything is sent. This can’t be undone.",

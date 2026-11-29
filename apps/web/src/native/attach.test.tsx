@@ -462,7 +462,7 @@ describe("after Envoyer", () => {
     ],
   };
 
-  it("refused entries are listed, and kept on this phone says the export comes later", async () => {
+  it("refused entries are listed, and kept on this phone promises no later send", async () => {
     const onClose = await sendWith(REFUSED);
     await screen.findByRole("heading", { name: "Le serveur a refusé ces saisies" });
     const items = await screen.findByRole("list", { name: "Le serveur a refusé ces saisies" });
@@ -473,7 +473,7 @@ describe("after Envoyer", () => {
     expect(document.body.textContent).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(document.body.textContent).not.toMatch(/2026-11-29|, x/);
     fireEvent.click(screen.getByRole("button", { name: "Les garder sur ce téléphone" }));
-    expect(screen.getByRole("status").textContent).toMatch(/^Elles restent sur ce téléphone/);
+    expect(screen.getByRole("status").textContent).toBe("Elles restent sur ce téléphone.");
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect(onClose).toHaveBeenCalled();
     await waitFor(() => expect(forget).toHaveBeenCalled());

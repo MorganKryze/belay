@@ -1116,7 +1116,7 @@
       "refusedTitle": "Le serveur a refusé ces saisies",
       "refusedBody": "Le reste est envoyé. Ces saisies restent sur ce téléphone tant que tu n’as pas choisi.",
       "keep": "Les garder sur ce téléphone",
-      "keepNote": "Elles restent sur ce téléphone, en utilisation locale. Tu pourras les envoyer plus tard.",
+      "keepNote": "Elles restent sur ce téléphone.",
       "abandon": "Abandonner ces saisies",
       "abandonTitle": "Abandonner ces saisies ?",
       "abandonBody": "Elles seront effacées de ce téléphone avec le reste de son utilisation locale, une fois tout envoyé. Ça ne se défait pas.",
