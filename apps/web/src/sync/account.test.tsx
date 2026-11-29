@@ -643,4 +643,87 @@ describe("attaching the local records at launch", () => {
     expect(localStorage.getItem("belay.localId")).toBeNull();
     expect(localStorage.getItem("belay.attach")).toBeNull();
   });
+
+  // Each render that shows the sealed finish tries a write on the last store the screens held.
+  type Sealed = { db: dbModule.AccountDb; error: string };
+  function sealProbe() {
+    const state = { kept: undefined as dbModule.AccountDb | undefined, sealed: [] as Sealed[] };
+    function SealProbe() {
+      const account = useAccount();
+      if (account.kind === "open" && account.local) state.kept = account.db;
+      if (account.kind === "loading" && account.finishing && state.kept) {
+        let error = "none";
+        try {
+          state.kept.transaction("weights", "readwrite");
+        } catch (e) {
+          error = String((e as { name?: unknown }).name);
+        }
+        state.sealed.push({ db: state.kept, error });
+      }
+      return <Probe />;
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AccountProvider>
+          <SealProbe />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    return state;
+  }
+  function keptResume() {
+    localStorage.setItem("belay.localId", "local-1");
+    localStorage.setItem("belay.instance", "https://belay.example");
+    setNativeSession({ token: () => "t1", forget: async () => {} });
+    localStorage.setItem(
+      "belay.attach",
+      JSON.stringify({
+        account: ADA.id,
+        origin: "https://belay.example",
+        batchSize: 500,
+        state: "offline",
+        consent: { version: 1, at: "2026-10-07T06:00:00.000Z" },
+      }),
+    );
+    writeLastUser(ADA);
+  }
+
+  it("closes the screens' local store while the resumed attach finishes", async () => {
+    await localWeighIn("local-1");
+    keptResume();
+    fakeApi({ me: ADA });
+    const state = sealProbe();
+    expect(await screen.findByText("Ada: 1 weigh-ins")).toBeTruthy();
+    expect(state.sealed.length).toBeGreaterThan(0);
+    expect(state.sealed.every((s) => s.error === "InvalidStateError")).toBe(true);
+  });
+
+  it("closes the store reopened after a pass, in the next pass's finish too", async () => {
+    await localWeighIn("local-1");
+    keptResume();
+    const api = fakeApi({ me: ADA });
+    const real = api.fetchMock.getMockImplementation()!;
+    let wrote = false;
+    const state = sealProbe();
+    api.fetchMock.mockImplementation(async (input, init) => {
+      const body = String(input) === "/api/sync" ? JSON.parse(String(init?.body)) : null;
+      if (!wrote && body?.changes?.length > 0 && state.kept) {
+        wrote = true;
+        await recordChange(state.kept, {
+          kind: "weight",
+          date: "2026-10-08",
+          weightKg: 79.4,
+          at: "2026-10-08T06:30:00.000Z",
+        });
+      }
+      return real(input, init);
+    });
+    expect(await screen.findByText("Ada: 2 weigh-ins")).toBeTruthy();
+    expect(wrote).toBe(true);
+    const first = state.sealed[0]!.db;
+    const later = state.sealed.filter((s) => s.db !== first);
+    expect(later.length).toBeGreaterThan(0);
+    expect(state.sealed.every((s) => s.error === "InvalidStateError")).toBe(true);
+  });
 });

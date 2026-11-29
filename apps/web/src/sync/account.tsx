@@ -202,6 +202,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // Bumped when the browser drops the connection: the effect below reopens it, and stops the
   // engine bound to the dead one.
   const [reopen, setReopen] = useState(0);
+  // The local connection the screens hold now, whichever run opened it: a seal closes this one,
+  // and while sealed no run hands a new one to the screens.
+  const closeLive = useRef<() => void>(() => {});
+  const sealed = useRef(false);
   useEffect(() => {
     if (!userId || !swept) return;
     let cancelled = false;
@@ -219,6 +223,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       async (db) => {
         if (cancelled) return db.close();
         if (userId === localId) {
+          if (sealed.current) return db.close();
           // What a landed sync does for an instance's store, done here at the launch and at
           // each return to the front, since no sync ever lands: forgotten sessions are closed.
           const settle = () =>
@@ -242,6 +247,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             document.removeEventListener("visibilitychange", onVisible);
             db.close();
           };
+          closeLive.current = () => {
+            cancelled = true;
+            close();
+          };
           // This tab's connection closes first, the other tabs' as the delete asks them to; the
           // store is never reopened, a failed delete included (its mark stays for the sweep).
           // Only once the delete has landed does this tab read erased and the others hear it.
@@ -264,11 +273,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             // erase, so the attach's own is the only one until the delete; given back when the
             // attach needs another pass or waits for a séance.
             const seal = async () => {
-              cancelled = true;
-              close();
+              sealed.current = true;
+              closeLive.current();
               setOpened(null);
               setFinishing(true);
               return () => {
+                sealed.current = false;
                 setFinishing(false);
                 setReopen((n) => n + 1);
               };
@@ -282,6 +292,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
                 );
               })
               .finally(() => {
+                sealed.current = false;
                 setAttaching(false);
                 setFinishing(false);
                 setLocalId(readLocalId());
