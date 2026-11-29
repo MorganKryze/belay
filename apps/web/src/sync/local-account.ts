@@ -132,7 +132,7 @@ function underEraseLock<T>(fn: () => Promise<T>): Promise<T> {
 export async function forgetLocal(id: string): Promise<void> {
   // An attach left stopped goes with the local store, and the account store its preview pulled.
   const mark = readAttach();
-  if (mark) await cancelAttach(mark.account, mark.origin);
+  if (mark) await cancelAttach(mark.account, mark.origin, mark.run);
   if (!readMarks().some((m) => m.id === id)) writeMarks([...readMarks(), { id, cleaned: false }]);
   await underEraseLock(async () => {
     if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
@@ -208,8 +208,11 @@ export async function dropPulled(userId: string, origin: string): Promise<void> 
 
 // « Pas maintenant », or an attach that goes no further: its mark and the store its preview
 // pulled go; the local store stays as it was.
-export async function cancelAttach(userId: string, origin: string): Promise<void> {
-  const pulled = readAttach()?.pulled === true;
+// `run`: the run that drops its own attach; a mark another run or account wrote since stays.
+export async function cancelAttach(userId: string, origin: string, run?: string): Promise<void> {
+  const mark = readAttach();
+  if (mark && (mark.account !== userId || (run !== undefined && mark.run !== run))) return;
+  const pulled = mark?.pulled === true;
   clearAttach();
   if (pulled) await dropPulled(userId, origin);
 }

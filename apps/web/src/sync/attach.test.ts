@@ -429,6 +429,27 @@ describe("a mark cleared while a run is in flight", () => {
   });
 });
 
+describe("a mark another run wrote meanwhile", () => {
+  const other = { account: "user-b", origin: X1, batchSize: 500, state: "preview", run: "other" };
+  it("a stop that drops the attach leaves another run's mark alone", async () => {
+    const send = vi.fn(async (): Promise<SendResult> => {
+      localStorage.setItem("belay.attach", JSON.stringify(other));
+      return { kind: "consent" };
+    });
+    await run(send);
+    expect(readAttach()).toMatchObject({ run: "other" });
+  });
+
+  it("the finish leaves another run's mark alone", async () => {
+    const seal = async () => {
+      localStorage.setItem("belay.attach", JSON.stringify(other));
+      return () => {};
+    };
+    expect(await run(echoing().send, { seal })).toEqual({ kind: "done" });
+    expect(readAttach()).toMatchObject({ run: "other" });
+  });
+});
+
 describe("the sealed finish", () => {
   it("a séance started just before the seal stops it as busy, keeps everything and unseals", async () => {
     const unseal = vi.fn();
@@ -652,15 +673,65 @@ describe("the launch's resume", () => {
     account = await openAccountDb(USER);
   });
 
-  it("an attach a kill cut while it ran is not resumed on its own", async () => {
-    localStorage.setItem(
-      "belay.attach",
-      JSON.stringify({ account: USER, origin: X1, batchSize: 500, state: "sending" }),
-    );
+  it("an attach a kill cut while it ran resumes as after an offline stop", async () => {
+    await stopOffline();
+    localStorage.setItem("belay.attach", JSON.stringify({ ...readAttach()!, state: "sending" }));
     closeBoth();
+    const spy = fetched();
+    expect(await resumeAttach()).toEqual({ kind: "stopped", reason: "failed" });
+    expect(spy).toHaveBeenCalled();
+    local = await openAccountDb(LOCAL, { local: true });
+    account = await openAccountDb(USER);
+  });
+
+  it("a preview opened over a run a kill cut reads as a preview", async () => {
+    await stopOffline();
+    localStorage.setItem("belay.attach", JSON.stringify({ ...readAttach()!, state: "sending" }));
+    account.close();
+    account = await openPreview(USER);
+    expect(readAttach()).toMatchObject({ state: "preview" });
+  });
+
+  it("a mark cleared while the resume opens its stores is never written back", async () => {
+    await stopOffline();
+    closeBoth();
+    setNativeSession({
+      token: () => {
+        localStorage.removeItem("belay.attach");
+        return "t1";
+      },
+      forget: async () => {},
+    });
     const spy = fetched();
     expect(await resumeAttach()).toBeNull();
     expect(spy).not.toHaveBeenCalled();
+    expect(localStorage.getItem("belay.attach")).toBeNull();
+    local = await openAccountDb(LOCAL, { local: true });
+    account = await openAccountDb(USER);
+  });
+
+  it("a preview for another account drops the stopped attach's mark and pulled store first", async () => {
+    await previewed();
+    await stopOffline();
+    account.close();
+    const other = await openPreview("user-b");
+    other.close();
+    expect(await exists(ACCOUNT_STORE)).toBe(false);
+    expect(readAttach()).toMatchObject({ account: "user-b", state: "preview" });
+    account = await openAccountDb(USER);
+  });
+
+  it("the launch cancels a preview a kill cut: no resume, no mark, no pulled store", async () => {
+    await previewed();
+    closeBoth();
+    expect(readAttach()).toMatchObject({ state: "preview", pulled: true });
+    const spy = fetched();
+    expect(await resumeAttach()).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+    expect(readAttach()).toBeNull();
+    expect(await exists(ACCOUNT_STORE)).toBe(false);
+    local = await openAccountDb(LOCAL, { local: true });
+    account = await openAccountDb(USER);
   });
 
   it("an offline stop resumes within a bounded number of rounds", async () => {

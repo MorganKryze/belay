@@ -10,6 +10,7 @@ import {
 import { MAX_CHANGES } from "@belay/shared/sync/limits";
 import type { Change, SyncRequest } from "@belay/shared/sync/schema";
 import {
+  ATTACH_KEY,
   type AttachMark,
   clearAttach,
   readAttach,
@@ -152,12 +153,19 @@ export async function cancelAttach(account: AccountDb, userId: string): Promise<
   else await (await import("./local-account")).cancelAttach(userId, origin);
 }
 
+const STOPPED: readonly string[] = ["offline", "failed", "refused"];
+
 // The account store the preview pulls into, opened once the mark says whether it was already on
 // the device: a store the attach did not create is never deleted by its stop.
 export async function openPreview(userId: string): Promise<AccountDb> {
   const origin = readInstance();
   if (origin !== null) {
-    const kept = readAttach();
+    let kept = readAttach();
+    // Another account's attach, stopped or previewed, goes first, with the store it pulled.
+    if (kept !== null && (kept.account !== userId || kept.origin !== origin)) {
+      await (await import("./local-account")).cancelAttach(kept.account, kept.origin, kept.run);
+      kept = readAttach();
+    }
     const same = kept !== null && kept.account === userId && kept.origin === origin;
     const name = accountDbName(userId);
     const pulled = same
@@ -165,7 +173,8 @@ export async function openPreview(userId: string): Promise<AccountDb> {
       : !(await indexedDB.databases()).some((d) => d.name === name);
     writeMark({
       ...(same ? kept : { account: userId, origin, batchSize: MAX_CHANGES }),
-      state: same && kept.state !== "preview" ? kept.state : "preview",
+      // A stop waiting for a resume stays one; a run a kill cut is a preview again.
+      state: same && STOPPED.includes(kept.state) ? kept.state : "preview",
       ...(pulled && { pulled: true }),
     });
   }
@@ -222,7 +231,7 @@ async function attach(
     if (reason === "offline" || reason === "failed") writeAttach({ ...mark, state: reason });
     else {
       account.close();
-      await (await import("./local-account")).cancelAttach(userId, origin);
+      await (await import("./local-account")).cancelAttach(userId, origin, mark.run);
     }
     return { kind: "stopped", reason };
   };
@@ -266,7 +275,7 @@ async function attach(
     } finally {
       if (!erased) unseal();
     }
-    clearAttach();
+    if (readAttach()?.run === mark.run) clearAttach();
     // Offline after this, the app opens the account, not the first screen.
     const known = readLastUser();
     writeLastUser({
@@ -341,10 +350,12 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
   if (mark === null) return null;
   // A preview a kill cut short: nothing was sent, and the store it created goes.
   if (mark.state === "preview") {
-    await (await import("./local-account")).cancelAttach(mark.account, mark.origin);
+    await (await import("./local-account")).cancelAttach(mark.account, mark.origin, mark.run);
     return null;
   }
-  if (mark.state !== "offline" && mark.state !== "failed") return null;
+  // A run a kill cut (`sending`) goes on as after an offline stop: sending twice is safe.
+  if (mark.state !== "offline" && mark.state !== "failed" && mark.state !== "sending") return null;
+  const raw = localStorage.getItem(ATTACH_KEY);
   const localId = readLocalId();
   const origin = readInstance();
   const fits =
@@ -353,7 +364,7 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
     (nativeSession()?.token(origin) ?? null) !== null &&
     mark.consent !== undefined;
   if (!fits) {
-    await (await import("./local-account")).cancelAttach(mark.account, mark.origin);
+    await (await import("./local-account")).cancelAttach(mark.account, mark.origin, mark.run);
     return null;
   }
   const local = await openAccountDb(localId, { local: true });
@@ -367,7 +378,11 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
     ...(seal && { seal }),
   };
   try {
-    return await locked(() => attach(run, mark.abandoned === true));
+    // Cleared or replaced while the stores opened (an erase, another run): its first write
+    // would bring it back, so nothing runs.
+    return await locked(() =>
+      localStorage.getItem(ATTACH_KEY) === raw ? attach(run, mark.abandoned === true) : null,
+    );
   } finally {
     local.close();
     account.close();
