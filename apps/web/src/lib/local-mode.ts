@@ -101,3 +101,28 @@ export function readAttach(): AttachMark | null {
 export const writeAttach = (mark: AttachMark): void =>
   localStorage.setItem(ATTACH_KEY, JSON.stringify(mark));
 export const clearAttach = (): void => localStorage.removeItem(ATTACH_KEY);
+
+// A sign-in begun from local Réglages to send this phone's records: kept across the page's
+// restart for that one instance, so Réglages opens the attach once, and only after it.
+const ATTACH_SIGN_IN = "belay.attach.signIn";
+export function markAttachSignIn(origin: string): void {
+  try {
+    sessionStorage.setItem(ATTACH_SIGN_IN, origin);
+  } catch {
+    // No storage: the sign-in comes back to Réglages with nothing to send.
+  }
+}
+export function attachSignedIn(origin: string | null): boolean {
+  try {
+    return origin !== null && sessionStorage.getItem(ATTACH_SIGN_IN) === origin;
+  } catch {
+    return false;
+  }
+}
+export function clearAttachSignIn(): void {
+  try {
+    sessionStorage.removeItem(ATTACH_SIGN_IN);
+  } catch {
+    // Nothing was kept.
+  }
+}

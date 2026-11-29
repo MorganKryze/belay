@@ -93,13 +93,13 @@ export function LocalAccountGroup({
       </section>
     );
 
-  // The instance's address, as the first screen leads to it. What follows, sending this
-  // phone's data, is not offered yet: nothing local leaves from here.
+  // The instance's address, as the first screen leads to it; once signed in, Réglages shows
+  // what would be sent, and nothing leaves before « Envoyer ».
   if (server)
     return (
       <div className="fixed inset-0 z-40 overflow-y-auto bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-8">
         <div className="mx-auto max-w-xl">
-          <InstanceSetup onCancel={() => history.back()} />
+          <InstanceSetup attach onCancel={() => history.back()} />
         </div>
       </div>
     );

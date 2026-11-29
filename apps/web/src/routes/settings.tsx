@@ -76,7 +76,8 @@ import { previewRestSound, readRestSound, setRestSound, type RestSound } from "@
 import { readTheme, setTheme, type Theme } from "@/lib/theme";
 import { readWeightUnit, setWeightUnit, type WeightUnit } from "@/lib/units";
 import { formatWeekday } from "@/lib/format";
-import { isNative, opensInBrowser, platformName } from "@/lib/platform";
+import { attachSignedIn, readLocalId } from "@/lib/local-mode";
+import { isNative, opensInBrowser, platformName, readInstance } from "@/lib/platform";
 import { useToday } from "@/lib/today";
 import { DataGroup, exportAccount } from "./settings/data-group";
 import { APP_VERSION, releaseUrl } from "@/lib/version";
@@ -95,6 +96,7 @@ import {
 // Apple Health, in the iPhone app only: a browser never loads its code.
 const HealthGroup = lazy(() => import("./health").then((m) => ({ default: m.HealthGroup })));
 // Local mode's Compte, on the Android app only.
+const AttachFlow = lazy(() => import("@/native/attach").then((m) => ({ default: m.AttachFlow })));
 const LocalAccountGroup = lazy(() =>
   import("./settings/local-group").then((m) => ({ default: m.LocalAccountGroup })),
 );
@@ -120,6 +122,10 @@ export function Settings() {
   const [brzycki, setBrzyckiState] = useState<Shown>(readBrzycki);
   const [fieldSources, setFieldSourcesState] = useState<Shown>(readFieldSources);
   const account = useAccount();
+  // Back from a sign-in begun in local mode: what would be sent, over the page, until it ends.
+  const [attaching, setAttaching] = useState(
+    () => readLocalId() !== null && attachSignedIn(readInstance()),
+  );
   // The sections take the names of the screens their rows change.
   const general = t("settings.general");
   const home = t("nav.home");
@@ -129,6 +135,11 @@ export function Settings() {
 
   return (
     <section className="flex flex-1 flex-col gap-4">
+      {attaching && (
+        <Suspense fallback={null}>
+          <AttachFlow onClose={() => setAttaching(false)} />
+        </Suspense>
+      )}
       <PageHeader title={t("settings.title")} back={<BackLink to="/">{t("nav.home")}</BackLink>} />
 
       {"user" in account && <ProfileRow user={account.user} />}

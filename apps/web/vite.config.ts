@@ -95,11 +95,18 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         chunkFileNames: "assets/chunk-[name]-[hash].js",
-        // The stores' code (and the data file's reading of them) loaded with the startup as one
+        // The stores' code (and the data file's reading of them), with the API calls and the
+        // consent the attach shares with the first screen, loaded with the startup as one
         // chunk: imported both by the first screen and by the lazy attach, export and import, it
         // would otherwise be split in many small startup chunks, each adding to what it loads.
         codeSplitting: {
-          groups: [{ name: "store", test: /src\/sync\/(db|db-export)\.ts$/, priority: 10 }],
+          groups: [
+            {
+              name: "store",
+              test: /src\/(sync\/(db|db-export)|lib\/(api|consent))\.ts$/,
+              priority: 10,
+            },
+          ],
         },
       },
     },

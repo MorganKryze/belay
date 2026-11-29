@@ -53,8 +53,11 @@ import { LOCAL_ERASING_KEY, readAttach, readLocalId } from "@/lib/local-mode";
 export type OpenAccount = {
   kind: "open";
   local?: true;
-  // A local store whose attach, cut short by a stop, is being sent again.
+  // A local store whose attach is being sent: a resumed one, or one the person started.
   attaching?: true;
+  // A local store's attach run from a screen: `begin` marks it running (« Démarrer » waits) and
+  // returns its end; `seal` closes the screens' connection before the attach's last read.
+  attach?: { begin: () => () => void; seal: () => Promise<() => void> };
   user: LastUser;
   db: AccountDb;
   engine: SyncEngine;
@@ -206,6 +209,33 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // and while sealed no run hands a new one to the screens.
   const closeLive = useRef<() => void>(() => {});
   const sealed = useRef(false);
+  // Before the attach's last read of the local rows: this connection goes as for an erase, so
+  // the attach's own is the only one until the delete; given back when the attach needs another
+  // pass or waits for a séance.
+  const seal = useCallback(async () => {
+    sealed.current = true;
+    closeLive.current();
+    setOpened(null);
+    setFinishing(true);
+    return () => {
+      sealed.current = false;
+      setFinishing(false);
+      setReopen((n) => n + 1);
+    };
+  }, []);
+  const endAttach = useCallback(() => {
+    sealed.current = false;
+    setAttaching(false);
+    setFinishing(false);
+    setLocalId(readLocalId());
+  }, []);
+  const [attachControl] = useState(() => ({
+    begin: () => {
+      setAttaching(true);
+      return endAttach;
+    },
+    seal,
+  }));
   useEffect(() => {
     if (!userId || !swept) return;
     let cancelled = false;
@@ -272,20 +302,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           resumed.current = true;
           if (first && readAttach()) {
             setAttaching(true);
-            // Before the attach's last read of the local rows: this connection goes as for an
-            // erase, so the attach's own is the only one until the delete; given back when the
-            // attach needs another pass or waits for a séance.
-            const seal = async () => {
-              sealed.current = true;
-              closeLive.current();
-              setOpened(null);
-              setFinishing(true);
-              return () => {
-                sealed.current = false;
-                setFinishing(false);
-                setReopen((n) => n + 1);
-              };
-            };
             void import("./attach")
               .then((m) => m.resumeAttach(seal))
               .catch((error: unknown) => {
@@ -294,12 +310,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
                   error instanceof Error ? error.name : "unknown",
                 );
               })
-              .finally(() => {
-                sealed.current = false;
-                setAttaching(false);
-                setFinishing(false);
-                setLocalId(readLocalId());
-              });
+              .finally(endAttach);
           }
           return;
         }
@@ -372,7 +383,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       close();
     };
-  }, [userId, localId, swept, queryClient, reopen]);
+  }, [userId, localId, swept, queryClient, reopen, seal, endAttach]);
 
   let account: Account;
   if (erased !== null && !user) account = { kind: "signed-out", unreachable: false, deleted: true };
@@ -394,6 +405,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       erase: opened.erase,
       ...(opened.local && { local: true }),
       ...(opened.local && attaching && { attaching: true }),
+      ...(opened.local && { attach: attachControl }),
     };
   return <AccountContext value={account}>{children}</AccountContext>;
 }
@@ -555,10 +567,12 @@ export function useRecord({ user, db, engine }: OpenAccount) {
 
 // Starts a session of the program now, with the program session it comes from; the session
 // open on this device, if any, wins.
-export function useStartWorkout({ user, db, engine }: OpenAccount) {
+export function useStartWorkout({ user, db, engine, attaching }: OpenAccount) {
   const queryClient = useQueryClient();
   return useCallback(
     async (id: string, sessionCode: string, plan: Slot[], sessionId?: string) => {
+      // An attach is sending this phone's records: no séance starts until it ends.
+      if (attaching) throw new Error("attaching");
       const startedAt = new Date().toISOString();
       const open = await startWorkout(db, {
         kind: "workout",
@@ -574,7 +588,7 @@ export function useStartWorkout({ user, db, engine }: OpenAccount) {
       engine.schedule();
       return open;
     },
-    [db, engine, queryClient, user.id],
+    [db, engine, queryClient, user.id, attaching],
   );
 }
 

@@ -192,7 +192,9 @@ test("a refused erase after signing in from local mode never signs the relaunch 
   await page.getByRole("textbox", { name: "Adresse de l’instance" }).fill(INSTANCE);
   await page.getByRole("button", { name: "Continuer" }).click();
   await page.getByRole("button", { name: "J’accepte" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
+  // Back in Réglages, the attach asks first; this instance records no consent, so nothing goes.
+  await page.waitForURL((url) => url.pathname === "/settings");
+  await page.getByRole("button", { name: /^(OK|Pas maintenant)$/ }).click();
   await expect(page.locator(".launch")).toBeHidden();
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Pesée/ })).toBeVisible();
@@ -272,13 +274,17 @@ test("an erase after signing in from local mode leaves no instance, no token, an
   await page.getByRole("textbox", { name: "Adresse de l’instance" }).fill(INSTANCE);
   await page.getByRole("button", { name: "Continuer" }).click();
   await page.getByRole("button", { name: "J’accepte" }).click();
-  // The sign-in starts the app again on its result.
-  await page.waitForURL((url) => url.pathname === "/");
-  await expect(page.locator(".launch")).toBeHidden();
+  // The sign-in starts the app again in Réglages, where the attach asks first; this instance
+  // records no consent, so nothing goes and the session ends.
+  await page.waitForURL((url) => url.pathname === "/settings");
+  await page.getByRole("button", { name: /^(OK|Pas maintenant)$/ }).click();
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
-  // Signed in meanwhile: the token and the instance are kept, the store stays local.
-  expect(await page.evaluate(() => sessionStorage.getItem("belay.fake.token"))).toContain("t1");
+  // A token as a stopped send leaves it, waiting for the resume: the store stays local.
+  await page.evaluate((origin) => {
+    sessionStorage.setItem("belay.fake.token", JSON.stringify({ origin, token: "t1" }));
+  }, INSTANCE);
+  expect(await page.evaluate(() => localStorage.getItem("belay.instance"))).toBe(INSTANCE);
   await openSettings(page);
   await eraseRow(page).click();
   await page
