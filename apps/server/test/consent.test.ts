@@ -100,7 +100,9 @@ describe("consent to the instance's privacy notice", () => {
   it("is recorded with the version and the time the device gives", async () => {
     const { user, call } = await signIn("consent-given");
     const at = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-    expect((await call("/api/consent", { version: CONSENT_VERSION, at })).status).toBe(204);
+    expect(
+      (await call("/api/consent", { version: CONSENT_VERSION, account: user, at })).status,
+    ).toBe(204);
     const row = await consentOf(user);
     expect(row?.version).toBe(CONSENT_VERSION);
     expect(row?.at?.toISOString()).toBe(at);
@@ -111,7 +113,9 @@ describe("consent to the instance's privacy notice", () => {
       const { user, call } = await signIn(`consent-clamped-${offset}`);
       const before = Date.now();
       const at = new Date(before + offset).toISOString();
-      expect((await call("/api/consent", { version: CONSENT_VERSION, at })).status).toBe(204);
+      expect(
+        (await call("/api/consent", { version: CONSENT_VERSION, account: user, at })).status,
+      ).toBe(204);
       return { before, after: Date.now(), at, kept: (await consentOf(user))?.at?.getTime() ?? NaN };
     };
     const past = await send(-hour);
@@ -128,8 +132,12 @@ describe("consent to the instance's privacy notice", () => {
     const { user, call } = await signIn("consent-again");
     const first = new Date(Date.now() - 2 * hour).toISOString();
     const again = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-    expect((await call("/api/consent", { version: CONSENT_VERSION, at: first })).status).toBe(204);
-    expect((await call("/api/consent", { version: CONSENT_VERSION, at: again })).status).toBe(204);
+    expect(
+      (await call("/api/consent", { version: CONSENT_VERSION, account: user, at: first })).status,
+    ).toBe(204);
+    expect(
+      (await call("/api/consent", { version: CONSENT_VERSION, account: user, at: again })).status,
+    ).toBe(204);
     expect((await consentOf(user))?.at?.toISOString()).toBe(first);
   });
 
@@ -140,7 +148,9 @@ describe("consent to the instance's privacy notice", () => {
       .set({ consentVersion: CONSENT_VERSION + 1, consentAt: new Date(Date.now() - hour) })
       .where(eq(users.id, user));
     const at = new Date().toISOString();
-    expect((await call("/api/consent", { version: CONSENT_VERSION, at })).status).toBe(204);
+    expect(
+      (await call("/api/consent", { version: CONSENT_VERSION, account: user, at })).status,
+    ).toBe(204);
     expect((await consentOf(user))?.version).toBe(CONSENT_VERSION);
     expect((await call("/api/sync", { account: user, cursor: "0", changes: [] })).status).toBe(200);
   });
@@ -158,7 +168,7 @@ describe("consent to the instance's privacy notice", () => {
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({ error: "consent_required" });
     const at = new Date().toISOString();
-    expect((await post("/api/consent", { version: raised, at })).status).toBe(204);
+    expect((await post("/api/consent", { version: raised, account: user, at })).status).toBe(204);
     expect((await consentOf(user))?.version).toBe(raised);
     expect((await post("/api/sync", sync)).status).toBe(200);
   });
@@ -181,9 +191,37 @@ describe("consent to the instance's privacy notice", () => {
     const { user, call } = await signIn("consent-old");
     const at = new Date().toISOString();
     for (const version of [CONSENT_VERSION - 1, CONSENT_VERSION + 1, "1", null]) {
-      const res = await call("/api/consent", { version, at });
+      const res = await call("/api/consent", { version, account: user, at });
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({ error: "consent_version" });
+    }
+    expect(await consentOf(user)).toEqual({ version: null, at: null });
+  });
+
+  it("refuses a consent naming another account with 409 wrong_account and records nothing", async () => {
+    const { user, call } = await signIn("consent-wrong-account");
+    const other = await signIn("consent-other-account");
+    const res = await call("/api/consent", {
+      version: CONSENT_VERSION,
+      account: other.user,
+      at: new Date().toISOString(),
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "wrong_account" });
+    expect(await consentOf(user)).toEqual({ version: null, at: null });
+    expect(await consentOf(other.user)).toEqual({ version: null, at: null });
+  });
+
+  it("refuses a consent naming no account with 400 invalid and records nothing", async () => {
+    const { user, call } = await signIn("consent-no-account");
+    for (const account of [undefined, null, 42]) {
+      const res = await call("/api/consent", {
+        version: CONSENT_VERSION,
+        account,
+        at: new Date().toISOString(),
+      });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid" });
     }
     expect(await consentOf(user)).toEqual({ version: null, at: null });
   });
@@ -191,7 +229,7 @@ describe("consent to the instance's privacy notice", () => {
   it("refuses a malformed time with 400 invalid and records nothing", async () => {
     const { user, call } = await signIn("consent-malformed");
     for (const at of [undefined, null, "yesterday", "2026-11-20", 1795705855805]) {
-      const res = await call("/api/consent", { version: CONSENT_VERSION, at });
+      const res = await call("/api/consent", { version: CONSENT_VERSION, account: user, at });
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "invalid" });
     }

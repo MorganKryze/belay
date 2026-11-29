@@ -1,4 +1,5 @@
 import { isToolId, type ToolId } from "@belay/shared/tools/catalog";
+import { safeReturnTo } from "@/lib/return-to";
 import { isSessionCode } from "@belay/shared/training/workout";
 import {
   createRootRoute,
@@ -155,6 +156,26 @@ const healthRoute = createRoute({
   },
   component: lazyRouteComponent(() => import("./routes/health"), "HealthPage"),
 });
+// The instance's notice, before any sign-in (routes/consent.tsx).
+const consentRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/consent",
+  component: lazyRouteComponent(() => import("./routes/consent"), "ConsentPage"),
+  validateSearch: (search: Record<string, unknown>): { returnTo: string } => ({
+    returnTo: safeReturnTo(search.returnTo),
+  }),
+});
+// The instance's public pages: read signed out, linked from the stores and the consent screen.
+const privacyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/privacy",
+  component: lazyRouteComponent(() => import("./routes/privacy"), "PrivacyPage"),
+});
+const deleteAccountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/delete-account",
+  component: lazyRouteComponent(() => import("./routes/delete-account"), "DeleteAccountPage"),
+});
 const toolsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/tools",
@@ -192,6 +213,9 @@ export const routeTree = rootRoute.addChildren([
   profileRoute,
   supplementsRoute,
   healthRoute,
+  consentRoute,
+  privacyRoute,
+  deleteAccountRoute,
   toolsRoute,
   equipmentRoute,
   toolRoute,

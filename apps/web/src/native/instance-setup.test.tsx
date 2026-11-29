@@ -21,6 +21,12 @@ vi.mock("./address", async (original) => ({
   probeInstance: probe,
 }));
 
+// The sign-in sheet, closed by the person unless a test says otherwise.
+const { signIn } = vi.hoisted(() => ({
+  signIn: vi.fn<(returnTo: string) => Promise<string>>(async () => "cancelled"),
+}));
+vi.mock("./session", () => ({ signIn }));
+
 const replace = vi.fn();
 const forget = vi.fn(async () => {});
 
@@ -28,6 +34,10 @@ beforeEach(async () => {
   indexedDB = new IDBFactory();
   vi.stubGlobal("location", { ...window.location, replace });
   setNativeSession({ token: () => null, forget });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ consentVersion: 1, privacy: {} })),
+  );
   await i18n.changeLanguage("fr");
 });
 afterEach(async () => {
@@ -50,6 +60,12 @@ function show(props: Parameters<typeof InstanceSetup>[0] = {}) {
 
 const field = () => screen.getByRole("textbox", { name: "Adresse de l’instance" });
 const button = () => screen.getByRole("button", { name: /Continuer|Vérification…/ });
+// The instance's notice, read once the address is found, agreed to.
+async function agree() {
+  const accept = await screen.findByRole("button", { name: "J’accepte" });
+  await waitFor(() => expect(accept.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(accept);
+}
 const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
 
 describe("InstanceSetup", () => {
@@ -170,13 +186,27 @@ describe("InstanceSetup", () => {
     await screen.findByRole("heading", { level: 1, name: "Ton instance" });
     type("belay.test");
     fireEvent.click(button());
+    await agree();
     await waitFor(() => expect(forget).toHaveBeenCalledOnce());
     // The server's own origin, not the alias typed.
     expect(readInstance()).toBe("https://belay.example.org");
     // The new start waits for the old token to leave.
     expect(replace).not.toHaveBeenCalled();
     await act(async () => forgotten());
-    expect(replace).toHaveBeenCalledWith("/");
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+  });
+
+  it("the address step's « J’accepte » opens the sign-in itself, its tap forgotten if it fails", async () => {
+    signIn.mockResolvedValueOnce("failed");
+    probe.mockResolvedValue({ origin: "https://belay.test" });
+    show();
+    await screen.findByRole("heading", { level: 1, name: "Ton instance" });
+    type("belay.test");
+    fireEvent.click(button());
+    await agree();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/?signin=failed"));
+    expect(signIn).toHaveBeenCalledWith("/");
+    expect(localStorage.getItem("belay.consent")).toBeNull();
   });
 
   it("with no instance before, the token is forgotten too", async () => {
@@ -185,6 +215,7 @@ describe("InstanceSetup", () => {
     await screen.findByRole("heading", { level: 1, name: "Ton instance" });
     type("belay.test");
     fireEvent.click(button());
+    await agree();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
     expect(forget).toHaveBeenCalledOnce();
   });
@@ -195,6 +226,7 @@ describe("InstanceSetup", () => {
     await screen.findByRole("heading", { level: 1, name: "Ton instance" });
     type("belay.test");
     fireEvent.click(button());
+    await agree();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
     expect(forget).not.toHaveBeenCalled();
   });
@@ -206,6 +238,7 @@ describe("InstanceSetup", () => {
     await screen.findByRole("heading", { level: 1, name: "Ton instance" });
     type("belay.test");
     fireEvent.click(button());
+    await agree();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
     expect(readInstance()).toBe("https://belay.test");
   });

@@ -10,6 +10,8 @@ import { fakeApi } from "@/test/fake-api";
 import { type OpenAccount, AccountProvider, useAccount, useProgram, useWeighings } from "./account";
 import * as dbModule from "./db";
 import { openAccountDb, readWeights, recordChange } from "./db";
+import { keepConsent, keptConsent } from "@/lib/consent";
+import { setNativeSession } from "@/lib/platform";
 import { readLastUser, writeLastUser } from "./last-user";
 
 vi.mock("./db", async (original) => {
@@ -204,6 +206,326 @@ describe("the current account", () => {
     });
     mount();
     expect(await screen.findByText("unavailable")).toBeTruthy();
+  });
+});
+
+describe("the account's consent", () => {
+  // Tapped just before the sign-in: an unclaimed tap lasts 10 minutes.
+  const AT = new Date().toISOString();
+  const urls = (api: ReturnType<typeof fakeApi>) =>
+    api.fetchMock.mock.calls.map(([input]) => String(input));
+
+  it("posts the kept consent before the first sync and syncs once it is recorded", async () => {
+    keepConsent(window.location.origin, 1, AT);
+    let recorded = false;
+    const api = fakeApi({
+      me: ADA,
+      consent: async (body) => {
+        expect(body).toEqual({ version: 1, at: AT, account: ADA.id });
+        recorded = true;
+        return new Response(null, { status: 204 });
+      },
+      sync: (request) =>
+        recorded
+          ? Response.json(api.server(request))
+          : Response.json({ error: "consent_required" }, { status: 403 }),
+    });
+    mount();
+    expect(await screen.findByText("Ada: 0 weigh-ins")).toBeTruthy();
+    await waitFor(() => expect(api.requests.length).toBeGreaterThan(0));
+    const seen = urls(api);
+    expect(seen.indexOf("/api/consent")).toBeGreaterThan(-1);
+    expect(seen.indexOf("/api/consent")).toBeLessThan(seen.indexOf("/api/sync"));
+    expect(keptConsent(window.location.origin)).toBeNull(); // recorded: nothing left to send
+  });
+
+  it("posts the kept consent again before the next sync when the first post failed", async () => {
+    keepConsent(window.location.origin, 1, AT);
+    let posts = 0;
+    let account: OpenAccount | undefined;
+    function Capture() {
+      const a = useAccount();
+      if (a.kind === "open") account = a;
+      return null;
+    }
+    const api = fakeApi({
+      me: ADA,
+      consent: async () =>
+        ++posts === 1 ? new Response(null, { status: 502 }) : new Response(null, { status: 204 }),
+      sync: (request) =>
+        posts >= 2
+          ? Response.json(api.server(request))
+          : Response.json({ error: "consent_required" }, { status: 403 }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AccountProvider>
+          <Capture />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(account).toBeDefined());
+    await account!.engine.sync();
+    expect(account!.engine.status()).toBe("idle");
+    expect(posts).toBe(2);
+    expect(keptConsent(window.location.origin)).toBeNull();
+  });
+
+  it("gives a kept consent to one account only: the next one to sign in is asked again", async () => {
+    keepConsent(window.location.origin, 1, AT);
+    let posts = 0;
+    const consented = new Set<string>();
+    let me: typeof ADA = ADA;
+    const api = fakeApi({ me: ADA });
+    const real = api.fetchMock.getMockImplementation()!;
+    api.fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/me") return Response.json(me);
+      if (url === "/api/consent") {
+        posts++;
+        consented.add(me.id);
+        return new Response(null, { status: 204 });
+      }
+      if (url === "/api/sync" && !consented.has(me.id)) {
+        api.requests.push(JSON.parse(String(init?.body)));
+        return Response.json({ error: "consent_required" }, { status: 403 });
+      }
+      if (url === "/api/sync") {
+        const request = JSON.parse(String(init?.body));
+        api.requests.push(request);
+        return Response.json(api.server({ ...request, changes: [] }));
+      }
+      return real(input, init);
+    });
+    let account: OpenAccount | undefined;
+    function Capture() {
+      const a = useAccount();
+      if (a.kind === "open") account = a;
+      return <p>{a.kind === "open" ? a.user.displayName : a.kind}</p>;
+    }
+    const tree = () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <AccountProvider>
+          <Capture />
+        </AccountProvider>
+      </QueryClientProvider>
+    );
+    render(tree());
+    expect(await screen.findByText("Ada")).toBeTruthy();
+    await waitFor(() => expect(account?.engine.status()).toBe("idle"));
+    expect(posts).toBe(1);
+    // Ada signs out; Bob signs in on the same instance in this browser.
+    cleanup();
+    localStorage.removeItem("belay.lastUser");
+    me = BOB;
+    account = undefined;
+    render(tree());
+    expect(await screen.findByText("Bob")).toBeTruthy();
+    await waitFor(() => expect(account?.engine.status()).toBe("consent"));
+    expect(posts).toBe(1);
+  });
+
+  it("drops a kept consent another account already claimed, so the server asks again", async () => {
+    keepConsent(window.location.origin, 1, AT, ADA.id);
+    let posts = 0;
+    let account: OpenAccount | undefined;
+    function Capture() {
+      const a = useAccount();
+      if (a.kind === "open") account = a;
+      return null;
+    }
+    fakeApi({
+      me: BOB,
+      consent: async () => {
+        posts++;
+        return new Response(null, { status: 204 });
+      },
+      sync: () => Response.json({ error: "consent_required" }, { status: 403 }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AccountProvider>
+          <Capture />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(account?.engine.status()).toBe("consent"));
+    expect(posts).toBe(0);
+    expect(keptConsent(window.location.origin)).toBeNull();
+  });
+
+  it("drops the kept consent when its account turns out deleted (410)", async () => {
+    keepConsent(window.location.origin, 1, AT);
+    fakeApi({
+      me: ADA,
+      consent: async () => Response.json({ error: "account_deleted" }, { status: 410 }),
+      sync: () => Response.json({ error: "account_deleted" }, { status: 410 }),
+    });
+    mount();
+    expect(await screen.findByText("signed out")).toBeTruthy();
+    expect(keptConsent(window.location.origin)).toBeNull();
+  });
+
+  it("shows consent on a 403 and sends nothing", async () => {
+    await weighIn(ADA.id);
+    writeLastUser(ADA);
+    let account: OpenAccount | undefined;
+    function Capture() {
+      const a = useAccount();
+      if (a.kind === "open") account = a;
+      return null;
+    }
+    const api = fakeApi({
+      me: ADA,
+      sync: () => Response.json({ error: "consent_required" }, { status: 403 }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AccountProvider>
+          <Capture />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(account?.engine.status()).toBe("consent"));
+    expect([...api.rows.values()]).toEqual([]);
+    // Held, not dropped nor refused: the entry waits in the queue for the consent.
+    expect(await dbModule.readOutbox(account!.db, 10)).toHaveLength(1);
+    expect(await dbModule.readRejected(account!.db)).toEqual([]);
+  });
+});
+
+describe("an account deleted elsewhere", () => {
+  it("erases the account's database in every tab on 410, none reopened", async () => {
+    await weighIn(ADA.id);
+    writeLastUser(ADA);
+    let gone = false;
+    const api = fakeApi({
+      me: ADA,
+      sync: (request) =>
+        gone
+          ? Response.json({ error: "account_deleted" }, { status: 410 })
+          : Response.json(api.server(request)),
+    });
+    const tabs: (OpenAccount | undefined)[] = [undefined, undefined];
+    function Tab({ n }: { n: 0 | 1 }) {
+      const a = useAccount();
+      if (a.kind === "open") tabs[n] = a;
+      return <p>{`tab ${n}: ${a.kind}`}</p>;
+    }
+    for (const n of [0, 1] as const)
+      render(
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <AccountProvider>
+            <Tab n={n} />
+          </AccountProvider>
+        </QueryClientProvider>,
+      );
+    expect(await screen.findByText("tab 0: open")).toBeTruthy();
+    expect(await screen.findByText("tab 1: open")).toBeTruthy();
+    await tabs[0]!.engine.sync();
+    await tabs[1]!.engine.sync();
+    const open = vi.mocked(dbModule.openAccountDb);
+    const opened = open.mock.calls.length;
+    gone = true;
+    await tabs[0]!.engine.sync();
+    expect(await screen.findByText("tab 0: signed-out")).toBeTruthy();
+    expect(await screen.findByText("tab 1: signed-out")).toBeTruthy();
+    await waitFor(async () => expect(await indexedDB.databases()).toEqual([]));
+    await sleep(50);
+    expect(open.mock.calls.length).toBe(opened);
+    expect(await indexedDB.databases()).toEqual([]);
+    expect(readLastUser()).toBeNull();
+  });
+});
+
+describe("one cookie for every tab", () => {
+  // Tapped just before the sign-in: an unclaimed tap lasts 10 minutes.
+  const AT = new Date().toISOString();
+
+  it("keeps the database when a 410 comes while the browser's account is another one", async () => {
+    await weighIn(ADA.id);
+    writeLastUser(ADA);
+    fakeApi({ me: "down" });
+    let account: OpenAccount | undefined;
+    function Capture() {
+      const a = useAccount();
+      if (a.kind === "open") account = a;
+      return null;
+    }
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AccountProvider>
+          <Capture />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(account).toBeDefined());
+    // Bob signed in in another tab: the cookie is his, and his account was deleted.
+    writeLastUser(BOB);
+    fakeApi({ me: BOB, sync: () => Response.json({ error: "account_deleted" }, { status: 410 }) });
+    await account!.engine.sync();
+    expect(account!.engine.status()).toBe("expired");
+    await sleep(30);
+    expect((await indexedDB.databases()).map((d) => d.name)).toContain(
+      dbModule.accountDbName(ADA.id),
+    );
+  });
+
+  it("never posts a consent once the browser's account is another one", async () => {
+    keepConsent(window.location.origin, 1, AT);
+    let posts = 0;
+    let account: OpenAccount | undefined;
+    function Capture() {
+      const a = useAccount();
+      if (a.kind === "open") account = a;
+      return null;
+    }
+    fakeApi({
+      me: ADA,
+      consent: async () => {
+        posts++;
+        return new Response(null, { status: 502 });
+      },
+      sync: () => Response.json({ error: "consent_required" }, { status: 403 }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AccountProvider>
+          <Capture />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(account?.engine.status()).toBe("consent"));
+    const before = posts;
+    expect(before).toBeGreaterThan(0);
+    expect(keptConsent(window.location.origin)?.account).toBe(ADA.id);
+    writeLastUser(BOB);
+    await account!.engine.sync();
+    expect(posts).toBe(before);
+  });
+
+  it("erases the bearer token, the kept consent and the tools' memory with the account", async () => {
+    await weighIn(ADA.id);
+    writeLastUser(ADA);
+    keepConsent(window.location.origin, 1, AT, ADA.id);
+    localStorage.setItem("belay.tools.v1", JSON.stringify({ plates: [20] }));
+    const forget = vi.fn(async () => {});
+    setNativeSession({ token: () => null, forget });
+    fakeApi({
+      me: ADA,
+      consent: async () => new Response(null, { status: 502 }),
+      sync: () => Response.json({ error: "account_deleted" }, { status: 410 }),
+    });
+    mount();
+    expect(await screen.findByText("signed out")).toBeTruthy();
+    await waitFor(() => expect(readLastUser()).toBeNull());
+    expect(forget).toHaveBeenCalled();
+    expect(keptConsent(window.location.origin)).toBeNull();
+    expect(localStorage.getItem("belay.tools.v1")).toBeNull();
   });
 });
 

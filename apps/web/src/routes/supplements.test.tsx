@@ -135,7 +135,7 @@ describe("Settings › My supplements", () => {
     fakeApi({ me: null });
     renderRoute("/settings/supplements");
     expect((await screen.findByRole("link", { name: "Sign in" })).getAttribute("href")).toBe(
-      "/auth/login?returnTo=%2Fsettings%2Fsupplements",
+      "/consent?returnTo=%2Fsettings%2Fsupplements",
     );
   });
 });

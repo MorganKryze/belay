@@ -14,7 +14,7 @@ async function instance(page: Page, probe: "belay" | "html" | "down" = "belay") 
         ? "abort"
         : probe === "html"
           ? { contentType: "text/html", body: "<!doctype html>" }
-          : { json: { app: "belay", api: 1, origin: INSTANCE } },
+          : { json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1 } },
     "/api/me": { status: 401 },
   });
 }
@@ -119,6 +119,8 @@ test("a found instance is kept and asked who is signed in, without a cookie", as
   await launch(page);
   const me = page.waitForRequest(`${INSTANCE}/api/me`);
   await submit(page, "belay.test");
+  // The instance's notice comes between the address and the sign-in.
+  await page.getByRole("button", { name: "J’accepte" }).click();
   const request = await me;
   const headers = await request.allHeaders();
   expect(headers.cookie).toBeUndefined();

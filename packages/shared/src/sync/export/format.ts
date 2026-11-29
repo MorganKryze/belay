@@ -20,6 +20,7 @@ import {
   WeightRowSchema,
   WorkoutRowSchema,
 } from "../schema";
+import { CLOCK_SLACK_MS } from "../../training/workout";
 import { isValidChange } from "../valid";
 import { changesFromRows, type ExportRows } from "./changes";
 
@@ -110,6 +111,7 @@ function refused(
 export function readExportFile(
   text: string,
   timeZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  now: Date = new Date(),
 ): ReadExport {
   let data: unknown;
   try {
@@ -139,6 +141,9 @@ export function readExportFile(
     );
   }
   const file = parsed.data;
+  // Written later than now: no export of this app's, and its times would outrun every edit.
+  if (Date.parse(file.exportedAt) > now.getTime() + CLOCK_SLACK_MS)
+    return { ok: false, reason: "not_belay" };
   const rows = file.rows as ExportRows & Record<string, unknown>;
   for (const kind of Object.keys(ExportRowsSchema.def.shape)) {
     if (kind === "efforts") continue;

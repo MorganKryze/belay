@@ -1,4 +1,5 @@
 import "@/i18n/lazy";
+import { SignInLink } from "@/components/sign-in-link";
 import { addDays, type ISODate, isoWeekStart } from "@belay/shared/body/dates";
 import { type IntakeLog, weeklyIntake } from "@belay/shared/body/intake";
 import { MEASURE_FIELDS, type Measure, measureOf, weeklyWaist } from "@belay/shared/body/measures";
@@ -26,7 +27,6 @@ import { AnnotationSheet } from "@/components/annotation-sheet";
 import { MeasuresSheet } from "@/components/measures-sheet";
 import { Segmented } from "@/components/segmented";
 import { SyncBanner } from "@/components/sync-banner";
-import { Button } from "@/components/ui/button";
 import { type Entry, Toast, useWriter } from "@/components/weigh-in";
 import { WeighInSheet } from "@/components/weigh-in-sheet";
 import { readWeekIntake } from "@/lib/display-prefs";
@@ -81,9 +81,7 @@ function NoAccount({ account }: { account: Exclude<Account, OpenAccount> }) {
       {account.kind === "signed-out" && (
         <>
           <p>{t("body.signedOut")}</p>
-          <Button asChild className="self-start">
-            <a href={`/auth/login?returnTo=${encodeURIComponent("/body")}`}>{t("home.signIn")}</a>
-          </Button>
+          <SignInLink returnTo="/body" className="self-start" />
         </>
       )}
     </section>
