@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { FieldError } from "@/components/field-error";
 import { cardSurface } from "@/components/surfaces";
 import { offersLocalMode } from "@/lib/platform";
-import { startLocal } from "@/sync/local-account";
+import { erasePending, startLocal } from "@/sync/local-account";
 import { InstanceSetup } from "./instance-setup";
 
 const onServerStep = () => (history.state as { server?: unknown } | null)?.server === true;
@@ -41,8 +41,10 @@ export function Welcome() {
     }
   }, [server]);
 
+  // An earlier erase the launch's sweep could not finish: no local start until it has.
+  const [finishing] = useState(erasePending);
   async function chooseLocal() {
-    if (busy) return;
+    if (busy || finishing) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -78,8 +80,14 @@ export function Welcome() {
         <h1 className="display-title text-title-lg">{t("native.welcome.title")}</h1>
         <p className="mt-1.5 text-body text-muted-foreground">{t("native.welcome.question")}</p>
       </div>
+      {finishing && (
+        <p role="status" className="text-body">
+          {t("native.welcome.erasing")}
+        </p>
+      )}
       <Choice
         icon={<Smartphone aria-hidden className="size-6" />}
+        disabled={finishing}
         blue
         title={t("native.welcome.local")}
         tag={t("native.welcome.recommended")}
@@ -111,6 +119,7 @@ function Choice({
   lines,
   blue = false,
   busy = false,
+  disabled = false,
   buttonRef,
   onClick,
 }: {
@@ -120,6 +129,7 @@ function Choice({
   lines: string[];
   blue?: boolean;
   busy?: boolean;
+  disabled?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
   onClick: () => void;
 }) {
@@ -128,8 +138,9 @@ function Choice({
       ref={buttonRef}
       type="button"
       aria-busy={busy || undefined}
+      disabled={disabled}
       onClick={onClick}
-      className={`${cardSurface} flex w-full flex-col gap-3 p-[18px] text-left active:opacity-75`}
+      className={`${cardSurface} flex w-full flex-col gap-3 p-[18px] text-left active:opacity-75 disabled:opacity-50`}
     >
       <span className="flex w-full items-center justify-between">
         <span

@@ -154,3 +154,25 @@ describe("the Android first screen", () => {
     expect(screen.queryByRole("link", { name: "Outils" })).toBeNull();
   });
 });
+
+describe("the first screen while an earlier erase is finishing", () => {
+  it("says so and keeps « Utilisation locale » off until the erase lands", async () => {
+    asAndroid();
+    fakeApi();
+    localStorage.setItem(
+      "belay.localErasing",
+      JSON.stringify(["0192c3d4-0000-7000-8000-00000000000a"]),
+    );
+    const spy = vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(() => {
+      throw new DOMException("refused", "UnknownError");
+    });
+    renderRoute("/");
+    expect(await screen.findByText(/Un effacement se termine/)).toBeTruthy();
+    const button = await local();
+    expect(button.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(button);
+    expect(readLocalId()).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});

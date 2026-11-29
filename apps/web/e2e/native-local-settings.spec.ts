@@ -163,9 +163,66 @@ test("an erase that fails says it ends at the next launch, which finishes it", a
   await expect(
     page.getByRole("alert").filter({ hasText: "L’effacement n’a pas abouti" }),
   ).toContainText("il se terminera au prochain lancement");
+  // A final screen: no retry, and the app under it is no longer offered.
+  await expect(page.getByRole("heading", { name: /L’effacement n’a pas abouti/ })).toBeVisible();
+  await expect(eraseRow(page)).toBeHidden();
   await page.goto("/");
   await expect(welcome(page)).toBeVisible();
   expect(await localDatabases(page)).toHaveLength(0);
+});
+
+test("a refused erase after signing in from local mode never signs the relaunch in", async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  await routeInstance(page, {
+    "/api/instance": { json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1 } },
+    "/api/me": { json: { id: "u1", displayName: "Alex" } },
+    "POST /auth/native/token": { json: { token: "t1" } },
+  });
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/me") asked.push(request.url());
+  });
+  await asAndroid(page, { instance: null, authenticate: { url: "belay://auth?code=c1" } });
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Utilisation locale/ }).click();
+  await expect(page.getByRole("button", { name: /^Pesée/ })).toBeVisible();
+  await openSettings(page);
+  await page.getByRole("button", { name: "Connecter à un serveur" }).click();
+  await page.getByRole("textbox", { name: "Adresse de l’instance" }).fill(INSTANCE);
+  await page.getByRole("button", { name: "Continuer" }).click();
+  await page.getByRole("button", { name: "J’accepte" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await expect(page.locator(".launch")).toBeHidden();
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^Pesée/ })).toBeVisible();
+  await openSettings(page);
+  // Refused at this launch and at the next: the sweep cannot finish either.
+  await page.addInitScript(() => {
+    IDBFactory.prototype.deleteDatabase = () => {
+      throw new DOMException("refused", "UnknownError");
+    };
+  });
+  await page.evaluate(() => {
+    IDBFactory.prototype.deleteDatabase = () => {
+      throw new DOMException("refused", "UnknownError");
+    };
+  });
+  await eraseRow(page).click();
+  await page
+    .getByRole("dialog", { name: "Effacer toutes les données de cet appareil\u202f?" })
+    .getByRole("button", { name: "Effacer", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { name: /L’effacement n’a pas abouti/ })).toBeVisible();
+  asked.length = 0;
+  // The relaunch: the app starts on its root.
+  await page.goto("/");
+  await expect(welcome(page)).toBeVisible();
+  await expect(page.getByText(/Un effacement se termine/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Utilisation locale/ })).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem("belay.instance"))).toBeNull();
+  expect(await page.evaluate(() => sessionStorage.getItem("belay.fake.token"))).toBeNull();
+  expect(asked).toHaveLength(0);
 });
 
 test("the erase says it is working until the delete has landed", async ({ page }) => {

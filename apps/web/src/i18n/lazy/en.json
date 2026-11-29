@@ -1081,6 +1081,7 @@
       "localLater": "You can connect a server later without losing anything.",
       "server": "Connect to a server",
       "serverLine": "The Belay server someone hosts for you, or that you host yourself.",
+      "erasing": "An erase is finishing… “Use locally” returns once it has, at the next launch.",
       "failed": "Belay cannot save on this phone. Try again."
     }
   },
