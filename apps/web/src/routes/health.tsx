@@ -207,7 +207,7 @@ function HealthSettings({ account, status }: { account: OpenAccount; status: Hea
           )}
         </GroupedList>
       )}
-      {settings.on && (
+      {settings.on && !account.local && (
         <ImportGroup
           account={account}
           status={status}
@@ -234,8 +234,9 @@ function ImportGroup({ account, status, settings, imported, onChange }: ImportPr
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
   const on = settings.importOn;
-  // The iPhone app always has its instance once an account is open.
-  const host = new URL(readInstance()!).host;
+  // The instance the import's consent names; none while local, where the import is not offered.
+  const instance = readInstance();
+  const host = instance === null ? "" : new URL(instance).host;
   // iOS never says whether a read is allowed, so the import goes on whatever the answer, which
   // still tells the page about writing; a rejected call (a build without the entitlement) leaves
   // the import off.
