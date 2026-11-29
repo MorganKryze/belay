@@ -427,6 +427,25 @@ describe("closeForgotten (D12)", () => {
     expect((await readHistory(db)).workouts[0]?.removed).toBe(false);
   });
 
+  it("never removes a set recorded while it decides, with its session", async () => {
+    await recordChanges(db, [start()], { active: active() });
+    // A set lands while the check reads: the check either sees it or runs wholly before it.
+    let landing: Promise<unknown> | null = null;
+    const land = () => (landing ??= recordSet(db, input(S1), "2026-10-07T23:00:30.000Z", active()));
+    const getAll = db.getAll.bind(db);
+    vi.spyOn(db, "getAll").mockImplementation(async (...args: Parameters<typeof db.getAll>) => {
+      const read = await getAll(...args);
+      if (args[0] === "sets") await land();
+      return read;
+    });
+    const check = closeForgotten(db, new Date("2026-10-07T23:01:00.000Z"));
+    await check;
+    await land();
+    vi.restoreAllMocks();
+    const { sets } = await readHistory(db);
+    expect(sets.map((x) => [x.id, x.removed])).toEqual([[S1, false]]);
+  });
+
   it("still ends another device's session at the last set it knows", async () => {
     await recordChanges(db, [start()]);
     await recordSet(db, input(S1), LATER, active());

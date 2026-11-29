@@ -728,24 +728,31 @@ export async function recordChanges(
   changes: readonly Change[],
   { active, written }: { active?: ActiveSession | null; written?: "some" } = {},
 ): Promise<void> {
+  await write(db, (tx) => recordInTx(tx, changes, { active, written }));
+}
+
+// recordChanges' body, inside a transaction the caller holds.
+async function recordInTx(
+  tx: WriteTx,
+  changes: readonly Change[],
+  { active, written }: { active?: ActiveSession | null; written?: "some" },
+): Promise<void> {
   if (!changes.every(isValidChange)) throw new RangeError("invalid change");
-  await write(db, async (tx) => {
-    const batch: BatchTimes = new Set();
-    let wrote = false;
-    for (const written of changes) {
-      const change =
-        written.kind === "workout" && written.field === "start"
-          ? await withSessionName(tx, written)
-          : written;
-      if ((await applyLocal(tx, change, batch)) !== false) wrote = true;
-      await tx.objectStore("outbox").add({ change });
-    }
-    // Asked for an undo: every change kept by rows holding later times, built on a view another
-    // tab has moved past, so nothing is undone.
-    if (written === "some" && !wrote) throw new RangeError("nothing written");
-    if (active === null) await tx.objectStore("activeSession").delete("current");
-    else if (active) await tx.objectStore("activeSession").put(active, "current");
-  });
+  const batch: BatchTimes = new Set();
+  let wrote = false;
+  for (const written of changes) {
+    const change =
+      written.kind === "workout" && written.field === "start"
+        ? await withSessionName(tx, written)
+        : written;
+    if ((await applyLocal(tx, change, batch)) !== false) wrote = true;
+    await tx.objectStore("outbox").add({ change });
+  }
+  // Asked for an undo: every change kept by rows holding later times, built on a view another
+  // tab has moved past, so nothing is undone.
+  if (written === "some" && !wrote) throw new RangeError("nothing written");
+  if (active === null) await tx.objectStore("activeSession").delete("current");
+  else if (active) await tx.objectStore("activeSession").put(active, "current");
 }
 
 // What an import would do: the changes it writes and those the merge refuses, a rep range or
@@ -980,18 +987,24 @@ function forgottenChanges(
 
 // When the app opens: closes what a session left open is due (see above), and the device
 // forgets it as its open session. Returns whether anything was written.
+// Read and written in one transaction: a set recorded meanwhile is either seen or comes after.
 export async function closeForgotten(db: AccountDb, now: Date): Promise<boolean> {
-  const active = await readActiveSession(db);
-  const changes = forgottenChanges(
-    await db.getAll("workouts"),
-    await db.getAll("sets"),
-    now,
-    active,
-  );
-  if (changes.length === 0) return false;
-  const closed = active && changes.some((c) => "id" in c && c.id === active.workoutId);
-  await recordChanges(db, changes, closed ? { active: null } : {});
-  return true;
+  let wrote = false;
+  await write(db, async (tx) => {
+    const active = ((await tx.objectStore("activeSession").get("current")) ??
+      null) as ActiveSession | null;
+    const changes = forgottenChanges(
+      await tx.objectStore("workouts").getAll(),
+      await tx.objectStore("sets").getAll(),
+      now,
+      active,
+    );
+    if (changes.length === 0) return;
+    const closed = active && changes.some((c) => "id" in c && c.id === active.workoutId);
+    await recordInTx(tx, changes, closed ? { active: null } : {});
+    wrote = true;
+  });
+  return wrote;
 }
 
 export async function readWeights(db: AccountDb): Promise<Weighing[]> {
