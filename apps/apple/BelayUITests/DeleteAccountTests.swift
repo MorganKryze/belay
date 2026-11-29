@@ -36,7 +36,7 @@ final class DeleteAccountTests: XCTestCase {
     private func openDeletion(_ app: XCUIApplication) {
         app.openReglages()
         let row = app.buttons["account-delete"]
-        XCTAssertTrue(app.swipeUpUntil(row), "Compte offers to delete the account")
+        XCTAssertTrue(app.swipeUntilClear(row, up: true), "Compte offers to delete the account")
         row.tap()
         XCTAssertTrue(app.navigationBars["Supprimer mon compte"].waitForExistence(timeout: 5), "the page opens")
     }
