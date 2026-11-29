@@ -16,6 +16,7 @@ import {
   clearAttach,
   readAttach,
   readLocalId,
+  attachSignedIn,
   type RefusedKey,
   writeAttach as writeMark,
 } from "@/lib/local-mode";
@@ -281,6 +282,8 @@ export function abandonRefused(run: Run): Promise<AttachResult> {
 
 // The session the sign-in opened on the instance, ended there, best-effort: the caller forgets
 // the token either way. The answer's sign-out address is the browser's business, not the app's.
+// Bounded: an instance that never answers holds nothing up.
+const LOGOUT_MS = 5000;
 export async function logoutAttach(): Promise<void> {
   try {
     // The server's cross-site guard reads a POST with no type as a form; the app's is JSON.
@@ -288,10 +291,20 @@ export async function logoutAttach(): Promise<void> {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{}",
+      signal: AbortSignal.timeout(LOGOUT_MS),
     });
   } catch {
     // Unreached: the token still goes.
   }
+}
+
+// The session an attach opened, ended at a launch that will not resume it: the logout leaves
+// first, with the token, and is never waited for; then the token goes.
+async function endAttachSession(): Promise<void> {
+  void logoutAttach();
+  await nativeSession()
+    ?.forget()
+    .catch(() => {});
 }
 
 // « Pas maintenant », or a preview left: no mark, and the store the preview pulled goes.
@@ -353,8 +366,7 @@ async function attach(
   }: Run,
   abandoning: boolean,
 ): Promise<AttachResult> {
-  // « Termine ta séance avant de connecter un serveur. »
-  if ((await local.get("activeSession", "current")) !== undefined) return { kind: "busy" };
+  const open = (await local.get("activeSession", "current")) !== undefined;
   const origin = readInstance();
   if (origin === null) return { kind: "stopped", reason: "failed" };
   const kept = readAttach();
@@ -376,6 +388,11 @@ async function attach(
   const left = abandoning && same ? (kept.refused ?? []) : [];
   const abandoned = new Set(left.map(refusedId));
   if (left.length > 0) mark = { ...mark, refused: left, abandoned: true };
+  // « Termine ta séance avant de connecter un serveur. »: the attach resumes at a launch after.
+  if (open) {
+    writeMark({ ...mark, state: "offline" });
+    return { kind: "busy" };
+  }
   writeMark(mark);
   const stop = async (reason: Refusal): Promise<AttachResult> => {
     if (reason === "offline" || reason === "failed") writeAttach({ ...mark, state: reason });
@@ -520,8 +537,12 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
     origin === mark.origin &&
     (nativeSession()?.token(origin) ?? null) !== null &&
     mark.consent !== undefined;
+  // The session goes with the attach, on its own instance only: another one's token, or a
+  // sign-in just made for a new attach, is not this one's.
+  const ours = origin === mark.origin && !attachSignedIn(origin);
   if (!fits) {
     await (await import("./local-account")).cancelAttach(mark.account, mark.origin, mark.run);
+    if (ours) await endAttachSession();
     return null;
   }
   const local = await openAccountDb(localId, { local: true });
@@ -534,10 +555,11 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
     rounds: LAUNCH_ROUNDS,
     ...(seal && { seal }),
   };
+  let result: AttachResult | null;
   try {
     // Cleared or replaced while the stores opened (an erase, another run): its first write
     // would bring it back, so nothing runs.
-    return await locked(() =>
+    result = await locked(() =>
       localStorage.getItem(ATTACH_KEY) === raw
         ? attach(run, mark.abandoned === true)
         : Promise.resolve(null),
@@ -546,4 +568,12 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
     local.close();
     account.close();
   }
+  // No resume will need the session: a refusal keeps its mark, so local Réglages shows it.
+  if (
+    ours &&
+    (result?.kind === "refused" ||
+      (result?.kind === "stopped" && !["offline", "failed"].includes(result.reason)))
+  )
+    await endAttachSession();
+  return result;
 }

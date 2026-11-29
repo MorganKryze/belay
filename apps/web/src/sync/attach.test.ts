@@ -456,6 +456,8 @@ describe("sending the local records into the account", () => {
     const server = instance();
     expect(await run(server.send)).toEqual({ kind: "busy" });
     expect(server.send).not.toHaveBeenCalled();
+    // The resume comes at the next launch, as « Termine ta séance d’abord » says.
+    expect(readAttach()).toMatchObject({ state: "offline", consent: CONSENT });
   });
 
   it("never replaces a value the account wrote later", async () => {
@@ -629,6 +631,117 @@ describe("the launch's resume", () => {
     return spy;
   };
 
+  const synced = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(([url]) => String(url).endsWith("/api/sync")).length;
+  const loggedOut = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(
+      ([url, init]) => String(url).endsWith("/auth/logout") && init?.method === "POST",
+    );
+  const forgetting = () => {
+    const forget = vi.fn(async () => {});
+    setNativeSession({ token: (o) => (o === X1 ? "t1" : null), forget });
+    return forget;
+  };
+  const answering = (sync: () => Response) => {
+    const spy = vi.fn(async (url: unknown, _init?: RequestInit) =>
+      String(url).endsWith("/auth/logout") ? new Response(null, { status: 204 }) : sync(),
+    );
+    vi.stubGlobal("fetch", spy);
+    return spy;
+  };
+
+  it("with no consent recorded, the launch ends the session: a bounded logout, the token forgotten", async () => {
+    await stopOffline();
+    closeBoth();
+    const mark: Partial<AttachMark> = { ...readAttach()! };
+    delete mark.consent;
+    localStorage.setItem("belay.attach", JSON.stringify(mark));
+    const forget = forgetting();
+    const spy = answering(() => new Response("{}", { status: 500 }));
+    expect(await resumeAttach()).toBeNull();
+    const logout = loggedOut(spy);
+    expect(logout).toHaveLength(1);
+    expect(logout[0]![1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(forget).toHaveBeenCalledOnce();
+    expect(synced(spy)).toBe(0);
+  });
+
+  it("a logout that never answers still lets the launch forget the token", async () => {
+    await stopOffline();
+    closeBoth();
+    const mark: Partial<AttachMark> = { ...readAttach()! };
+    delete mark.consent;
+    localStorage.setItem("belay.attach", JSON.stringify(mark));
+    const forget = forgetting();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    expect(await resumeAttach()).toBeNull();
+    expect(forget).toHaveBeenCalledOnce();
+  });
+
+  it("another instance stored since: its token is left alone and nothing goes to it", async () => {
+    await stopOffline();
+    closeBoth();
+    localStorage.setItem("belay.instance", "https://other.example");
+    const forget = vi.fn(async () => {});
+    setNativeSession({ token: () => "t2", forget });
+    const spy = fetched();
+    expect(await resumeAttach()).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+    expect(forget).not.toHaveBeenCalled();
+  });
+
+  for (const [reason, status, error] of [
+    ["consent", 403, "consent_required"],
+    ["expired", 401, undefined],
+  ] as const)
+    it(`a launch resume stopped for ${reason} ends the session and drops the mark`, async () => {
+      await stopOffline();
+      closeBoth();
+      const forget = forgetting();
+      const spy = answering(() => new Response(JSON.stringify({ error }), { status }));
+      expect(await resumeAttach()).toEqual({ kind: "stopped", reason });
+      expect(loggedOut(spy)).toHaveLength(1);
+      expect(forget).toHaveBeenCalledOnce();
+      expect(readAttach()).toBeNull();
+      local = await openAccountDb(LOCAL, { local: true });
+      account = await openAccountDb(USER);
+    });
+
+  it("a launch resume the server refuses ends the session, and keeps the mark for local Réglages", async () => {
+    await stopOffline();
+    closeBoth();
+    const forget = forgetting();
+    const spy = answering(() => {
+      return new Response(JSON.stringify(answer({ rejected: [{ index: 0, reason: "unknown" }] })), {
+        status: 200,
+      });
+    });
+    expect((await resumeAttach())?.kind).toBe("refused");
+    expect(loggedOut(spy)).toHaveLength(1);
+    expect(forget).toHaveBeenCalledOnce();
+    // The next opening of local Réglages shows the refused screen from this mark.
+    expect(readAttach()).toMatchObject({ state: "refused" });
+    local = await openAccountDb(LOCAL, { local: true });
+    account = await openAccountDb(USER);
+  });
+
+  it("an offline launch resume keeps the session for the next one", async () => {
+    await stopOffline();
+    closeBoth();
+    const forget = forgetting();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("offline"))),
+    );
+    expect(await resumeAttach()).toEqual({ kind: "stopped", reason: "offline" });
+    expect(forget).not.toHaveBeenCalled();
+    local = await openAccountDb(LOCAL, { local: true });
+    account = await openAccountDb(USER);
+  });
+
   it("after a 403 stop, a relaunch sends nothing and the mark is gone", async () => {
     await run(instance([() => ({ kind: "consent" })]).send);
     closeBoth();
@@ -690,7 +803,7 @@ describe("the launch's resume", () => {
       change();
       const spy = fetched();
       expect(await resumeAttach()).toBeNull();
-      expect(spy).not.toHaveBeenCalled();
+      expect(synced(spy)).toBe(0);
       expect(readAttach()).toBeNull();
       expect(await exists(ACCOUNT_STORE)).toBe(false);
     },
