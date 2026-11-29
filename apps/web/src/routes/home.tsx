@@ -17,7 +17,8 @@ import { TodaySession } from "@/components/today-session";
 import { TrendFigure } from "@/components/trend-figure";
 import { formatWeekday } from "@/lib/format";
 import { readHomeTrend, readRangePill } from "@/lib/home-trend";
-import { isNative, readInstance } from "@/lib/platform";
+import { readLocalId } from "@/lib/local-mode";
+import { isNative, offersLocalMode, readInstance } from "@/lib/platform";
 import { useToday } from "@/lib/today";
 import {
   type OpenAccount,
@@ -30,6 +31,8 @@ import { Pending } from "./fallbacks";
 
 // The iPhone app's first launch, before any instance is known; the browser never loads it.
 const InstanceSetup = lazyRouteComponent(() => import("@/native/instance-setup"), "InstanceSetup");
+// The Android app's first screen: local mode or a server.
+const Welcome = lazyRouteComponent(() => import("@/native/welcome"), "Welcome");
 // Its sign-in once the instance is known.
 const SignInStep = lazyRouteComponent(() => import("@/native/sign-in-step"), "SignInStep");
 
@@ -58,6 +61,15 @@ export function Home() {
   const account = useAccount();
 
   if (account.kind === "open") return <SignedInHome account={account} />;
+  if (offersLocalMode() && readInstance() === null) {
+    // A local account opening: the loader, never the first screen for a moment.
+    if (readLocalId() !== null) return <Pending title={false} />;
+    return (
+      <Suspense fallback={<Pending title={false} />}>
+        <Welcome />
+      </Suspense>
+    );
+  }
   if (isNative() && readInstance() === null) {
     return (
       <Suspense fallback={<Pending title={false} />}>

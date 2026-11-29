@@ -1055,6 +1055,16 @@
     "activity": {
       "done": "Every set done",
       "stale": "Open Belay to carry on"
+    },
+    "welcome": {
+      "title": "Welcome to Belay",
+      "question": "Where do you want to keep your data?",
+      "local": "Use locally",
+      "recommended": "Recommended",
+      "localStays": "Your data stays on this phone, nothing is sent.",
+      "localLater": "You can connect a server later without losing anything.",
+      "server": "Connect to a server",
+      "serverLine": "The Belay server someone hosts for you, or that you host yourself."
     }
   },
   "health": {

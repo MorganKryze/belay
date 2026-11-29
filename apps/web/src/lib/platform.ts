@@ -21,6 +21,9 @@ export const nativePlatform = (): "android" | null =>
     : null;
 
 // What a report names: "android" in the Android app, "web" everywhere else.
+// The Android app opens on local mode or a server; the iPhone's web build and a browser never do.
+export const offersLocalMode = (): boolean => nativePlatform() === "android";
+
 export const platformName = (): string => nativePlatform() ?? "web";
 
 const KEY = "belay.instance";

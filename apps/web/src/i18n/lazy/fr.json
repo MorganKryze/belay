@@ -1031,6 +1031,16 @@
     "outOfRange": "Saisis un poids entre {{min}} et {{max}} {{unit}}."
   },
   "native": {
+    "welcome": {
+      "title": "Bienvenue dans Belay",
+      "question": "Où veux-tu garder tes données\u202f?",
+      "local": "Utilisation locale",
+      "recommended": "Recommandé",
+      "localStays": "Tes données restent sur ce téléphone, rien n’est envoyé.",
+      "localLater": "Tu pourras connecter un serveur plus tard sans rien perdre.",
+      "server": "Connecter à un serveur",
+      "serverLine": "Le serveur Belay que quelqu’un héberge pour toi, ou que tu héberges toi-même."
+    },
     "instance": {
       "title": "Ton instance",
       "intro": "Le serveur Belay que quelqu’un héberge pour toi, ou que tu héberges toi-même. Entre son adresse.",
