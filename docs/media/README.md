@@ -1,51 +1,77 @@
 # The README's pictures
 
-Every file in this folder is generated. Nothing here is a real person's data:
-the account is called "Demo", and its ten weeks of sessions, weigh-ins, steps,
-climbing and intake are invented in
-[`apps/web/demo/data.ts`](../../apps/web/demo/data.ts).
+Every file in this folder is generated, by two scripts. Nothing here is a real
+person's data: both accounts are called "Demo", and their figures are made up.
 
-## Regenerate them
+| Command                 | Needs                                         | Writes                                             |
+| ----------------------- | --------------------------------------------- | -------------------------------------------------- |
+| `pnpm demo:capture:ios` | Xcode 27.2 or later, ffmpeg, `pnpm install`   | `iphone-*`, then `hero-*` and `social-preview.png` |
+| `pnpm demo:capture`     | `pnpm install`, Playwright's Chromium, ffmpeg | `web-*`, then `hero-*` and `social-preview.png`    |
+
+The hero and the social preview are drawn by
+[`apps/web/demo/compose.ts`](../../apps/web/demo/compose.ts) from both sets: the
+iPhone in front, the web app behind. Each script ends with it; it leaves them
+as they are while one set is missing.
+
+## The iPhone
 
 ```bash
-pnpm install
+pnpm demo:capture:ios
+```
+
+[`scripts/demo-capture-ios.sh`](../../scripts/demo-capture-ios.sh) creates a
+simulator of its own (`belay-demo`, an iPhone 17 Pro; `BELAY_DEMO_DEVICE`
+changes it), builds the app and its UI tests, and runs only
+[`DemoCaptureTests`](../../apps/apple/BelayUITests/DemoCaptureTests.swift) with
+`BELAY_DEMO_CAPTURE=1`. Without that variable each of its tests skips, so the
+regular UI runs never take pictures. It waits while another `xcodebuild` runs
+or the 1-minute load is 12 or more (`BELAY_LOAD_GATE`), builds niced, and
+deletes its simulator at the end.
+
+The app runs on its `demo` debug fixture (in
+[`Fixture.swift`](../../apps/apple/Belay/Debug/Fixture.swift)): twelve weeks of
+sessions, five weeks of weigh-ins, a waist, intake, supplements, a climb and
+steps, in French, its clock on Wednesday 7 October 2026, 17:30. The session
+pictures come from the `workSet` fixture (warm-ups done, the first work set
+logged, its rest running) and the summary from `finished`.
+
+| File                                                                 | What it shows                                                                            |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `iphone-{home,program,history,body,tools,settings}-{light,dark}.png` | Accueil, the program, the history, Corps, Outils, Réglages.                              |
+| `iphone-session-{light,dark}.png`                                    | A session in progress, the rest timer running.                                           |
+| `iphone-summary-{light,dark}.png`                                    | The summary of a finished session.                                                       |
+| `iphone-{home,session}-large.png`                                    | Accueil and the session at a large accessibility text size, in light.                    |
+| `iphone-clip.{gif,mp4}`                                              | The simulator's screen recorded during a scripted session: open it, log a set, the rest. |
+
+Screenshots are taken at 3× and saved at 1.5× (603 px wide) in 256 colours, to
+keep the repository light.
+
+## The web
+
+```bash
 pnpm --filter @belay/web exec playwright install chromium   # once
 pnpm demo:capture
 ```
 
 It builds the web app, serves it on port 4183 (`DEMO_PORT` changes it), and
 drives it with Playwright behind the e2e suite's fake server: no instance, no
-network, no account. The clock stands on Wednesday 7 October 2026, 6 p.m. in
-Paris, so two runs draw the same pictures. The clips need `ffmpeg` on the
-`PATH`. A full run takes about a minute.
+network. The account's ten weeks of sessions, weigh-ins, steps, climbing and
+intake are invented in [`apps/web/demo/data.ts`](../../apps/web/demo/data.ts),
+and the clock stands on Wednesday 7 October 2026, 6 p.m. in Paris, so two runs
+draw the same pictures. The spec lives in `apps/web/demo/` with its own
+Playwright config; the e2e suite reads `apps/web/e2e/` only and never runs it.
 
-The spec lives in `apps/web/demo/`, with its own Playwright config; the e2e
-suite reads `apps/web/e2e/` only and never runs it.
+| File                                       | What it shows                                                        |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| `web-{home,body,program}-{light,dark}.png` | Home, Body and the program editor on a 1440 × 900 screen, at 1.5×.   |
+| `web-clip.{gif,mp4}`                       | A weigh-in typed on the home page, then the Body page and its trend. |
 
-## What it writes
+## Both
 
-| File                                                                | What it shows                                                                   |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `phone-{home,sessions,session,summary,body,tools}-{light,dark}.png` | The key screens on a 390 × 844 phone, at 2×.                                    |
-| `desktop-{home,body,program}-{light,dark}.png`                      | Home, Body and the program editor on a 1440 × 900 screen, at 1.5×.              |
-| `clip-session.{gif,mp4}`                                            | A session in progress: open it from the home page, log a set, the rest starts.  |
-| `clip-weigh-in.{gif,mp4}`                                           | A weigh-in typed on the home page, then the Body page and its trend.            |
-| `hero-{light,dark}.png`                                             | The README's hero: the computer's home page with the phone's session in front.  |
-| `social-preview.png`                                                | 1280 × 640, for the repository's social preview (Settings › General on GitHub). |
+| File                    | What it shows                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------------- |
+| `hero-{light,dark}.png` | The README's hero: two iPhones in front of the web app's home page.                |
+| `social-preview.png`    | 1280 × 640, iPhone only, for the repository's social preview (Settings › General). |
 
 The GIFs are what the README shows, since GitHub plays no video from a
 repository path; the MP4s are for sharing elsewhere.
-
-## The iPhone, optionally
-
-```bash
-xcrun simctl boot "iPhone 17"   # any installed iPhone simulator
-pnpm demo:capture:ios
-```
-
-[`scripts/demo-capture-ios.sh`](../../scripts/demo-capture-ios.sh) builds the
-native app for the simulator, launches it on its debug fixture accounts
-(`weeks`, `trend`, `workSet`; made-up people, no server) in light and dark,
-and writes `ios-<fixture>-<light|dark>.png` and a short `ios-clip.mp4`. The
-simulator cannot tap, so it captures the screen each fixture opens on. It
-needs Xcode and a booted simulator that nothing else is using.
