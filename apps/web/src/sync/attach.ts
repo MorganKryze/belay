@@ -4,6 +4,7 @@ import {
   changesFromRows,
   type Counts,
   countsOf,
+  type ExportRows,
   type Overlap,
   sidedOverlaps,
 } from "@belay/shared/sync/export/changes";
@@ -79,9 +80,95 @@ export async function recordAttachConsent(
 // reach the account, and each value both sides hold, with the side the sync's merge keeps.
 export type AttachPlan = {
   counts: Counts;
+  // What the account already holds, counted the same way.
+  accountCounts: Counts;
   changes: number;
-  overlaps: (Overlap & { kept: "local" | "account" })[];
+  overlaps: (Overlap & {
+    kept: "local" | "account";
+    local: unknown;
+    account: unknown;
+    label: Label;
+  })[];
 };
+
+// What names a record to a person: its kind and what tells it apart (a day, a name, a set's
+// exercise and number), never its id.
+export type Label = {
+  kind: string;
+  date?: string;
+  name?: string;
+  code?: string;
+  exerciseId?: string;
+  n?: number;
+};
+
+// A change's kind, as the rows name their lists.
+const ROWS_OF: Record<string, keyof ExportRows> = {
+  weight: "weights",
+  measure: "measures",
+  intake: "intake",
+  steps: "steps",
+  profile: "profile",
+  supplement: "supplements",
+  supplementLog: "supplementLogs",
+  annotation: "annotations",
+  program: "programs",
+  programSession: "programSessions",
+  programSlot: "programSlots",
+  activity: "activities",
+  workout: "workouts",
+  set: "sets",
+};
+
+const listOf = (rows: ExportRows, kind: keyof ExportRows) => {
+  const v: unknown = rows[kind];
+  return (Array.isArray(v) ? v : v ? [v] : []) as Record<string, unknown>[];
+};
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+const find = (rows: ExportRows, kind: keyof ExportRows, key: string) =>
+  listOf(rows, kind).find((r) =>
+    kind === "supplementLogs"
+      ? `${str(r.supplementId)}/${str(r.date)}` === key
+      : (r.id ?? r.date) === key,
+  );
+
+// `kind`: a change's kind (a refused change) or a list's (an overlap).
+export function labelOf(rows: ExportRows, kind: string, key: string): Label {
+  const list = ROWS_OF[kind] ?? (kind as keyof ExportRows);
+  const row = list in rows ? find(rows, list, key) : undefined;
+  const day = (v: unknown) => str(v)?.slice(0, 10);
+  const shown = (l: Label) =>
+    Object.fromEntries(Object.entries(l).filter(([, v]) => v !== undefined)) as Label;
+  if (list === "sets") {
+    const workout = row && find(rows, "workouts", str(row.workoutId) ?? "");
+    return shown({
+      kind: "sets",
+      exerciseId: str(row?.exerciseId),
+      n: typeof row?.position === "number" ? row.position + 1 : undefined,
+      date: day(workout?.startedAt),
+    });
+  }
+  if (list === "workouts")
+    return shown({
+      kind: list,
+      code: str(row?.sessionCode),
+      name: str(row?.sessionName),
+      date: day(row?.startedAt),
+    });
+  if (list === "supplementLogs") {
+    const [id = "", date] = key.split("/");
+    return shown({ kind: list, name: str(find(rows, "supplements", id)?.name), date });
+  }
+  if (list === "programSlots" || list === "programSessions") {
+    const program = row && find(rows, "programs", str(row.programId) ?? "");
+    return shown({ kind: "programs", name: str(row?.name) ?? str(program?.name) });
+  }
+  return shown({
+    kind: list,
+    name: str(row?.name),
+    date: day(row?.date) ?? day(key.match(/^\d{4}-\d\d-\d\d$/)?.[0]),
+  });
+}
 
 // Reads only: nothing is written into either store, nothing is sent. The account's store has
 // been pulled whole before (`pullAccount`), so its overlaps are the server's.
@@ -91,12 +178,22 @@ export async function planAttach(local: AccountDb, account: AccountDb): Promise<
   const { written } = await importChanges(account, changesFromRows(mine, now), { dry: true });
   return {
     counts: countsOf(mine),
+    accountCounts: countsOf(theirs),
     changes: written,
     overlaps: sidedOverlaps(theirs, mine, now).map((o) => ({
       ...o,
       kept: o.kept === "incoming" ? "local" : "account",
+      local: find(mine, o.kind, o.key)?.[o.field],
+      account: find(theirs, o.kind, o.key)?.[o.field],
+      label: labelOf(mine, o.kind, o.key),
     })),
   };
+}
+
+// The rows of a local store, to name the changes the server refused.
+export async function labelsOf(local: AccountDb, refused: RefusedKey[]): Promise<Label[]> {
+  const rows = await readExportRows(local);
+  return refused.map((r) => labelOf(rows, r.kind, r.key));
 }
 
 // A server answering hasMore forever: the pull stops and a later run resumes it; a launch's
@@ -167,6 +264,8 @@ export type Run = {
   send?: Send;
   rounds?: number;
   seal?: () => Promise<() => void>;
+  // Each acknowledged batch: the changes sent so far, out of this pass's.
+  progress?: (sent: number, total: number) => void;
 };
 
 // The person said « Envoyer ».
@@ -178,6 +277,21 @@ export function runAttach(run: Run): Promise<AttachResult> {
 // and the finish goes on. A change refused for the first time, or written since, still holds it.
 export function abandonRefused(run: Run): Promise<AttachResult> {
   return locked(() => attach(run, true));
+}
+
+// The session the sign-in opened on the instance, ended there, best-effort: the caller forgets
+// the token either way. The answer's sign-out address is the browser's business, not the app's.
+export async function logoutAttach(): Promise<void> {
+  try {
+    // The server's cross-site guard reads a POST with no type as a form; the app's is JSON.
+    await attachFetch("/auth/logout", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+  } catch {
+    // Unreached: the token still goes.
+  }
 }
 
 // « Pas maintenant », or a preview left: no mark, and the store the preview pulled goes.
@@ -235,6 +349,7 @@ async function attach(
     send = attachSend,
     rounds = MAX_ROUNDS,
     seal = noSeal,
+    progress,
   }: Run,
   abandoning: boolean,
 ): Promise<AttachResult> {
@@ -275,7 +390,7 @@ async function attach(
     const rows = await readExportRows(local);
     const sent = await sendAll(
       changesFromRows(rows, new Date().toISOString()),
-      { userId, origin, cursor: await readCursor(account), send },
+      { userId, origin, cursor: await readCursor(account), send, progress },
       mark.batchSize,
       (batchSize) => {
         mark = { ...mark, batchSize };
@@ -341,7 +456,13 @@ function refusedKey(change: Change, reason: string): RefusedKey {
 // the mark names, or not at all: another one drops the attach.
 async function sendAll(
   changes: Change[],
-  to: { userId: string; origin: string; cursor: string; send: Send },
+  to: {
+    userId: string;
+    origin: string;
+    cursor: string;
+    send: Send;
+    progress?: (sent: number, total: number) => void;
+  },
   batchSize: number,
   halved: (batchSize: number) => void,
 ): Promise<RefusedKey[] | Refusal> {
@@ -372,6 +493,7 @@ async function sendAll(
     }
     cursor = result.response.cursor;
     at += batch.length;
+    to.progress?.(at, changes.length);
   }
   return refused;
 }

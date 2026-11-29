@@ -179,8 +179,22 @@ describe("a local store", () => {
     expect(call().headers.get("Authorization")).toBe("Bearer tok-1");
   });
 
-  it("lets an attach reach exactly the sync, identity and consent routes", () => {
-    expect([...ATTACH_PATHS].sort()).toEqual(["/api/consent", "/api/me", "/api/sync"]);
+  it("lets an attach reach exactly the sync, identity, consent and sign-out routes", () => {
+    expect([...ATTACH_PATHS].sort()).toEqual([
+      "/api/consent",
+      "/api/me",
+      "/api/sync",
+      "/auth/logout",
+    ]);
+  });
+
+  it("ends the instance's session only with a POST", async () => {
+    await expect(attachFetch("/auth/logout", {})).rejects.toThrow("not an attach route");
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValue(Response.json({ redirectTo: "https://idp.example/logout" }));
+    await attachFetch("/auth/logout", { method: "POST" });
+    expect(call().url).toBe(`${ORIGIN}/auth/logout`);
+    expect(call().headers.get("Authorization")).toBe("Bearer tok-1");
   });
 
   it("refuses any other route an attach asks for, before any request", async () => {

@@ -87,12 +87,16 @@ export function apiFetch(path: string, init: RequestInit = {}): Promise<Response
 }
 
 // The one exception to the local refusal, for an attach the person started: its identity
-// (`/api/me`), the consent the server records (`/api/consent`) and its batches (`/api/sync`),
+// (`/api/me`), the consent the server records (`/api/consent`), its batches (`/api/sync`) and
+// the end of the session it opened (`/auth/logout`, POST only),
 // and only those, while the store is still local. Imported by the attach's code only.
-export const ATTACH_PATHS = ["/api/sync", "/api/me", "/api/consent"] as const;
+export const ATTACH_PATHS = ["/api/sync", "/api/me", "/api/consent", "/auth/logout"] as const;
 export type AttachPath = (typeof ATTACH_PATHS)[number];
 export function attachFetch(path: AttachPath, init: RequestInit = {}): Promise<Response> {
-  if (!(ATTACH_PATHS as readonly string[]).includes(path))
+  if (
+    !(ATTACH_PATHS as readonly string[]).includes(path) ||
+    (path === "/auth/logout" && init.method !== "POST")
+  )
     return Promise.reject(new Error("not an attach route"));
   return serverFetch(path, init);
 }

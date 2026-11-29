@@ -14,6 +14,7 @@ import {
   cancelAttach,
   moveHealthState,
   openPreview,
+  labelOf,
   planAttach,
   pullAccount,
   resumeAttach,
@@ -151,6 +152,55 @@ describe("the attach's preview", () => {
         expect.objectContaining({ kind: "steps", key: "2026-11-20", kept: "local" }),
       ]),
     );
+  });
+});
+
+describe("what the preview and the refused list say", () => {
+  it("counts the account's side too, and gives each overlap its values and its label", async () => {
+    await recordChanges(account, [
+      { kind: "weight", date: "2026-11-20", weightKg: 79.9, at: T(50) },
+      { kind: "weight", date: "2026-11-02", weightKg: 82, at: T(50) },
+    ]);
+    const plan = await planAttach(local, account);
+    expect(plan.accountCounts).toMatchObject({ weighIns: 2, sessions: 0 });
+    expect(plan.overlaps).toContainEqual(
+      expect.objectContaining({
+        kind: "weights",
+        local: 80.4,
+        account: 79.9,
+        label: { kind: "weights", date: "2026-11-20" },
+      }),
+    );
+  });
+
+  it("labels a refused set by its exercise, its number and its session's day", async () => {
+    const rows = await readExportRows(local);
+    expect(labelOf(rows, "set", SET1)).toEqual({
+      kind: "sets",
+      exerciseId: PLAN[0]!.exerciseId,
+      n: 4,
+      date: T(30).slice(0, 10),
+    });
+    expect(labelOf(rows, "workout", W)).toMatchObject({
+      kind: "workouts",
+      code: "A",
+      date: T(30).slice(0, 10),
+    });
+    expect(labelOf(rows, "supplement", SUP)).toEqual({ kind: "supplements", name: "Créatine" });
+    expect(labelOf(rows, "weight", "2026-11-19")).toEqual({ kind: "weights", date: "2026-11-19" });
+  });
+
+  it("tells each acknowledged batch, out of every change to send", async () => {
+    const seen: [number, number][] = [];
+    for (let d = 0; d < 520; d++) {
+      const date = new Date(Date.UTC(2024, 0, 1 + d)).toISOString().slice(0, 10);
+      await recordChanges(local, [{ kind: "weight", date, weightKg: 80, at: T(0) }]);
+    }
+    const server = echoing();
+    await run(server.send, { progress: (n, total) => seen.push([n, total]) });
+    expect(seen.length).toBeGreaterThan(1);
+    const total = seen[0]![1];
+    expect(seen.at(-1)).toEqual([total, total]);
   });
 });
 
