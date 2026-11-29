@@ -163,3 +163,21 @@ export function sweepLocal(): Promise<void> {
     }),
   );
 }
+
+// After an attach the server acknowledged whole: the local store goes, and with it only what was
+// the local account's own (its id and the tools' memory). The instance, its token and the
+// consent stay: they are the account's now. The mark is written cleaned, so no sweep ever runs
+// an erase's cleanup on it; a delete refused or held back is retried by the next launch's sweep.
+export async function forgetAttached(id: string): Promise<void> {
+  await underEraseLock(async () => {
+    if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
+    localStorage.removeItem(TOOL_STATE_KEY);
+    writeMarks([...readMarks().filter((m) => m.id !== id), { id, cleaned: true }]);
+    await removeMarked(id).catch((error: unknown) => {
+      console.error(
+        "local: delete not finished:",
+        error instanceof Error ? error.message : "unknown",
+      );
+    });
+  });
+}

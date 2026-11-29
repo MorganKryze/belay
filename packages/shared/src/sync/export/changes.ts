@@ -431,6 +431,23 @@ export function overlapCount(
   return { count: values.length, values };
 }
 
+// Each value both sides hold with other contents, and the one the sync's merge keeps: the later
+// write, the side already there on a tie (nothing older overwrites newer).
+export type SidedOverlap = Overlap & { kept: "here" | "incoming" };
+export function sidedOverlaps(here: ExportRows, incoming: ExportRows): SidedOverlap[] {
+  const row = (rows: ExportRows, { kind, key }: Overlap) => {
+    const v: unknown = rows[kind];
+    const list = (Array.isArray(v) ? v : v ? [v] : []) as Record<string, unknown>[];
+    return list.find((r) => keyOf(kind, r) === key) ?? {};
+  };
+  return overlapCount(here, incoming).values.map((o) => {
+    const [mine, theirs] = [row(here, o), row(incoming, o)];
+    const time = timeKey(theirs, o.field) ?? timeKey(mine, o.field);
+    const at = (r: Record<string, unknown>) => (time ? ((r[time] as string | null) ?? "") : "");
+    return { ...o, kept: at(theirs) > at(mine) ? "incoming" : "here" };
+  });
+}
+
 export type Counts = Record<
   | "sessions"
   | "sets"

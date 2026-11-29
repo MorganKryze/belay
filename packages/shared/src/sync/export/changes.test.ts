@@ -4,7 +4,7 @@ import { DEFAULT_SCHEDULE, SEED, seedId } from "../../training/stored-program";
 import { mergeFields } from "../merge";
 import { type Change, ChangeSchema } from "../schema";
 import { isValidChange } from "../valid";
-import { changesFromRows, countsOf, type ExportRows, overlapCount } from "./changes";
+import { changesFromRows, countsOf, type ExportRows, overlapCount, sidedOverlaps } from "./changes";
 
 const T = (m: number) => new Date(Date.UTC(2026, 10, 20, 7, m)).toISOString();
 const EXPORTED = new Date(Date.UTC(2026, 10, 26, 9, 0)).toISOString();
@@ -508,5 +508,21 @@ describe("the values an import would meet on both sides", () => {
       supplements: 1,
       programs: 1,
     });
+  });
+});
+
+describe("the values both sides hold", () => {
+  it("keeps the later write, and the side already there on a tie", () => {
+    const at = (d: number) => `2026-11-${d}T07:00:00.000Z`;
+    const here = { ...empty(), weights: [{ date: "2026-11-20", weightKg: 80, at: at(21) }] };
+    here.steps = [{ date: "2026-11-20", steps: 8000, stepsAt: at(20) }];
+    const incoming = { ...empty(), weights: [{ date: "2026-11-20", weightKg: 81, at: at(19) }] };
+    incoming.steps = [{ date: "2026-11-20", steps: 9400, stepsAt: at(22) }];
+    expect(sidedOverlaps(here, incoming)).toEqual([
+      expect.objectContaining({ kind: "weights", kept: "here" }),
+      expect.objectContaining({ kind: "steps", kept: "incoming" }),
+    ]);
+    const tie = { ...empty(), weights: [{ date: "2026-11-20", weightKg: 81, at: at(21) }] };
+    expect(sidedOverlaps(here, tie)).toEqual([expect.objectContaining({ kept: "here" })]);
   });
 });

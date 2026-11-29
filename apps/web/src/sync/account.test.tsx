@@ -593,3 +593,45 @@ describe("signing out", () => {
     await waitFor(() => expect(readLastUser()).toEqual(ADA));
   });
 });
+
+describe("attaching the local records at launch", () => {
+  async function localWeighIn(id: string) {
+    const db = await openAccountDb(id, { local: true });
+    await recordChange(db, {
+      kind: "weight",
+      date: "2026-10-07",
+      weightKg: 79.8,
+      at: "2026-10-07T06:30:00.000Z",
+    });
+    db.close();
+  }
+
+  it("never sends a local record on its own, with an instance and a session kept but no attach started", async () => {
+    await localWeighIn("local-1");
+    localStorage.setItem("belay.localId", "local-1");
+    localStorage.setItem("belay.instance", "https://belay.example");
+    writeLastUser(ADA);
+    const api = fakeApi({ me: ADA });
+    mount();
+    expect(await screen.findByText(": 1 weigh-ins")).toBeTruthy();
+    await sleep(50);
+    expect(api.requests).toEqual([]);
+    expect(api.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("resumes an attach a stop cut short, then opens the account with the records", async () => {
+    await localWeighIn("local-1");
+    localStorage.setItem("belay.localId", "local-1");
+    localStorage.setItem(
+      "belay.attach",
+      JSON.stringify({ local: "local-1", account: ADA.id, most: 500 }),
+    );
+    writeLastUser(ADA);
+    const api = fakeApi({ me: ADA });
+    mount();
+    expect(await screen.findByText("Ada: 1 weigh-ins")).toBeTruthy();
+    expect(api.requests.flatMap((r) => r.changes)).toHaveLength(1);
+    expect(localStorage.getItem("belay.localId")).toBeNull();
+    expect(localStorage.getItem("belay.attach")).toBeNull();
+  });
+});

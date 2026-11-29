@@ -80,9 +80,14 @@ export function apiUrl(path: string): string {
 // fetch for the server's own routes. In a browser: same origin, with the cookie, as always. In
 // the app: the stored instance, the token in an Authorization header, never a cookie; with no
 // instance stored nothing leaves the device.
-export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+// `attaching`: the one exception, an attach the person confirmed, sent while the store is local.
+export function apiFetch(
+  path: string,
+  init: RequestInit = {},
+  { attaching = false }: { attaching?: boolean } = {},
+): Promise<Response> {
   // A local account asks no server anything, whatever address or cookie is still around.
-  if (readLocalId() !== null) return Promise.reject(new Error("local mode"));
+  if (!attaching && readLocalId() !== null) return Promise.reject(new Error("local mode"));
   if (!isNative()) return fetch(path, { ...init, credentials: "same-origin" });
   const origin = readInstance();
   if (origin === null) return Promise.reject(new Error("no instance address yet"));

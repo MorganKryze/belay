@@ -47,3 +47,22 @@ export const tokenForgetPending = (): boolean => {
 };
 export const markTokenForget = (): void => localStorage.setItem(TOKEN_FORGET_KEY, "1");
 export const clearTokenForget = (): void => localStorage.removeItem(TOKEN_FORGET_KEY);
+
+// An attach the person confirmed: the local store going into an account. Written before the first
+// send and dropped once the local store is gone, so a launch in between resumes it. `most`: the
+// batch size a 413 brought it down to. `sent`: every batch acknowledged, only the erase left.
+export const ATTACH_KEY = "belay.attach";
+export type AttachMark = { local: string; account: string; most: number; sent?: true };
+export function readAttach(): AttachMark | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(ATTACH_KEY) ?? "null") as Partial<AttachMark> | null;
+    if (typeof v?.local !== "string" || typeof v.account !== "string") return null;
+    const most = typeof v.most === "number" && v.most >= 1 ? Math.floor(v.most) : 500;
+    return { local: v.local, account: v.account, most, ...(v.sent === true && { sent: true }) };
+  } catch {
+    return null;
+  }
+}
+export const writeAttach = (mark: AttachMark): void =>
+  localStorage.setItem(ATTACH_KEY, JSON.stringify(mark));
+export const clearAttach = (): void => localStorage.removeItem(ATTACH_KEY);

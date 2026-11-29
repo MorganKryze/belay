@@ -46,7 +46,7 @@ import {
 import { contractCheck, nativeSession } from "@/lib/platform";
 import { createSyncEngine, type SyncEngine } from "./engine";
 import { clearLastUser, type LastUser, readLastUser, writeLastUser } from "./last-user";
-import { LOCAL_ERASING_KEY, readLocalId } from "@/lib/local-mode";
+import { LOCAL_ERASING_KEY, readAttach, readLocalId } from "@/lib/local-mode";
 
 // erase: after the server's own 204 or 410 for this account's deletion, every tab drops its copy.
 // local: the device's own account, on no instance; its engine never sends.
@@ -131,7 +131,8 @@ async function forgetDeviceLeftovers(): Promise<void> {
 export function AccountProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   // Read once per launch: a local account asks no server who is signed in.
-  const [localId] = useState(readLocalId);
+  // Read again after a resumed attach, which drops the local id once it is done.
+  const [localId, setLocalId] = useState(readLocalId);
   // "always": offline, the request fails at once and the last account opens from the device.
   // Finishes a local erase a kill or a refused delete cut short, before any store opens and
   // before any server is asked who is signed in; a store never marked for erasing stays.
@@ -145,11 +146,23 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         return false;
       }
     })();
-    (marked ? import("./local-account").then((m) => m.sweepLocal()) : Promise.resolve())
+    const sweep = marked
+      ? import("./local-account").then((m) => m.sweepLocal())
+      : Promise.resolve();
+    sweep
       .catch((error: unknown) => {
         console.error("account: sweep failed:", error instanceof Error ? error.name : "unknown");
       })
-      .finally(() => setSwept(true));
+      // An attach the person confirmed and a stop cut short goes on before any store opens; its
+      // code loads only then. No mark, nothing is ever sent from the local store.
+      .then(() => (readAttach() ? import("./attach").then((m) => m.resumeAttach()) : null))
+      .catch((error: unknown) => {
+        console.error("account: attach failed:", error instanceof Error ? error.name : "unknown");
+      })
+      .finally(() => {
+        setLocalId(readLocalId());
+        setSwept(true);
+      });
   }, []);
   const me = useQuery({
     queryKey: ["me"],
