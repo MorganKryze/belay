@@ -5,6 +5,8 @@ import XCTest
 /// which `scripts/demo-capture-ios.sh` exports into docs/media/. It runs only with
 /// `BELAY_DEMO_CAPTURE=1` in the runner's environment (`TEST_RUNNER_BELAY_DEMO_CAPTURE=1` through
 /// xcodebuild); anywhere else every method skips, so a full run of the suite takes no pictures.
+/// The capture script sets the simulator's appearance before each run: `XCUIDevice` alone leaves
+/// the app light.
 @MainActor
 final class DemoCaptureTests: XCTestCase {
     /// Wednesday 7 October 2026, 17:30, the clock the web pictures stand on too.
@@ -17,12 +19,13 @@ final class DemoCaptureTests: XCTestCase {
         }
     }
 
+    /// The demo account stands on the clock above; the session fixtures keep the phone's, so the
+    /// rest counts down as it does in a hand.
     private func launch(_ fixture: String, _ appearance: XCUIDevice.Appearance, extra: [String] = []) -> XCUIApplication {
         XCUIDevice.shared.appearance = appearance
         let app = XCUIApplication()
-        app.launchArguments =
-            ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture, "-BelayNow", Self.now]
-            + extra
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture] + extra
+        if fixture == "demo" { app.launchArguments += ["-BelayNow", Self.now] }
         app.launchFixture()
         return app
     }
@@ -132,8 +135,8 @@ final class DemoCaptureTests: XCTestCase {
     func testClip() throws {
         try gate()
         let app = launch("workSet", .light)
-        Thread.sleep(forTimeInterval: 1.5)
         openCover(app)
+        mark("start")
         Thread.sleep(forTimeInterval: 1.5)
         let log = element(app, "log-set")
         XCTAssertTrue(log.waitForExistence(timeout: 5), "a work set is due")
@@ -143,5 +146,20 @@ final class DemoCaptureTests: XCTestCase {
         let skip = element(app, "skip-rest")
         if skip.exists { skip.tapFootButton() }
         Thread.sleep(forTimeInterval: 2)
+        mark("end")
+    }
+
+    /// Appends `<label> <seconds since 1970>` to the file `BELAY_DEMO_MARKS` names, so the script
+    /// cuts its recording to the moments between the cover opening and the clip's end.
+    private func mark(_ label: String) {
+        guard let path = ProcessInfo.processInfo.environment["BELAY_DEMO_MARKS"] else { return }
+        let line = "\(label) \(Date.now.timeIntervalSince1970)\n"
+        if let handle = FileHandle(forWritingAtPath: path) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            FileManager.default.createFile(atPath: path, contents: Data(line.utf8))
+        }
     }
 }

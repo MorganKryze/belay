@@ -1164,7 +1164,9 @@ private nonisolated struct FixtureClient: HTTPClient {
         case "/api/me" where refusesMe:
             answer = "{}"
             status = 401
-        case "/api/me": answer = #"{"id":"\#(Fixture.userId)","displayName":"Ada","media":true}"#
+        case "/api/me":
+            let name = UserDefaults.standard.string(forKey: "BelayFixture") == "demo" ? "Demo" : "Ada"
+            answer = #"{"id":"\#(Fixture.userId)","displayName":"\#(name)","media":true}"#
         case "/auth/logout": answer = "{}"
         default: throw URLError(.notConnectedToInternet)
         }

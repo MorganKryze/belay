@@ -63,40 +63,62 @@ capture() { # result bundle, then the tests to run
 }
 
 echo "taking the screenshots"
-capture "$WORK/shots.xcresult" testLight testDark testLargeText
-xcrun xcresulttool export attachments --path "$WORK/shots.xcresult" --output-path "$WORK/attachments"
-mkdir -p "$OUT"
+# The appearance is the simulator's own: set from here, the app follows it.
+xcrun simctl ui "$UDID" appearance light
+capture "$WORK/light.xcresult" testLight testLargeText
+xcrun simctl ui "$UDID" appearance dark
+capture "$WORK/dark.xcresult" testDark
+xcrun simctl ui "$UDID" appearance light
+mkdir -p "$OUT" "$WORK/attachments"
+for result in light dark; do
+  xcrun xcresulttool export attachments --path "$WORK/$result.xcresult" --output-path "$WORK/attachments/$result"
+done
 # The manifest maps each exported file to the attachment's name, followed by an index and an id.
 python3 - "$WORK/attachments" "$OUT" <<'PY'
 import json, os, re, shutil, subprocess, sys
-src, out = sys.argv[1], sys.argv[2]
-for test in json.load(open(os.path.join(src, "manifest.json"))):
+root, out = sys.argv[1], sys.argv[2]
+for src, test in [(os.path.join(root, d), t) for d in sorted(os.listdir(root))
+                  for t in json.load(open(os.path.join(root, d, "manifest.json")))]:
     for a in test.get("attachments", []):
         m = re.match(r"(iphone-[a-z]+-(?:light|dark|large))", a.get("suggestedHumanReadableName", ""))
         if not m:
             continue
         target = os.path.join(out, m.group(1) + ".png")
         shutil.copyfile(os.path.join(src, a["exportedFileName"]), target)
-        # 3x is more than a README needs: 2x keeps it sharp at a third of the weight.
-        subprocess.run(["sips", "--resampleWidth", "804", target], check=True, capture_output=True)
+        # 3x is more than a README needs: 1.5x in 256 colours stays sharp at a tenth of the weight.
+        subprocess.run(["sips", "--resampleWidth", "603", target], check=True, capture_output=True)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", target, "-vf",
+                        "split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a",
+                        target + ".tmp.png"], check=True)
+        os.replace(target + ".tmp.png", target)
         print("  " + os.path.basename(target))
 PY
 
 echo "recording the clip"
 raw="$WORK/clip.mov"
+marks="$WORK/marks.txt"
 xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$raw" >/dev/null 2>&1 &
 recorder=$!
+began="$(python3 -c 'import time; print(time.time())')"
 sleep 2
-capture "$WORK/clip.xcresult" testClip
+TEST_RUNNER_BELAY_DEMO_MARKS="$marks" capture "$WORK/clip.xcresult" testClip
 kill -INT "$recorder"
 wait "$recorder" || true
-# The test's launch and its first seconds are cut; what is left is the cover, a set, the rest.
-CUT="${BELAY_CLIP_CUT:-6}"
-ffmpeg -y -v error -ss "$CUT" -i "$raw" -vf "scale=390:-2,fps=24" -c:v libx264 -preset slow -crf 27 \
+# The test marks when the cover opens and when it is done: the clip keeps that stretch only.
+read -r from length < <(python3 - "$marks" "$began" <<'PY'
+import sys
+marks = dict(line.split() for line in open(sys.argv[1]))
+began = float(sys.argv[2])
+start = float(marks["start"]) - began - 0.3
+print(f"{max(start, 0):.2f} {float(marks['end']) - float(marks['start']) + 0.3:.2f}")
+PY
+)
+cut=(-ss "$from" -t "$length" -i "$raw")
+ffmpeg -y -v error "${cut[@]}" -vf "scale=390:-2,fps=24" -c:v libx264 -preset slow -crf 27 \
   -pix_fmt yuv420p -movflags +faststart -an "$OUT/iphone-clip.mp4"
-ffmpeg -y -v error -ss "$CUT" -i "$raw" -vf "fps=10,scale=300:-1:flags=lanczos,palettegen=stats_mode=diff" \
+ffmpeg -y -v error "${cut[@]}" -vf "fps=10,scale=300:-1:flags=lanczos,palettegen=stats_mode=diff" \
   "$WORK/palette.png"
-ffmpeg -y -v error -ss "$CUT" -i "$raw" -i "$WORK/palette.png" -lavfi \
+ffmpeg -y -v error "${cut[@]}" -i "$WORK/palette.png" -lavfi \
   "fps=10,scale=300:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
   "$OUT/iphone-clip.gif"
 echo "  iphone-clip.gif, iphone-clip.mp4"
