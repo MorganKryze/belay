@@ -18,8 +18,6 @@ import {
 import { type AccountDb, applyServer, openAccountDb, readCursor, readOutbox } from "./db";
 import { importChanges, readExportRows } from "./db-export";
 import type { SendResult } from "./engine";
-import { forgetAttached } from "./local-account";
-import { postSync } from "./transport";
 
 // The attach: this device's local records sent into the account just signed in, once the person
 // has seen what goes. Loaded on demand, only when an attach is shown, started or resumed.
@@ -28,7 +26,8 @@ type Send = (request: SyncRequest) => Promise<SendResult>;
 type Refusal = Exclude<SendResult["kind"], "ok">;
 
 // The one send that may leave while the store is local.
-export const attachSend: Send = (request) => postSync(request, { attaching: true });
+export const attachSend: Send = (request) =>
+  import("./transport").then((m) => m.postSync(request, { attaching: true }));
 
 // What the preview shows: the local records as a person counts them, the changes that would
 // reach the account, and each value both sides hold, with the side the sync's merge keeps.
@@ -128,7 +127,7 @@ export async function runAttach({
     writeAttach(mark);
   }
   local.close();
-  await forgetAttached(localId);
+  await (await import("./local-account")).forgetAttached(localId);
   clearAttach();
   return { kind: "done", refused };
 }
