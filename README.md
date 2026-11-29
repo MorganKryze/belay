@@ -12,10 +12,10 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/MorganKryze/belay/badge)](https://scorecard.dev/viewer/?uri=github.com/MorganKryze/belay)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1F4E8C.svg)](LICENSE)
 
-[![Web](https://img.shields.io/badge/web-installable%20PWA-1F4E8C?logo=pwa&logoColor=white)](docs/self-hosting.md)
-[![Android](https://img.shields.io/badge/Android-Capacitor-3DDC84?logo=android&logoColor=white)](apps/mobile/README.md)
 [![iPhone](https://img.shields.io/badge/iPhone-native%20SwiftUI-000000?logo=apple&logoColor=white)](apps/apple/README.md)
 [![Apple Watch](https://img.shields.io/badge/Apple%20Watch-watchOS%2026-000000?logo=apple&logoColor=white)](apps/apple/README.md)
+[![Web](https://img.shields.io/badge/web-installable%20PWA-1F4E8C?logo=pwa&logoColor=white)](docs/self-hosting.md)
+[![Android](https://img.shields.io/badge/Android-Capacitor-3DDC84?logo=android&logoColor=white)](apps/mobile/README.md)
 [![Image](https://img.shields.io/badge/image-ghcr.io-2496ED?logo=docker&logoColor=white)](https://github.com/MorganKryze/belay/pkgs/container/belay)
 [![Languages](https://img.shields.io/badge/languages-fran%C3%A7ais%20%C2%B7%20English-12181C)](apps/web/src/i18n)
 
@@ -28,7 +28,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.png">
-  <img src="docs/media/hero-light.png" alt="Belay on a computer and a phone. The computer shows the home page: a greeting, the next session (Session B, Legs, seven exercises, about an hour), today's steps, weigh-in and intake, and a 7-day average of 80.4 kg. The phone shows a session in progress: the barbell squat with its warm-ups and first work sets ticked off, the next set prefilled, and a row to rate the reps left in reserve." width="100%">
+  <img src="docs/media/hero-light.png" alt="Belay on two iPhones in front of the web app on a computer. The first iPhone shows Accueil, the home screen: the day's session, today's weigh-in, intake and activity, and the weight trend. The second shows a session in progress, its first work set logged and the rest timer running. Behind them, the same home page in a browser." width="100%">
 </picture>
 
 </div>
@@ -41,9 +41,13 @@ weight, runs your own programs, and explains every number it shows. It works on
 the gym floor with no signal, and nothing you log leaves your devices except to
 the instance you chose.
 
+Belay ships **on the iPhone first**: a native SwiftUI app, with an Apple Watch
+app alongside. The same account also works in any browser, as an installable
+web app, and on Android.
+
 It is written **French first** (the people it was built for train in French)
 and speaks English as well. It follows your device's language, and Settings
-switches it.
+switches it; the iPhone pictures below are in French.
 
 **Who it is for**
 
@@ -59,51 +63,53 @@ switches it.
 
 ## A tour
 
-The pictures below come from a demo account with invented data, captured by a
-script anyone can run ([how](docs/media/README.md)).
+The pictures below come from the iPhone app on a demo account with invented
+data, captured by scripts anyone can run ([how](docs/media/README.md)).
 
 ### On the gym floor
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/media/clip-session.gif" alt="A clip of a session in progress on a phone: the session bar on the home page opens the session, the next set of the squat is logged with one tap, and a rest timer counts down at the bottom of the screen." width="100%"></td>
-<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-session-dark.png"><img src="docs/media/phone-session-light.png" alt="A session in progress: Session B, Legs. The barbell full squat lists three warm-ups and four work sets, each with its load and reps and a tick to log it, and a row to rate the reps left in reserve." width="100%"></picture></td>
-<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-summary-dark.png"><img src="docs/media/phone-summary-light.png" alt="The summary of a finished session: Session A, Push, its duration, its number of sets and its volume, the new records, and the list of exercises with their best set." width="100%"></picture></td>
+<td width="33%" valign="top"><img src="docs/media/iphone-clip.gif" alt="A clip of a session in progress on an iPhone: the session opens from Accueil, the first work set is logged with one tap, and the rest timer counts down." width="100%"></td>
+<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-session-dark.png"><img src="docs/media/iphone-session-light.png" alt="A session in progress on an iPhone: the first work set of the exercise is logged and the rest timer runs at the foot of the screen." width="100%"></picture></td>
+<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-summary-dark.png"><img src="docs/media/iphone-summary-light.png" alt="The summary of a finished session on an iPhone: its duration, its sets and volume, and the record set over last time." width="100%"></picture></td>
 </tr>
 </table>
 
 - **One hand, no signal.** Each set is prefilled from last time; one tap logs
-  it and starts the rest. Belay installs as an app, works offline for hours or
-  days, and syncs when the network is back.
+  it and starts the rest. The app keeps what it needs on the phone, works
+  offline for hours or days, and syncs when the network is back.
 - **Progress you can follow.** Double progression, warm-up sets worked out from
   your working load, records called out at the end of the session.
-- **On the lock screen.** The iPhone shows the exercise, the set and the timers
-  in a Live Activity, Android in an ongoing notification, never a load or a
-  body figure. An Apple Watch app comes with the iPhone app.
+- **On the lock screen.** A Live Activity shows the exercise, the set and the
+  timers, never a load or a body figure, and the Apple Watch app comes with
+  the iPhone app.
 
 ### Your body as a trend
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/media/clip-weigh-in.gif" alt="A clip of a weigh-in on a phone: the weigh-in sheet opens from the home page, 80.4 kg is typed and saved, then the Body page shows the weekly average and the chart of daily weigh-ins." width="100%"></td>
-<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-body-dark.png"><img src="docs/media/phone-body-light.png" alt="The Body page: a 7-day average of 80.4 kg, a loss of 0.4 % per week, and a one-month chart of daily weigh-ins as dots under a line for the average." width="100%"></picture></td>
-<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-home-dark.png"><img src="docs/media/phone-home-light.png" alt="The home page on a phone: Hello, Demo, the next session with a button to see it, today's activity, weigh-in, intake and supplements, and the trend card." width="100%"></picture></td>
+<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-home-dark.png"><img src="docs/media/iphone-home-light.png" alt="Accueil on an iPhone: the day's session with a button to see it, today's activity, weigh-in and intake, and the weight trend card." width="100%"></picture></td>
+<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-body-dark.png"><img src="docs/media/iphone-body-light.png" alt="Corps on an iPhone: the 7-day average weight, its weekly rate of loss, and the chart of daily weigh-ins under the average line." width="100%"></picture></td>
+<td width="33%" valign="top"><img src="docs/media/iphone-home-large.png" alt="Accueil on an iPhone at a large accessibility text size: the same cards, their text larger and wrapped." width="100%"></td>
 </tr>
 </table>
 
 - **Weekly averages, not daily noise.** The scale swings with water and salt;
   Belay reads the trend, and the loss rate in percent of body weight per week.
 - **Everything in one place.** Weigh-ins, waist and other measurements, intake,
-  steps, supplements, climbing and cardio. Apple Health and Health Connect
-  receive your sessions and weigh-ins, and can send weigh-ins back in.
+  steps, supplements, climbing and cardio. Apple Health receives your sessions
+  and weigh-ins, and can send weigh-ins and steps back in.
+- **Readable at any size.** The app follows the system's text size into the
+  accessibility sizes (right).
 
 ### Programs, history and tools
 
 <table>
 <tr>
-<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-sessions-dark.png"><img src="docs/media/phone-sessions-light.png" alt="The Sessions page: a month calendar marking sessions and activities, a button to log a past session, and the recent sessions with their duration." width="100%"></picture></td>
-<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-tools-dark.png"><img src="docs/media/phone-tools-light.png" alt="The Tools page: one-rep max, plates, warm-up, energy expenditure, protein, projection, BMI and body fat, with the note that everything is calculated on the device." width="100%"></picture></td>
-<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/desktop-program-dark.png"><img src="docs/media/desktop-program-light.png" alt="The program editor on a computer: the sessions of the active program, each with its exercises, sets, rep ranges, effort targets and rests." width="100%"></picture></td>
+<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-program-dark.png"><img src="docs/media/iphone-program-light.png" alt="The program on an iPhone: its sessions in turn, each with its exercises." width="100%"></picture></td>
+<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-history-dark.png"><img src="docs/media/iphone-history-light.png" alt="The history on an iPhone: weeks of sessions, the most recent first." width="100%"></picture></td>
+<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-tools-dark.png"><img src="docs/media/iphone-tools-light.png" alt="Outils on an iPhone: one-rep max, plates, warm-up, energy, protein, projection, BMI and body fat, all calculated on the device." width="100%"></picture></td>
 </tr>
 </table>
 
@@ -115,7 +121,22 @@ script anyone can run ([how](docs/media/README.md)).
   sources and its limits inside the app. The whole list is in
   [the science behind Belay](docs/science.md).
 
+### Also on the web
+
+<table>
+<tr>
+<td width="67%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/web-program-dark.png"><img src="docs/media/web-program-light.png" alt="The program editor in a browser: the sessions of the active program, each with its exercises, sets, rep ranges, effort targets and rests." width="100%"></picture></td>
+<td width="33%" valign="top"><img src="docs/media/web-clip.gif" alt="A clip of the web app in a phone-sized browser: a weigh-in typed on the home page, then the Body page with the weekly average and the chart." width="100%"></td>
+</tr>
+</table>
+
+The same account in any browser, installable as an app and offline as well:
+the comfortable place to edit a program. On Android, the web app runs inside a
+Capacitor shell.
+
 ## Privacy
+
+<img src="docs/media/iphone-settings-light.png" align="right" width="220" alt="Réglages on an iPhone: the account signed in to its instance, and the app's settings.">
 
 Belay is built so that "who sees my data?" has a short answer.
 
@@ -140,15 +161,15 @@ The details are in [PRIVACY.md](PRIVACY.md), and the operator's side in the
 
 ## Platforms
 
-| Platform        | Built with                      | Notes                                                                                                                     |
-| --------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Web**         | React PWA                       | Installable from the browser, offline, the same app on a phone and a computer.                                            |
-| **Android**     | Capacitor, wrapping the web app | Health Connect, a session notification. Built from [`apps/mobile`](apps/mobile/README.md); tested on the emulator so far. |
-| **iPhone**      | Native SwiftUI                  | Live Activities, Apple Health. Built from [`apps/apple`](apps/apple/README.md).                                           |
-| **Apple Watch** | Native SwiftUI, watchOS 26      | Carried by the iPhone app, signed in through it.                                                                          |
-| **Server**      | Hono, PostgreSQL                | One signed Docker image, run with Compose. Row-level security per person.                                                 |
+| Platform                 | Built with                      | Notes                                                                                                                     |
+| ------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **iPhone**, the main app | Native SwiftUI                  | Live Activities, Apple Health, offline. Built from [`apps/apple`](apps/apple/README.md).                                  |
+| **Apple Watch**          | Native SwiftUI, watchOS 26      | Carried by the iPhone app, signed in through it.                                                                          |
+| **Web**                  | React PWA                       | Installable from the browser, offline; the place to edit programs on a computer.                                          |
+| **Android**              | Capacitor, wrapping the web app | Health Connect, a session notification. Built from [`apps/mobile`](apps/mobile/README.md); tested on the emulator so far. |
+| **Server**               | Hono, PostgreSQL                | One signed Docker image, run with Compose. Row-level security per person.                                                 |
 
-The phone apps sign in to any Belay instance and need nothing set on it: see
+The apps sign in to any Belay instance and need nothing set on it: see
 [the phone apps](docs/phone-apps.md).
 
 ## Quick start
@@ -211,8 +232,9 @@ Belay is young and has opinions; bugs and ideas are welcome in the
 data out of screenshots and logs. To work on the code, start with
 [development](docs/development.md): a pnpm workspace with `apps/server` (Hono),
 `apps/web` (React PWA), `apps/mobile` (Android), `apps/apple` (iPhone and
-Watch) and `packages/shared`. When a screen changes, `pnpm demo:capture`
-regenerates every picture above.
+Watch) and `packages/shared`. When a screen changes, `pnpm demo:capture:ios`
+(Xcode and a simulator) and `pnpm demo:capture` (web) regenerate every picture
+above.
 
 ## Colophon
 

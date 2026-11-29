@@ -48,10 +48,9 @@ Every screenshot and clip in the README comes from a script, so a screen that
 changes never leaves an old picture behind:
 
 ```bash
-pnpm demo:capture
+pnpm demo:capture:ios   # the iPhone app: Xcode and a simulator
+pnpm demo:capture       # the web app
 ```
 
-It builds the web app, opens it on a demo account with invented data behind
-the e2e suite's fake server, and writes the files into `docs/media/`. What it
-captures, and the optional iPhone script, are in
-[the media folder's notes](media/README.md).
+Both run on invented demo accounts and write into `docs/media/`. What they
+capture and what they need are in [the media folder's notes](media/README.md).
