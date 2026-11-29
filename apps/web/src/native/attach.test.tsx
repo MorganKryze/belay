@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import i18n from "@/i18n";
 import { attachSignedIn, markAttachSignIn } from "@/lib/local-mode";
 import { setNativeSession } from "@/lib/platform";
+import type { Label } from "@/sync/attach";
 
 const attach = vi.hoisted(() => ({
   attachIdentity: vi.fn(),
@@ -14,7 +15,7 @@ const attach = vi.hoisted(() => ({
   abandonRefused: vi.fn(),
   cancelAttach: vi.fn(),
   logoutAttach: vi.fn(async () => {}),
-  labelsOf: vi.fn(async (_db: unknown, refused: { kind: string }[]) =>
+  labelsOf: vi.fn(async (_db: unknown, refused: { kind: string }[]): Promise<Label[]> =>
     refused.map((r) =>
       r.kind === "set"
         ? { kind: "sets", exerciseId: "nope", n: 2, date: "2026-11-18" }
