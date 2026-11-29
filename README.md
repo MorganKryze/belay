@@ -28,7 +28,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.png">
-  <img src="docs/media/hero-light.png" alt="Belay on two iPhones in front of the web app on a computer. The first iPhone shows Accueil, the home screen: the day's session, today's weigh-in, intake and activity, and the weight trend. The second shows a session in progress, its first work set logged and the rest timer running. Behind them, the same home page in a browser." width="100%">
+  <img src="docs/media/hero-light.png" alt="Belay on two iPhones in front of the web app on a computer. The first iPhone shows Home: the day's session, today's weigh-in, intake and activity, and the weight trend. The second shows a session in progress, its first work set logged and the rest timer running. Behind them, the same home page in a browser, under the Belay mark and name." width="100%">
 </picture>
 
 </div>
@@ -47,7 +47,7 @@ web app, and on Android.
 
 It is written **French first** (the people it was built for train in French)
 and speaks English as well. It follows your device's language, and Settings
-switches it; the iPhone pictures below are in French.
+switches it; the pictures below are in English.
 
 **Who it is for**
 
@@ -70,7 +70,7 @@ data, captured by scripts anyone can run ([how](docs/media/README.md)).
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/media/iphone-clip.gif" alt="A clip of a session in progress on an iPhone: the session opens from Accueil, the first work set is logged with one tap, and the rest timer counts down." width="100%"></td>
+<td width="33%" valign="top"><img src="docs/media/iphone-clip.gif" alt="A clip of a session in progress on an iPhone: the session opens from Home, the first work set is logged with one tap, and the rest timer counts down." width="100%"></td>
 <td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-session-dark.png"><img src="docs/media/iphone-session-light.png" alt="A session in progress on an iPhone: the first work set of the exercise is logged and the rest timer runs at the foot of the screen." width="100%"></picture></td>
 <td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-summary-dark.png"><img src="docs/media/iphone-summary-light.png" alt="The summary of a finished session on an iPhone: its duration, its sets and volume, and the record set over last time." width="100%"></picture></td>
 </tr>
@@ -89,9 +89,9 @@ data, captured by scripts anyone can run ([how](docs/media/README.md)).
 
 <table>
 <tr>
-<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-home-dark.png"><img src="docs/media/iphone-home-light.png" alt="Accueil on an iPhone: the day's session with a button to see it, today's activity, weigh-in and intake, and the weight trend card." width="100%"></picture></td>
-<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-body-dark.png"><img src="docs/media/iphone-body-light.png" alt="Corps on an iPhone: the 7-day average weight, its weekly rate of loss, and the chart of daily weigh-ins under the average line." width="100%"></picture></td>
-<td width="33%" valign="top"><img src="docs/media/iphone-home-large.png" alt="Accueil on an iPhone at a large accessibility text size: the same cards, their text larger and wrapped." width="100%"></td>
+<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-home-dark.png"><img src="docs/media/iphone-home-light.png" alt="Home on an iPhone: the day's session with a button to see it, today's activity, weigh-in and intake, and the weight trend card." width="100%"></picture></td>
+<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-body-dark.png"><img src="docs/media/iphone-body-light.png" alt="Body on an iPhone: the 7-day average weight, its weekly rate of loss, and the chart of daily weigh-ins under the average line." width="100%"></picture></td>
+<td width="33%" valign="top"><img src="docs/media/iphone-home-large.png" alt="Home on an iPhone at a large accessibility text size: the same cards, their text larger and wrapped." width="100%"></td>
 </tr>
 </table>
 
@@ -109,7 +109,7 @@ data, captured by scripts anyone can run ([how](docs/media/README.md)).
 <tr>
 <td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-program-dark.png"><img src="docs/media/iphone-program-light.png" alt="The program on an iPhone: its sessions in turn, each with its exercises." width="100%"></picture></td>
 <td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-history-dark.png"><img src="docs/media/iphone-history-light.png" alt="The history on an iPhone: weeks of sessions, the most recent first." width="100%"></picture></td>
-<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-tools-dark.png"><img src="docs/media/iphone-tools-light.png" alt="Outils on an iPhone: one-rep max, plates, warm-up, energy, protein, projection, BMI and body fat, all calculated on the device." width="100%"></picture></td>
+<td width="33%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/iphone-tools-dark.png"><img src="docs/media/iphone-tools-light.png" alt="Tools on an iPhone: one-rep max, plates, warm-up, energy, protein, projection, BMI and body fat, all calculated on the device." width="100%"></picture></td>
 </tr>
 </table>
 
@@ -136,7 +136,7 @@ Capacitor shell.
 
 ## Privacy
 
-<img src="docs/media/iphone-settings-light.png" align="right" width="220" alt="Réglages on an iPhone: the account signed in to its instance, and the app's settings.">
+<img src="docs/media/iphone-settings-light.png" align="right" width="220" alt="Settings on an iPhone: the account signed in to its instance, and the app's settings.">
 
 Belay is built so that "who sees my data?" has a short answer.
 
