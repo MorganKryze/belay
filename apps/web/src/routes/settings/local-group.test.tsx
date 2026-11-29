@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
-import { markAttachFailed } from "@/lib/local-mode";
+import { markAttachFailed } from "@/lib/attach-marks";
 import type { OpenAccount } from "@/sync/account";
 
 const history_ = vi.hoisted(() => ({

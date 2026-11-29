@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionSheet } from "@/components/action-sheet";
 import { GroupedList, RowAnchor, RowButton, RowText } from "@/components/grouped-list";
-import { takeAttachFailed } from "@/lib/local-mode";
+import { takeAttachFailed } from "@/lib/attach-marks";
 import { InstanceSetup } from "@/native/instance-setup";
 import { type OpenAccount, useHistory } from "@/sync/account";
 

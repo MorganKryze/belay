@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { readInstance, setNativeSession } from "@/lib/platform";
 import { fakeApi } from "@/test/fake-api";
-import { takeAttachFailed } from "@/lib/local-mode";
+import { takeAttachFailed } from "@/lib/attach-marks";
 import { renderRoute } from "@/test/render-route";
 import type { Probe } from "./address";
 import { InstanceSetup } from "./instance-setup";

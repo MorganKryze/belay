@@ -11,7 +11,8 @@ import { FieldError } from "@/components/field-error";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { forgetConsent } from "@/lib/consent";
-import { clearAttachSignIn, markAttachFailed, markAttachSignIn } from "@/lib/local-mode";
+import { markAttachFailed } from "@/lib/attach-marks";
+import { clearAttachSignIn, markAttachSignIn } from "@/lib/local-mode";
 import { forgetInstance, nativeSession, readInstance, writeInstance } from "@/lib/platform";
 import { checkAddress, probeInstance } from "./address";
 
