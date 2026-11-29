@@ -105,14 +105,13 @@ async function forgetLeftovers(): Promise<void> {
   await forgetToken();
 }
 
-// Removes one marked store, then its mark. A delete the browser refuses, or holds back for an
-// open connection, keeps the mark: the next launch's sweep tries again.
+// Removes one marked store, then its mark. A delete the browser refuses, or holds back past the
+// timeout, keeps the mark: the next launch's sweep tries again.
 async function removeMarked(id: string): Promise<void> {
-  let blocked: () => void = () => {};
-  const held = new Promise<never>((_, reject) => {
-    blocked = () => reject(new Error("blocked"));
-  });
-  await withTimeout(Promise.race([deleteDB(localDbName(id), { blocked }), held]));
+  // Held back by a connection that has not closed yet: the other tabs close theirs as the delete
+  // asks them to, and the timeout ends the wait for one that never does.
+  const blocked = () => console.error("local: delete held back by an open connection");
+  await withTimeout(deleteDB(localDbName(id), { blocked }));
   writeMarks(readMarks().filter((m) => m.id !== id));
 }
 
