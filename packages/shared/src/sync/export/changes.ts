@@ -350,7 +350,9 @@ export function changesFromRows(rows: ExportRows, exportedAt: string): Change[] 
       at,
     }));
   }
-  return out;
+  // A time later than the file itself comes from a clock ahead: kept as is, it would win over
+  // every edit made after the import, and a second import would write it again.
+  return out.map((c) => (c.at > exportedAt ? { ...c, at: exportedAt } : c));
 }
 
 // The key of a row in its kind: its id, or its day, or the supplement and its day.

@@ -1,7 +1,9 @@
 import "@/i18n/lazy";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import {
   BellRing,
+  Hand,
   CalendarDays,
   Check,
   CirclePause,
@@ -10,6 +12,7 @@ import {
   Info,
   Keyboard,
   Languages,
+  MessageCircle,
   ListPlus,
   Pill,
   Scale,
@@ -18,11 +21,13 @@ import {
   UserRound,
   Utensils,
   Weight,
+  Server,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { toISODate } from "@belay/shared/body/dates";
+import { openWorkout } from "@belay/shared/training/rules";
 import type { Change } from "@belay/shared/sync/schema";
 import type { PauseStops } from "@belay/shared/training/pause";
 import { BackLink, PageHeader } from "@/components/page-header";
@@ -31,7 +36,10 @@ import { ActionSheet } from "@/components/action-sheet";
 import { GroupedList, RowButton, RowLink, RowText } from "@/components/grouped-list";
 import { MenuRow } from "@/components/menu-row";
 import { LOCALES, setLocale, type Locale } from "@/i18n";
-import { logout } from "@/lib/api";
+import { deleteAccount, logout } from "@/lib/api";
+import { readNotice } from "@/components/consent";
+import { consentOrigin } from "@/lib/consent";
+import { issueUrl, mailChoice } from "@/lib/report";
 import {
   readBrzycki,
   readFieldSources,
@@ -67,8 +75,9 @@ import { previewRestSound, readRestSound, setRestSound, type RestSound } from "@
 import { readTheme, setTheme, type Theme } from "@/lib/theme";
 import { readWeightUnit, setWeightUnit, type WeightUnit } from "@/lib/units";
 import { formatWeekday } from "@/lib/format";
-import { isNative } from "@/lib/platform";
+import { isNative, platformName } from "@/lib/platform";
 import { useToday } from "@/lib/today";
+import { DataGroup, exportAccount } from "./settings/data-group";
 import { APP_VERSION, releaseUrl } from "@/lib/version";
 import type { LastUser } from "@/sync/last-user";
 import {
@@ -78,6 +87,7 @@ import {
   usePending,
   useRejected,
   useAnnotations,
+  useHistory,
   useSupplements,
 } from "@/sync/account";
 
@@ -118,6 +128,7 @@ export function Settings() {
 
       {"user" in account && <ProfileRow user={account.user} />}
       {account.kind === "open" && <RejectedEntries account={account} />}
+      {account.kind === "open" && <DataGroup account={account} />}
 
       <GroupedList label={general}>
         <MenuRow
@@ -287,6 +298,8 @@ export function Settings() {
         </Suspense>
       )}
 
+      <HelpGroup />
+
       {/* The page's end: sign-out and the version sit at the bottom of a page that fits, and
           follow the last group, 24 px under it at least, on a page that scrolls. */}
       <div className="mt-auto flex flex-col gap-4">
@@ -420,6 +433,82 @@ function SupplementsRow({ count }: { count?: number }) {
   );
 }
 
+// Aide: a report goes to GitHub or by mail, the person's choice, with the app's version and its
+// platform and nothing else. The mail choice needs one of the instance's contacts.
+function HelpGroup() {
+  const { t } = useTranslation();
+  const [asking, setAsking] = useState(false);
+  const origin = consentOrigin() ?? window.location.origin;
+  const read = useQuery({
+    // Its own key: the Compte group's reading retries, and an error must show at once here.
+    queryKey: ["notice", origin, "report"],
+    queryFn: () => readNotice(origin),
+    enabled: asking,
+    retry: false,
+  });
+  const platform = platformName();
+  // The build's own address (VITE_BELAY_SUPPORT) is for local mode, which the web does not have:
+  // here only the instance's contacts count.
+  const mail = mailChoice(read.data ?? null, null, {
+    subject: t("settings.reportMailSubject"),
+    body: t("settings.reportMailBody", { version: APP_VERSION, platform }),
+  });
+  const newTab = t("settings.newTab");
+  return (
+    <>
+      <GroupedList label={t("settings.help")}>
+        <RowButton
+          icon={MessageCircle}
+          label={t("settings.report")}
+          onClick={() => setAsking(true)}
+        />
+      </GroupedList>
+      {asking && (
+        <ActionSheet
+          title={t("settings.report")}
+          body={
+            <>
+              {t("settings.reportBody", { platform })}
+              {read.isError ? (
+                <>
+                  <br />
+                  {t("settings.reportRetry")}
+                </>
+              ) : (
+                read.data &&
+                mail === null && (
+                  <>
+                    <br />
+                    {t("settings.reportNoMail")}
+                  </>
+                )
+              )}
+            </>
+          }
+          choices={[
+            {
+              label: t("settings.reportGithub"),
+              note: t("settings.reportGithubNote"),
+              href: issueUrl(APP_VERSION, platform),
+              newTab,
+            },
+            ...(read.data && mail
+              ? [
+                  {
+                    label: t("settings.reportMail"),
+                    href: mail.href,
+                    ...(mail.web && { newTab }),
+                  },
+                ]
+              : []),
+          ]}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </>
+  );
+}
+
 function VersionLine() {
   const { t } = useTranslation();
   const url = releaseUrl(APP_VERSION);
@@ -452,7 +541,139 @@ function OpenAccountSettings({ account }: { account: OpenAccount }) {
   ) : data ? (
     <SignOutGroup pending={data.total} />
   ) : null;
-  return settings;
+  return (
+    settings && (
+      <>
+        <AccountGroup account={account} signOut={settings} />
+      </>
+    )
+  );
+}
+
+// Compte: the instance and the account, the instance's privacy page, and deleting the account
+// after the export is offered. Nothing on this device is erased before the server's 204 (or its
+// 410, a retry after a lost 204); a failure keeps everything and says so. An open session is
+// finished or deleted first, so no set is lost on the way.
+function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: ReactNode }) {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+  // Unknown until the history is read: the sheet waits for it rather than guess. A history that
+  // cannot be read holds no session this device could lose, so the sheet opens.
+  const history = useHistory(account);
+  // From its first failed read, not after the retries.
+  const open =
+    history.failureCount > 0
+      ? false
+      : history.data &&
+        openWorkout(history.data.workouts, { sets: history.data.sets, now: new Date() }) !== null;
+  const origin = consentOrigin() ?? window.location.origin;
+  const host = new URL(origin).host;
+  // Asked at once, so the sheet names the backups' length as soon as it opens.
+  const notice = useQuery({ queryKey: ["notice", origin], queryFn: () => readNotice(origin) }).data;
+  // The app cannot save the file yet (the Data group hides its export there too): the export
+  // comes with the next Android update.
+  const android = isNative();
+  const remove = useMutation({
+    mutationFn: () => deleteAccount(account.user.id),
+    networkMode: "always",
+    onSuccess: async (result) => {
+      if (result !== "deleted") return;
+      await account.erase();
+      await navigate({ to: "/" });
+    },
+  });
+  const outcome = remove.isPending ? "pending" : remove.data;
+  const busy = outcome === "pending" || outcome === "deleted";
+  const rowRef = useRef<HTMLButtonElement>(null);
+  const workingRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (outcome === "pending") workingRef.current?.focus();
+    else if (outcome === "failed" || outcome === "wrong_account") rowRef.current?.focus();
+  }, [outcome]);
+  const days = notice?.backupDays;
+  return (
+    <div className="flex flex-col gap-2">
+      <GroupedList
+        label={t("settings.accountGroup")}
+        // Plain paper under the words: the wall's cracks keep clear of text.
+        footer={<span className="block w-fit bg-background">{t("settings.accountFooter")}</span>}
+      >
+        <RowText icon={Server} label={host} detail={account.user.displayName} />
+        <RowLink
+          to="/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          icon={Hand}
+          label={t("settings.privacy")}
+          aria-label={`${t("settings.privacy")} ${t("settings.newTab")}`}
+        />
+      </GroupedList>
+      {signOut}
+      {/* Its own red row, after the sign-out: the two destructive actions stand apart. */}
+      <GroupedList>
+        <RowButton
+          ref={rowRef}
+          destructive
+          label={t("settings.deleteAccount")}
+          disabled={busy}
+          onClick={() => setAsking(true)}
+        />
+      </GroupedList>
+      {outcome === "pending" && (
+        <p ref={workingRef} tabIndex={-1} role="status" className="px-4 text-body">
+          {t("settings.deleting")}
+        </p>
+      )}
+      {exportFailed && (
+        <p role="alert" className="px-4 text-body">
+          {t("settings.data.exportFailed")}
+        </p>
+      )}
+      {(outcome === "failed" || outcome === "wrong_account") && (
+        <p role="alert" className="px-4 text-body">
+          {t(outcome === "failed" ? "settings.deleteFailed" : "settings.deleteWrongAccount")}
+        </p>
+      )}
+      {asking && open === true && (
+        <ActionSheet
+          title={t("settings.deleteOpenTitle")}
+          body={t("settings.deleteOpenBody")}
+          cancel={t("settings.deleteOpenOk")}
+          onClose={() => setAsking(false)}
+        />
+      )}
+      {asking && open === false && (
+        <ActionSheet
+          title={t("settings.deleteTitle", { host })}
+          body={
+            android
+              ? t("settings.deleteBodyAndroid")
+              : typeof days === "number" && days > 0
+                ? t("settings.deleteBody", { days })
+                : t("settings.deleteBodyNoBackup")
+          }
+          primary={
+            android
+              ? undefined
+              : {
+                  label: t("settings.deleteExportFirst"),
+                  onSelect: () =>
+                    void exportAccount(account, i18n.language === "en" ? "en" : "fr").then(
+                      () => setExportFailed(false),
+                      () => setExportFailed(true),
+                    ),
+                }
+          }
+          confirm={t("settings.deleteConfirm")}
+          busy={busy}
+          onConfirm={() => remove.mutate()}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </div>
+  );
 }
 
 // What a refused entry was, as the person entered it. A removal or a tick carries no name or day

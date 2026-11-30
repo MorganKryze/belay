@@ -5,6 +5,7 @@
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { Haptics, NotificationType } from "@capacitor/haptics";
 import { setHaptics } from "@/lib/haptic";
+import { safeReturnTo } from "@/lib/return-to";
 import { nativePlatform, readInstance, setNativeSession } from "@/lib/platform";
 import { fireHaptic } from "./haptics";
 import { BelayNative } from "./plugin";
@@ -35,8 +36,8 @@ const inApp = (url: URL): boolean => {
   return url.protocol === here.protocol && url.host === here.host;
 };
 const safe = (path: string): string => {
-  if (!path.startsWith("/") || path.startsWith("//") || /[\p{Cc}\\]/u.test(path)) return "/";
-  return inApp(new URL(path, location.href)) ? path : "/";
+  const kept = safeReturnTo(path);
+  return inApp(new URL(kept, location.href)) ? kept : "/";
 };
 
 export async function signIn(returnTo: string): Promise<SignInResult> {
@@ -105,9 +106,9 @@ export async function install(): Promise<void> {
       const url = new URL(link.getAttribute("href")!, location.href);
       if (!inApp(url) || url.pathname !== "/auth/login") return;
       event.preventDefault();
-      void signIn(url.searchParams.get("returnTo") ?? "/").then((result) => {
-        if (result !== "cancelled") location.assign(`/?signin=${result}`);
-      });
+      const returnTo = url.searchParams.get("returnTo") ?? "/";
+      // Every sign-in reads the instance's notice first, a tap kept from before included.
+      location.assign(`/consent?returnTo=${encodeURIComponent(safeReturnTo(returnTo))}`);
     },
     { capture: true },
   );

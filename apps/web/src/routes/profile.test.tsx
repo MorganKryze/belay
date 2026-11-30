@@ -48,7 +48,7 @@ describe("Settings › Profile", () => {
     renderRoute("/settings/profile");
     expect(await screen.findByText(/Tracking your weigh-ins needs an account/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(
-      "/auth/login?returnTo=%2Fsettings%2Fprofile",
+      "/consent?returnTo=%2Fsettings%2Fprofile",
     );
     const back = within(screen.getByRole("main")).getByRole("link", { name: "Settings" });
     expect(back.getAttribute("href")).toBe("/settings");

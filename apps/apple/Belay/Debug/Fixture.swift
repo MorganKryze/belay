@@ -80,6 +80,12 @@ import WebKit
 /// `debug-health-reads` every read of Santé's weigh-ins, `debug-active-session` says « open » or
 /// « none ».
 ///
+/// `demo` is the README's account, « Demo »: `weeks`' sessions and `trend`'s body together, with
+/// a full profile, its supplements named in English, a climb two days back and today's steps, for
+/// the pictures `DemoCaptureTests` takes; `demoFinished` is `finished` for them, started 55 minutes
+/// back so its summary has a duration. Every figure in them is made up. In both the sync lands
+/// with nothing new, so the instance reads as reached and nothing waits to be sent.
+///
 /// `-BelayWatch installed|none` stands a recording link in for the paired watch, with Belay on it
 /// or not; without it the fixture has no watch. Its probes say what the watch was last told,
 /// « session·<n> » or « signedOut·<n> » with n the session ids published so far, « untold·0 »
@@ -123,6 +129,7 @@ enum Fixture {
 
     static func account() -> AccountModel? {
         guard let mode = UserDefaults.standard.string(forKey: "BelayFixture") else { return nil }
+        let demo = mode.hasPrefix("demo")
         guard let defaults = UserDefaults(suiteName: "belay.fixture"), let url = URL(string: origin) else {
             preconditionFailure("the fixture's defaults do not open")
         }
@@ -160,8 +167,10 @@ enum Fixture {
             if openModes.contains(mode) {
                 // Through the same start and actions a tap makes, so the store holds what the app writes.
                 let store = try AccountStore.open(userId: userId, origin: url, in: folder)
-                // `pausedLong` starts 75 minutes back, so its pause stands past the hour.
-                let startedAt = mode == "pausedLong" ? Date.now.addingTimeInterval(-75 * 60) : Date.now
+                // `pausedLong` starts 75 minutes back, so its pause stands past the hour;
+                // `demoFinished` 55, a session's usual length.
+                let back: Double = mode == "pausedLong" ? 75 : mode == "demoFinished" ? 55 : 0
+                let startedAt = Date.now.addingTimeInterval(-back * 60)
                 let id = try TrainingModel(store: store, didWrite: {}, now: { startedAt }, timeZone: .current).start()
                 let model = TrainingModel(store: store, didWrite: {}, now: Date.init, timeZone: .current)
                 if mode != "running" { try doneYesterday(like: id, in: store) }
@@ -233,7 +242,8 @@ enum Fixture {
             if mode != "signedOut", mode != "welcome", mode != "staleId", !local || stale {
                 try session.keep(origin: origin, token: "fixture-token")
                 if mode != "refusedAtOpen", mode != "staleUnreachable" {
-                    session.remember(userId: userId, displayName: "Ada", media: mode != "mediaStale")
+                    session.remember(
+                        userId: userId, displayName: demo ? "Demo" : "Ada", media: mode != "mediaStale")
                 }
                 // A session from before the instance named its owner: `/api/me` names Ada.
                 if mode == "unnamed" { defaults.removeObject(forKey: "belay.userName") }
@@ -244,7 +254,8 @@ enum Fixture {
         let health = UserDefaults.standard.string(forKey: "BelayHealth")
         let api = apiVersion()
         let client = FixtureClient(
-            refusesSync: mode == "expired", refusesMe: mode == "refusedAtOpen", meUnreachable: mode == "staleUnreachable", answersSync: health == "allowed" || api.set, api: api.version,
+            refusesSync: mode == "expired", refusesMe: mode == "refusedAtOpen", meUnreachable: mode == "staleUnreachable",
+            answersSync: health == "allowed" || api.set || demo, api: api.version,
             loops: FixtureLoops(mode: mode))
         let loops = loopsFolder
         let watch: any WatchPublishing = recordedWatch ?? NoWatch()
@@ -341,19 +352,19 @@ enum Fixture {
 
     private static let openModes: Set = [
         "running", "history", "finished", "warmups", "timed", "group", "lastSet", "twoLeft", "exerciseEnd", "paused",
-        "pausedLong", "lockLogged", "restEnding", "workSet", "full",
+        "pausedLong", "lockLogged", "restEnding", "workSet", "full", "demoFinished",
     ]
 
     private static let dayModes: Set = [
         "doneToday", "fixedWeek", "restDay", "doneEarly", "noProgram", "firstLaunch", "weeks", "pastSession",
-        "oldWebData",
+        "oldWebData", "demo",
     ]
 
     private static let bodyModes: Set = [
         "bodyUsual", "bodyOutOfRange", "bodyEarly", "bodyFirst", "healthCard", "weighedFromHealth", "measures", "intake",
         "supplements", "trend", "tools", "toolsEmpty", "profileEmpty", "supplementsEmpty", "refused", "pending0",
         "pending1", "pending2", "queueUnreadable", "activityNone", "activityOne", "activityMany", "stepsOff",
-        "stepsNone", "stepsActivity",
+        "stepsNone", "stepsActivity", "demo",
     ]
 
     /// The clock `-BelayNow` sets: that local time at launch, running on from there.
@@ -398,7 +409,7 @@ enum Fixture {
             if mode == "noProgram" {
                 _ = try kept(seed[0], startedAt: now.addingTimeInterval(-3 * 86_400), in: store)
             }
-        case "weeks":
+        case "weeks", "demo":
             var calendar = Calendar.current
             calendar.timeZone = .current
             let shift = TimeZone.current.nextDaylightSavingTimeTransition(after: now.addingTimeInterval(-84 * 86_400))
@@ -469,7 +480,7 @@ enum Fixture {
         let tenth = { (kg: Double) in (kg * 10).rounded() / 10 }
         if mode != "healthCard" { try store.setHealthImportOffered() }
         switch mode {
-        case "bodyUsual", "measures", "intake", "supplements", "trend":
+        case "bodyUsual", "measures", "intake", "supplements", "trend", "demo":
             // Seven-day ripples that cancel out, so each 7-day average stays on the line.
             let ripple = [0, 0.2, -0.1, 0.1, -0.2, 0, 0]
             for back in 0..<35 {
@@ -477,16 +488,18 @@ enum Fixture {
             }
             try actions.measure(date: addDays(today, -3), waist: .set(84.5), neck: .clear, hip: .clear)
             try actions.intake(date: today, kcal: .set(1850), protein: .set(128))
+            // The README's pictures are in English, the other modes in French.
+            let english = mode == "demo"
             let supplements: [[String: Any]] = [
-                ["id": creatineId, "name": "Créatine", "nameAt": "2026-01-01T00:00:00.000Z", "kind": "creatine", "removed": false],
+                ["id": creatineId, "name": english ? "Creatine" : "Créatine", "nameAt": "2026-01-01T00:00:00.000Z", "kind": "creatine", "removed": false],
                 [
-                    "id": "00000000-0000-7000-8000-0000000000d2", "name": "Vitamine D", "nameAt": "2026-01-01T00:00:00.000Z",
+                    "id": "00000000-0000-7000-8000-0000000000d2", "name": english ? "Vitamin D" : "Vitamine D", "nameAt": "2026-01-01T00:00:00.000Z",
                     "kind": "other", "removed": false,
                 ],
             ]
             var answer = emptyAnswer
             answer["supplements"] = supplements
-            if mode == "intake" {
+            if mode == "intake" || mode == "demo" {
                 answer["profile"] = [
                     "formula": "male", "formulaAt": "2026-01-01T00:00:00.000Z", "birthYear": 1990,
                     "birthYearAt": "2026-01-01T00:00:00.000Z", "heightCm": 180, "heightAt": "2026-01-01T00:00:00.000Z",
@@ -494,12 +507,19 @@ enum Fixture {
             }
             try serve(answer, to: store, active: true)
             try actions.take(supplementId: creatineId, date: today, taken: true)
-            if mode == "supplements" || mode == "trend" {
+            if mode == "supplements" || mode == "trend" || mode == "demo" {
                 // Ta tendance's band needs a course begun before it, Compléments one still in its
                 // first 14 days, which « depuis n jours » counts.
-                for back in 1..<(mode == "trend" ? 23 : 9) {
+                for back in 1..<(mode == "supplements" ? 9 : 23) {
                     try actions.take(supplementId: creatineId, date: addDays(today, -back), taken: true)
                 }
+            }
+            if mode == "demo" {
+                try actions.logActivity(
+                    ActivityInput(
+                        id: "00000000-0000-7000-8000-0000000000f2", date: addDays(today, -2),
+                        fields: ActivityFields(type: "climbing", durationMin: 90, climbStyle: "boulder")))
+                try actions.writeSteps(date: today, value: 8_437, own: true)
             }
             if mode == "trend" {
                 try actions.annotate(AnnotationInput(id: deloadId, date: addDays(today, -19), type: .deload, label: nil))
@@ -651,7 +671,7 @@ enum Fixture {
     /// The open session brought to the mode's state, through the session's actions.
     private static func prepare(_ mode: String, model: TrainingModel, store: AccountStore, workoutId: String) throws {
         switch mode {
-        case "finished":
+        case "finished", "demoFinished":
             try passWarmups(model)
             var logged: SetChange?
             try model.act {
@@ -1476,7 +1496,9 @@ private nonisolated struct FixtureClient: HTTPClient {
         case "/api/me" where refusesMe:
             answer = "{}"
             status = 401
-        case "/api/me": answer = #"{"id":"\#(Fixture.userId)","displayName":"Ada","media":true}"#
+        case "/api/me":
+            let name = UserDefaults.standard.string(forKey: "BelayFixture")?.hasPrefix("demo") == true ? "Demo" : "Ada"
+            answer = #"{"id":"\#(Fixture.userId)","displayName":"\#(name)","media":true}"#
         case "/auth/logout": answer = "{}"
         default: throw URLError(.notConnectedToInternet)
         }

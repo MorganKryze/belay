@@ -39,7 +39,7 @@ describe("the Body tab", () => {
     renderRoute("/body");
     expect(await screen.findByText(/Tracking your weigh-ins needs an account/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(
-      "/auth/login?returnTo=%2Fbody",
+      "/consent?returnTo=%2Fbody",
     );
   });
 

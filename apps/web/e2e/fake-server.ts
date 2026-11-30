@@ -12,6 +12,9 @@ import { fileURLToPath } from "node:url";
 
 const LOOP = fileURLToPath(new URL("fixtures/loop.mp4", import.meta.url));
 
+// The instance's current privacy notice.
+export const CONSENT_VERSION = 1;
+
 export const ADA = { id: "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d8e", displayName: "Ada" };
 
 type Row = Record<string, unknown> & { seq: number };
@@ -22,7 +25,9 @@ const bare = (row: Row) => Object.fromEntries(Object.entries(row).filter(([k]) =
 // later write wins, field by field) and sends back what changed since the cursor. Flip
 // `offline` to make every call fail, `session` to answer 401. `changes` are entries already on
 // the server, as another device would have sent them; `push` adds more during a test. `media` makes the instance serve exercise
-// loops (the synthetic clip), except the numbers in `missingLoops`.
+// loops (the synthetic clip), except the numbers in `missingLoops`. Ada has agreed to notice 1;
+// `consent: null` makes her an account from before consent (403 on sync until one is posted),
+// `deleted` an account deleted elsewhere (410 everywhere), `instance` what /api/instance tells.
 export async function fakeServer(
   page: Page,
   {
@@ -30,11 +35,21 @@ export async function fakeServer(
     changes = [] as Change[],
     media = false,
     missingLoops = [] as string[],
+    consent = { version: CONSENT_VERSION, at: "2026-11-26T08:00:00.000Z" } as {
+      version: number;
+      at: string;
+    } | null,
+    deleted = false,
+    instance = {} as { privacy?: Record<string, unknown> },
   } = {},
 ) {
   const state = {
     offline: false,
     session: "live" as "live" | "expired",
+    // The account the session belongs to: another one when a test signs this browser in elsewhere.
+    user: ADA.id,
+    consent,
+    deleted,
     requests: [] as SyncRequest[],
     rows: new Map<string, WeightRow & { seq: number }>(),
     // Every other table, by its key: "measures|2026-10-06", "supplements|<id>", "profile".
@@ -370,13 +385,67 @@ export async function fakeServer(
     for (const c of more) apply(c);
   };
 
+  const gone = { status: 410, json: { error: "account_deleted" } };
+  await page.route("**/api/instance", (route) =>
+    state.offline
+      ? route.abort("internetdisconnected")
+      : route.fulfill({
+          json: {
+            app: "belay",
+            api: 1,
+            origin: new URL(route.request().url()).origin,
+            consentVersion: CONSENT_VERSION,
+            privacy: instance.privacy ?? {},
+          },
+        }),
+  );
   await page.route("**/api/me", (route) =>
     state.offline
       ? route.abort("internetdisconnected")
-      : state.session === "live"
-        ? route.fulfill({ json: media ? { ...ADA, media: true } : ADA })
-        : route.fulfill({ status: 401 }),
+      : state.deleted
+        ? route.fulfill(gone)
+        : state.session === "live"
+          ? route.fulfill({
+              json: {
+                ...ADA,
+                ...(media && { media: true }),
+                consent: state.consent,
+                consentVersion: CONSENT_VERSION,
+              },
+            })
+          : route.fulfill({ status: 401 }),
   );
+  await page.route("**/api/consent", (route) => {
+    if (state.offline) return route.abort("internetdisconnected");
+    if (state.deleted) return route.fulfill(gone);
+    if (state.session === "expired") return route.fulfill({ status: 401 });
+    const body = route.request().postDataJSON() as {
+      version?: unknown;
+      account?: unknown;
+      at?: unknown;
+    } | null;
+    if (body?.version !== CONSENT_VERSION)
+      return route.fulfill({ status: 409, json: { error: "consent_version" } });
+    if (typeof body.at !== "string" || typeof body.account !== "string")
+      return route.fulfill({ status: 400, json: { error: "invalid" } });
+    if (body.account !== ADA.id)
+      return route.fulfill({ status: 409, json: { error: "wrong_account" } });
+    if (state.consent?.version !== CONSENT_VERSION)
+      state.consent = { version: CONSENT_VERSION, at: body.at };
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/me/delete", (route) => {
+    if (state.offline) return route.abort("internetdisconnected");
+    if (state.deleted) return route.fulfill(gone);
+    if (state.session === "expired") return route.fulfill({ status: 401 });
+    const body = route.request().postDataJSON() as { account?: unknown } | null;
+    if (typeof body?.account !== "string")
+      return route.fulfill({ status: 400, json: { error: "invalid" } });
+    if (body.account !== state.user)
+      return route.fulfill({ status: 409, json: { error: "wrong_account" } });
+    state.deleted = true;
+    return route.fulfill({ status: 204 });
+  });
   if (media) {
     // On the context, so the service worker's requests come here too.
     await page.context().route("**/media/exercises/*", (route) => {
@@ -391,7 +460,10 @@ export async function fakeServer(
     if (state.offline) return route.abort("internetdisconnected");
     const request = route.request().postDataJSON() as SyncRequest;
     state.requests.push(request);
+    if (state.deleted) return route.fulfill(gone);
     if (state.session === "expired") return route.fulfill({ status: 401 });
+    if (state.consent?.version !== CONSENT_VERSION)
+      return route.fulfill({ status: 403, json: { error: "consent_required" } });
     for (const c of request.changes) apply(c);
     const cursor = Number(request.cursor);
     const since = [...state.rows.values()].filter((r) => r.seq > cursor);

@@ -247,7 +247,21 @@ export function RowSwitch({
 
 // A row that only reads: no press tint, no focus. Its label and detail wrap rather than end in
 // an ellipsis, since what it says (a refusal and its reason) must be read whole.
-export function RowText({ label, detail }: { label: string; detail?: string }) {
+export function RowText({
+  label,
+  detail,
+  icon,
+}: {
+  label: string;
+  detail?: string;
+  icon?: LucideIcon;
+}) {
+  if (icon)
+    return (
+      <div className="flex min-h-14 items-center gap-3 px-4 py-2">
+        <RowContent icon={icon} label={label} sub={detail} />
+      </div>
+    );
   return (
     <div className="flex min-h-14 flex-col justify-center px-4 py-2">
       <span className="text-body font-semibold break-words">{label}</span>

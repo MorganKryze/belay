@@ -1,4 +1,5 @@
 import { type ISODate, toISODate } from "@belay/shared/body/dates";
+import { SignInLink } from "@/components/sign-in-link";
 import type { Activity } from "@belay/shared/training/activities";
 import type { Workout } from "@belay/shared/training/workout";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -13,7 +14,6 @@ import {
   RowLink,
   sectionLabel,
 } from "@/components/grouped-list";
-import { Button } from "@/components/ui/button";
 import { type Entry, Toast, useWriter } from "@/components/weigh-in";
 import { activityText } from "@/lib/activities";
 import { readHistoryActivities } from "@/lib/display-prefs";
@@ -52,11 +52,7 @@ export function HistoryPanel() {
       {account.kind === "signed-out" && (
         <>
           <p>{t("history.signedOut")}</p>
-          <Button asChild className="self-start">
-            <a href={`/auth/login?returnTo=${encodeURIComponent("/workouts")}`}>
-              {t("home.signIn")}
-            </a>
-          </Button>
+          <SignInLink returnTo="/workouts" className="self-start" />
         </>
       )}
     </div>

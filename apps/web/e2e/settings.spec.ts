@@ -176,17 +176,17 @@ test("the sign-out label sits centred alone in its group", async ({ page }) => {
   await expect(row.locator("svg")).toHaveCount(0);
 });
 
-test("red marks only the sign-out row and its action", async ({ page }) => {
+test("red marks only the deletion and sign-out rows and their actions", async ({ page }) => {
   await openSettings(page);
   await settled(page);
   await expect(signOut(page)).toBeVisible();
   const red = await destructive(page);
-  expect(await paintedIn(page, red)).toEqual(["Sign out"]);
+  expect(await paintedIn(page, red)).toEqual(["Sign out", "Delete my account"]);
   await signOut(page).click();
   const sheet = page.getByRole("dialog", { name: "Sign out?" });
   await expect(sheet).toBeVisible();
   await settled(page);
-  expect(await paintedIn(page, red)).toEqual(["Sign out", "Sign out"]);
+  expect(await paintedIn(page, red)).toEqual(["Sign out", "Delete my account", "Sign out"]);
   await expect(sheet.getByRole("button", { name: "Sign out" })).toHaveCSS("color", red);
 });
 
@@ -280,6 +280,10 @@ test.describe("at 390 px", () => {
 // A build made outside a release shows its version as plain text, without the notes link.
 const versionLine = (page: Page) => page.locator("main > section p", { hasText: /^Belay / });
 const box = async (locator: ReturnType<Page["locator"]>) => (await locator.boundingBox())!;
+const deleteCard = (page: Page) =>
+  page
+    .getByRole("button", { name: "Delete my account" })
+    .locator("xpath=ancestor::*[contains(@class, 'rounded-group')][1]");
 const signOutCard = (page: Page) =>
   signOut(page).locator("xpath=ancestor::*[contains(@class, 'rounded-group')][1]");
 
@@ -307,7 +311,7 @@ for (const viewport of [
 ]) {
   test.describe(`at ${viewport.width} × ${viewport.height}`, () => {
     test.use({ viewport, reducedMotion: "reduce" });
-    test("sign-out and the version close the page, reachable at the end of the scroll", async ({
+    test("sign-out, the deletion and the version close the page, reachable at the end of the scroll", async ({
       page,
     }) => {
       await openSettings(page);
@@ -316,7 +320,7 @@ for (const viewport of [
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await expect(versionLine(page)).toBeInViewport();
       const version = await box(versionLine(page));
-      const card = await box(signOutCard(page));
+      const card = await box(deleteCard(page));
       expect(Math.abs(version.y - (card.y + card.height) - 16)).toBeLessThanOrEqual(1);
       const last = await page
         .locator("main > section")
@@ -350,9 +354,9 @@ test.describe("on a page taller than the screen", () => {
   });
 });
 
-// Twelve preference rows outgrow 932 px: the check needs a screen the signed-out page fits.
-test.describe("signed out at 390 × 1040", () => {
-  test.use({ viewport: { width: 390, height: 1040 }, reducedMotion: "reduce" });
+// Twelve preference rows and the Aide group outgrow 1040 px: the check needs a screen the signed-out page fits.
+test.describe("signed out at 390 × 1160", () => {
+  test.use({ viewport: { width: 390, height: 1160 }, reducedMotion: "reduce" });
   test("signed out, the version line sits alone at the bottom", async ({ page }) => {
     await page.route("**/api/me", (r) => r.fulfill({ status: 401 }));
     await page.goto("/settings");
@@ -418,6 +422,7 @@ test.describe("at 360 px", () => {
     [
       "en-US",
       [
+        ["Data", []],
         [
           "General",
           [
@@ -455,6 +460,7 @@ test.describe("at 360 px", () => {
     [
       "fr-FR",
       [
+        ["Données", []],
         [
           "Général",
           [

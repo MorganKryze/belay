@@ -19,6 +19,9 @@ export const nativePlatform = (): "android" | null =>
     ? "android"
     : null;
 
+// What a report names: "android" in the Android app, "web" everywhere else.
+export const platformName = (): string => nativePlatform() ?? "web";
+
 const KEY = "belay.instance";
 
 // The address is written only once the instance has answered (native/address.ts). Where storage

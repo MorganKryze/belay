@@ -6,15 +6,19 @@ import { answer } from "./answer";
 
 // A stand-in for the server behind fetch: /api/me, /auth/logout, and an /api/sync that merges
 // weigh-ins like the real one (last write wins per day), answers 401 without a session and 409
-// for another account's queue. `me: "down"` fails every request, as offline.
+// for another account's queue; /api/consent records (204) and /api/me/delete erases (204). `me: "down"` fails every request, as offline.
 export function fakeApi({
   me = null,
   sync,
   logout = async () => Response.json({ redirectTo: "https://idp.example/logout" }),
+  consent = async () => new Response(null, { status: 204 }),
+  deleteMe = async () => new Response(null, { status: 204 }),
 }: {
   me?: Me | null | "down";
   sync?: (request: SyncRequest) => Response | Promise<Response>;
   logout?: () => Promise<Response>;
+  consent?: (body: unknown) => Promise<Response>;
+  deleteMe?: () => Promise<Response>;
 } = {}) {
   const rows = new Map<string, WeightRow & { seq: number }>();
   let seq = 0;
@@ -43,6 +47,8 @@ export function fakeApi({
       return Response.json(server(request));
     }
     if (url === "/auth/logout") return logout();
+    if (url === "/api/consent") return consent(JSON.parse(String(init?.body)));
+    if (url === "/api/me/delete") return deleteMe();
     throw new Error(`unexpected request to ${url}`);
   });
   vi.stubGlobal("fetch", fetchMock);

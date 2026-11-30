@@ -25,8 +25,9 @@ describe("Home", () => {
   it("offers sign-in and the tools when nobody is signed in", async () => {
     fakeApi({ me: null });
     renderRoute("/");
+    // The sign-in starts at the instance's notice.
     const link = await screen.findByRole("link", { name: "Sign in" });
-    expect(link.getAttribute("href")).toBe("/auth/login?returnTo=%2F");
+    expect(link.getAttribute("href")).toBe("/consent?returnTo=%2F");
     expect(screen.getByRole("heading", { name: "Belay", level: 1 })).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Use the tools without an account" }).getAttribute("href"),
@@ -232,7 +233,7 @@ describe("the sync banner", () => {
     expect(await screen.findByText("Your session has expired.")).toBeTruthy();
     expect(screen.getByText(/1 weigh-in is waiting to be sent/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign in again" }).getAttribute("href")).toBe(
-      "/auth/login?returnTo=%2F",
+      "/consent?returnTo=%2F",
     );
   });
 

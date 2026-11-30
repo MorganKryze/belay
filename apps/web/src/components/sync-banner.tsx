@@ -51,10 +51,11 @@ export function SyncBanner({ account }: { account: OpenAccount }) {
               <b>{t("sync.expiredTitle")}</b> {t(`sync.expired${what}`, { count })}
             </p>
             {/* Neutral: the notice sits above the screen's own next action, which keeps the blue. */}
+            {/* Through the instance's notice, as every sign-in. */}
             <Button asChild variant="secondary">
-              <a href={`/auth/login?returnTo=${encodeURIComponent(pathname)}`}>
+              <Link to="/consent" search={{ returnTo: pathname }}>
                 {t("sync.reconnect")}
-              </a>
+              </Link>
             </Button>
           </div>
         </div>

@@ -4,11 +4,22 @@ import type { SyncRequest, SyncResponse } from "@belay/shared/sync/schema";
 import { type AccountDb, applyServer, readCursor, readOutbox } from "./db";
 
 // What the banners show: nothing for idle and syncing.
+// consent: the server holds no consent to its notice, the queue waits for one (the app shows the
+// notice); deleted: the account is gone on the server, the account erases this device's copy.
 export type SyncStatus =
-  "idle" | "syncing" | "offline" | "expired" | "failed" | "instance-ahead" | "instance-behind";
+  | "idle"
+  | "syncing"
+  | "offline"
+  | "expired"
+  | "failed"
+  | "instance-ahead"
+  | "instance-behind"
+  | "consent"
+  | "deleted";
 // too_large: the request passed a size limit on the way (413); the next one carries fewer.
 export type SendResult =
-  { kind: "ok"; response: SyncResponse } | { kind: "offline" | "expired" | "failed" | "too_large" };
+  | { kind: "ok"; response: SyncResponse }
+  | { kind: "offline" | "expired" | "failed" | "too_large" | "consent" | "deleted" };
 export type Send = (request: SyncRequest) => Promise<SendResult>;
 
 export interface SyncEngine {
@@ -37,6 +48,7 @@ export function createSyncEngine({
   debounceMs = 1000,
   locks = "locks" in navigator ? navigator.locks : undefined,
   checkVersion,
+  beforeSend,
 }: {
   userId: string;
   db: AccountDb;
@@ -50,6 +62,9 @@ export function createSyncEngine({
   // after a return to the foreground and after a failed send. While they differ the queue is
   // held: nothing sent, nothing pulled. "unreached" changes nothing and leaves the check owed.
   checkVersion?: () => Promise<"instance-ahead" | "instance-behind" | null | "unreached">;
+  // Inside the run, before anything is sent (a consent kept on the device and not yet recorded).
+  // Its failure is left to the send: the server's answer says what holds.
+  beforeSend?: () => Promise<void>;
 }): SyncEngine {
   // The last answer that reached the instance.
   let held: "instance-ahead" | "instance-behind" | null = null;
@@ -91,6 +106,8 @@ export function createSyncEngine({
     }
     if (held) return set(held);
     set("syncing");
+    await beforeSend?.().catch(() => {});
+    if (stopped) return;
     try {
       let complete = false;
       for (let round = 0; round < MAX_ROUNDS; round++) {

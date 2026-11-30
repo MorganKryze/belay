@@ -60,7 +60,16 @@ describe("GET /api/instance", () => {
     api: API_VERSION,
     origin: "http://localhost:3000",
     consentVersion: CONSENT_VERSION,
-    privacy: { operator: null, contact: null, support: null, location: null, backupDays: null },
+    privacy: {
+      operatorName: null,
+      operator: null,
+      contact: null,
+      support: null,
+      location: null,
+      backupDays: null,
+      sessionTtlDays: 30,
+      sessionMaxDays: 90,
+    },
   };
 
   it("the probe answers a stranger with the app's name, the contract version and PUBLIC_URL's origin, no-store", async () => {

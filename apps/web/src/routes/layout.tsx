@@ -2,6 +2,7 @@ import { lazyRouteComponent, Outlet, useRouter, useRouterState } from "@tanstack
 import { FORGOTTEN_MS, liveSets, openWorkout } from "@belay/shared/training/rules";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ConsentBanner } from "@/components/consent-banner";
 import { TabBar } from "@/components/tab-bar";
 import { TopBar } from "@/components/top-bar";
 import { UpdateBanner } from "@/components/update-banner";
@@ -76,11 +77,12 @@ function Shell() {
   });
   // The session and its summary are full screen covers, and Réglages with its pages is pushed
   // from the avatar, outside every tab: no dock on either (§4.2).
-  const docked = !/^\/(?:workout|settings)(?:\/|$)/.test(pathname);
+  // The notice shows alone, signed in or out: nothing to leave it by but its own two answers.
+  const docked = !/^\/(?:workout|settings|consent)(?:\/|$)/.test(pathname);
   // The tab screens' frosted header pads itself below the notch; other screens keep the padding.
   // A banner sits above that header, so on a tab screen the padding comes back while one shows.
   const tabRoot = TAB_ROOTS.includes(pathname);
-  const topBar = !/^\/workout(?:\/|$)/.test(pathname);
+  const topBar = !/^\/(?:workout|consent)(?:\/|$)/.test(pathname);
   const session = useOpenSession(account);
   // The launch screen of index.html sits outside the root and covers the wait for the account,
   // so the first screen shows the right one; the class fades it out once the account is known
@@ -163,6 +165,7 @@ function Shell() {
           {banner ? t("offline") : ""}
         </p>
         <UpdateBanner />
+        <ConsentBanner />
         {isNative() && (
           <Suspense fallback={null}>
             <NativeRestAlert account={account} session={session} />
