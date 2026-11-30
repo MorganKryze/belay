@@ -42,9 +42,9 @@ final class ConsentTests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists, "signed in before the tap")
         XCTAssertTrue(element(app, "consent-instance").label.contains("belay.example"))
         XCTAssertTrue(element(app, "consent-instance").label.contains("Club du Rocher"), "the operator is named")
-        XCTAssertEqual(element(app, "consent-contact").label, "contact@belay.example", "the contact reads as an address")
+        XCTAssertEqual(element(app, "consent-contact").label, "Opérateur, contact@belay.example", "the contact reads with its heading")
         XCTAssertGreaterThanOrEqual(element(app, "consent-contact").frame.height, 44)
-        XCTAssertEqual(element(app, "consent-privacy-contact").label, "privacy@belay.example", "the privacy contact has its own line")
+        XCTAssertEqual(element(app, "consent-privacy-contact").label, "Confidentialité, privacy@belay.example", "the privacy contact has its own line and heading")
         let mailto = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "mailto:"))
         XCTAssertEqual(mailto.count, 0, "no mailto: is shown")
         XCTAssertTrue(element(app, "consent-what").label.contains("programmes"), "programs are listed as stored")
@@ -312,6 +312,16 @@ final class ConsentTests: XCTestCase {
                 "welcome",
                 extra: largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] : [])
             reachTheNotice(app)
+            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
+            try XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
+            app.terminate()
+        }
+        for (name, appearance) in [("q-banner-ax3", XCUIDevice.Appearance.light), ("q-banner-ax3-dark", .dark)] {
+            XCUIDevice.shared.appearance = appearance
+            let app = launch(
+                "fresh", consent: "none", api: "same",
+                extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+            XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 15))
             let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
             app.terminate()

@@ -152,6 +152,7 @@ struct DeleteAccountView: View {
     @State private var failed = false
     @State private var sessionOpen = false
     @State private var wrongAccount = false
+    @ScaledMetric private var iconWidth: CGFloat = 28
 
     var body: some View {
         List {
@@ -266,7 +267,8 @@ struct DeleteAccountView: View {
     /// A symbol, a line and the muted line under it, read as one.
     private func line(_ symbol: String, _ title: Text, _ detail: Text) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(.muted).accessibilityHidden(true)
+            // One width for every symbol, so the texts share a column at every size.
+            Image(systemName: symbol).foregroundStyle(.muted).frame(width: iconWidth).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 title.foregroundStyle(.ink).fixedSize(horizontal: false, vertical: true)
                 detail.font(.subheadline).foregroundStyle(.muted).fixedSize(horizontal: false, vertical: true)
@@ -279,8 +281,8 @@ struct DeleteAccountView: View {
 
 /// Réglages' Compte in local mode: « Utilisation locale », the notice that the data stays on this
 /// iPhone and rides its backup, the project's privacy text, and « Effacer les données de cet
-/// appareil », which asks first. « Connecter à un serveur » shows the way to come, dimmed and
-/// said « Bientôt disponible »: attaching this iPhone's data to an account is not built yet.
+/// appareil », which asks first. « Connecter à un serveur » shows the way to come, dimmed, with its
+/// reason under it: attaching this iPhone's data to an account is not built yet.
 struct LocalAccountSection: View {
     let account: AccountModel
     @State private var erasing = false
@@ -291,22 +293,36 @@ struct LocalAccountSection: View {
 
     var body: some View {
         Section {
-            HStack(spacing: 12) {
-                Image(systemName: "iphone").foregroundStyle(.ink).accessibilityHidden(true)
+            Label {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Utilisation locale", tableName: "Account").foregroundStyle(.ink)
                     Text("Sur cet iPhone, sans serveur", tableName: "Account").font(.subheadline).foregroundStyle(.muted)
                 }
+            } icon: {
+                Image(systemName: "iphone").foregroundStyle(.ink).accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("local-line")
+            // Off until this iPhone's data can join an account: the reason is shown, not only spoken.
             Button {} label: {
-                row("Connecter à un serveur", symbol: "server.rack", trailing: nil)
+                Label {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Connecter à un serveur", tableName: "Account").foregroundStyle(.ink)
+                        Text("Bientôt sur l’iPhone\u{202F}: en attendant, tes données restent ici.", tableName: "Account")
+                            .font(.subheadline)
+                            .foregroundStyle(.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } icon: {
+                    Image(systemName: "server.rack").foregroundStyle(.ink)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .disabled(true)
-            .accessibilityHint(Text("Bientôt disponible", tableName: "Account"))
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("local-connect")
             Button { privacy = true } label: {
                 row("Confidentialité", symbol: "hand.raised", trailing: "arrow.up.right")
@@ -346,7 +362,7 @@ struct LocalAccountSection: View {
     /// A row's label; `trailing` names its end symbol, none for a row that leads nowhere yet.
     private func row(_ title: LocalizedStringKey, symbol: String, trailing: String?) -> some View {
         HStack(spacing: 12) {
-            Label { Text(title, tableName: "Account") } icon: { Image(systemName: symbol) }
+            Label { Text(title, tableName: "Account").unbroken() } icon: { Image(systemName: symbol) }
                 .foregroundStyle(.ink)
             Spacer(minLength: 8)
             if let trailing {

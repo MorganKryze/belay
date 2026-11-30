@@ -1071,6 +1071,26 @@
           }
         }
       }
+    },
+    "Opérateur": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operator"
+          }
+        }
+      }
+    },
+    "Bientôt sur l’iPhone : en attendant, tes données restent ici.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coming to iPhone soon: until then, your data stays here."
+          }
+        }
+      }
     }
   }
 }

@@ -44,10 +44,10 @@ struct ConsentView: View {
                     .accessibilityIdentifier("consent-instance")
                 // How to reach the operator, then the privacy contact, each on its own line.
                 if let reach = privacy.operator {
-                    contactRow(Contact(reach)).accessibilityIdentifier("consent-contact")
+                    contactRow(Text("Opérateur", tableName: "Account"), Contact(reach)).accessibilityIdentifier("consent-contact")
                 }
                 if let reach = privacy.contact, reach != privacy.operator {
-                    contactRow(Contact(reach)).accessibilityIdentifier("consent-privacy-contact")
+                    contactRow(Text("Confidentialité", tableName: "Account"), Contact(reach)).accessibilityIdentifier("consent-privacy-contact")
                 }
             } footer: {
                 Text(
@@ -184,18 +184,25 @@ struct ConsentView: View {
 
     /// How to reach the operator, on its own row: a link for an e-mail or an https page, words
     /// otherwise, never cut by a hyphen.
-    @ViewBuilder private func contactRow(_ contact: Contact) -> some View {
-        let words = Text(verbatim: contact.shown)
-            .font(.subheadline)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    /// A contact under its small heading, read together; the address never breaks mid-word.
+    @ViewBuilder private func contactRow(_ heading: Text, _ contact: Contact) -> some View {
+        let words = VStack(alignment: .leading, spacing: 2) {
+            heading.font(.footnote).foregroundStyle(.muted)
+            Text(verbatim: contact.shown)
+                .font(.subheadline)
+                .foregroundStyle(contact.link == nil ? Color.ink : Color.mark)
+                .unbroken()
+        }
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         Group {
             if let link = contact.link {
-                Link(destination: link) { words.foregroundStyle(.mark) }
+                Link(destination: link) { words }
             } else {
-                words.foregroundStyle(.ink)
+                words
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func howLong(_ privacy: Privacy) -> Text {
