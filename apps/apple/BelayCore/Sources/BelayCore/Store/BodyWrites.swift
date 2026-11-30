@@ -202,7 +202,7 @@ extension AccountStore {
       case .removed: return row?.removedAt
       }
     case .steps(let c): return try BodyRows.steps(db, date: c.date)?.stepsAt
-    case .workout, .set, .activeProgram: return nil
+    case .workout, .set, .activeProgram, .program, .programSession, .programSlot: return nil
     }
   }
 
@@ -282,7 +282,7 @@ extension AccountStore {
       }
     case .steps(let c):
       try BodyRows.put(db, StepsRow(date: c.date, steps: c.value, stepsAt: c.at))
-    case .workout, .set, .activeProgram: return
+    case .workout, .set, .activeProgram, .program, .programSession, .programSlot: return
     }
   }
 
@@ -339,7 +339,7 @@ extension AccountStore {
       }
     case .steps(let c):
       try db.execute(sql: "DELETE FROM steps WHERE date = ?", arguments: [c.date])
-    case .workout, .set, .activeProgram: return
+    case .workout, .set, .activeProgram, .program, .programSession, .programSlot: return
     }
   }
 }
@@ -351,7 +351,7 @@ extension Change {
     case .weight, .measure, .intake, .supplementLog, .annotation, .profile, .target, .supplement,
       .activity, .steps:
       true
-    case .workout, .set, .activeProgram: false
+    case .workout, .set, .activeProgram, .program, .programSession, .programSlot: false
     }
   }
 }

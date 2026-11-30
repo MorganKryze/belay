@@ -63,10 +63,14 @@ public enum Change: Codable, Sendable, Equatable {
   case supplement(SupplementChange)
   case activity(ActivityChange)
   case steps(StepsChange)
+  case program(ProgramChange)
+  case programSession(ProgramSessionChange)
+  case programSlot(ProgramSlotChange)
 
   private enum Kind: String, Codable {
     case workout, set, activeProgram, weight, measure, intake, supplementLog, annotation
     case profile, target, supplement, activity, steps
+    case program, programSession, programSlot
   }
   private enum KindKey: String, CodingKey { case kind }
 
@@ -85,6 +89,9 @@ public enum Change: Codable, Sendable, Equatable {
     case .supplement: self = .supplement(try SupplementChange(from: decoder))
     case .activity: self = .activity(try ActivityChange(from: decoder))
     case .steps: self = .steps(try StepsChange(from: decoder))
+    case .program: self = .program(try ProgramChange(from: decoder))
+    case .programSession: self = .programSession(try ProgramSessionChange(from: decoder))
+    case .programSlot: self = .programSlot(try ProgramSlotChange(from: decoder))
     }
   }
 
@@ -103,6 +110,9 @@ public enum Change: Codable, Sendable, Equatable {
     case .supplement(let change): try change.encode(to: encoder)
     case .activity(let change): try change.encode(to: encoder)
     case .steps(let change): try change.encode(to: encoder)
+    case .program(let change): try change.encode(to: encoder)
+    case .programSession(let change): try change.encode(to: encoder)
+    case .programSlot(let change): try change.encode(to: encoder)
     }
   }
 }

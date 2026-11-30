@@ -141,8 +141,14 @@ import {
 import { earliestPerDay, importWeighings } from "../apps/web/src/native/health-import";
 import type { WeightRow } from "../packages/shared/src/sync/schema";
 import { API_VERSION, MAX_CHANGES } from "../packages/shared/src/sync/limits";
-import { clampAt, isNewer, mergeFields } from "../packages/shared/src/sync/merge";
-import { ChangeSchema, type Change, SyncResponseSchema } from "../packages/shared/src/sync/schema";
+import { clampAt, isNewer, mergeFields, mergeSlotInBatch } from "../packages/shared/src/sync/merge";
+import {
+  ChangeSchema,
+  type Change,
+  type ProgramSlotChange,
+  type ProgramSlotRow,
+  SyncResponseSchema,
+} from "../packages/shared/src/sync/schema";
 import { isRecordable, isValidChange } from "../packages/shared/src/sync/valid";
 import { stepsToWrite } from "../packages/shared/src/training/steps-import";
 import {
@@ -271,10 +277,13 @@ import {
   type LetteredTemplate,
   MAX_ROTATION,
   nextInRotation,
+  POSITION_MAX,
+  PROGRAM_NAME_MAX,
   rotationOf,
   SEED,
   seedId,
   SESSION_NAME_MAX,
+  SLOT_FIELDS,
   type StoredPrograms,
   withSeed,
 } from "../packages/shared/src/training/stored-program";
@@ -381,6 +390,71 @@ const activeProgram = (over: Fields = {}) => ({
   at: AT,
   ...over,
 });
+// The programs, their sessions and slots: one field per change, a creation carrying every field.
+const PSESSION = "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08";
+const PSLOT = "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09";
+const week = (...days: (string | null)[]) => [...days, ...Array(7 - days.length).fill(null)];
+const rotation = { mode: "rotation", days: week() };
+const program = (over: Fields = {}) => ({
+  kind: "program",
+  id: PROGRAM,
+  field: "create",
+  name: "Force",
+  schedule: rotation,
+  at: AT,
+  ...over,
+});
+const field = (kind: string, id: string, name: string, value: unknown, over: Fields = {}) => ({
+  kind,
+  id,
+  field: name,
+  value,
+  at: AT,
+  ...over,
+});
+const programSession = (over: Fields = {}) => ({
+  kind: "programSession",
+  id: PSESSION,
+  field: "create",
+  name: null,
+  programId: PROGRAM,
+  position: 0,
+  at: AT,
+  ...over,
+});
+const place = (over: Fields = {}) => ({
+  kind: "programSession",
+  id: PSESSION,
+  field: "place",
+  programId: PROGRAM,
+  position: 1,
+  at: AT,
+  ...over,
+});
+const programSlot = (over: Fields = {}) => ({
+  kind: "programSlot",
+  id: PSLOT,
+  field: "create",
+  sessionId: PSESSION,
+  position: 0,
+  rule: null,
+  ...slot,
+  at: AT,
+  ...over,
+});
+const exercise = (over: Fields = {}) => ({
+  kind: "programSlot",
+  id: PSLOT,
+  field: "exercise",
+  exerciseId: TIMED,
+  measure: "seconds",
+  repRange: [20, 60],
+  warmupSets: 0,
+  at: AT,
+  ...over,
+});
+const slotField = (name: string, value: unknown, over: Fields = {}) =>
+  field("programSlot", PSLOT, name, value, over);
 const timedSet = { exerciseId: TIMED, reps: null, seconds: 45, rir: null };
 const warmupSet = { position: 0, warmup: true, rir: null, weightKg: 60 };
 
@@ -751,6 +825,134 @@ const changes: Record<string, unknown> = {
   }),
   "activeProgram: at without milliseconds": activeProgram({ at: "2026-11-06T09:30:00Z" }),
   "activeProgram: at not a time": activeProgram({ at: "yesterday" }),
+  // Programs: names, schedules and removals, each on its own.
+  "program: as the phone creates it": program(),
+  "program: created without a name": program({ name: null }),
+  "program: created with no name key": program({ name: undefined }),
+  "program: name at its bound": program({ name: text(PROGRAM_NAME_MAX) }),
+  "program: name one past": program({ name: text(PROGRAM_NAME_MAX + 1) }),
+  "program: name in emoji at its bound": program({ name: emoji(PROGRAM_NAME_MAX / 2) }),
+  "program: name in emoji one past": program({ name: emoji(PROGRAM_NAME_MAX / 2) + "x" }),
+  "program: name empty": program({ name: "" }),
+  "program: name ending in a space": program({ name: "Force " }),
+  "program: name with a control character": program({ name: "For\u0007ce" }),
+  "program: fixed days": program({
+    schedule: { mode: "fixed", days: week(PSESSION, null, PSESSION) },
+  }),
+  "program: a day in upper case": program({
+    schedule: { mode: "fixed", days: week(PSESSION.toUpperCase()) },
+  }),
+  "program: six days": program({ schedule: { mode: "rotation", days: week().slice(1) } }),
+  "program: unknown mode": program({ schedule: { mode: "weekly", days: week() } }),
+  "program: no schedule": program({ schedule: undefined }),
+  "program: id in upper case": program({ id: PROGRAM.toUpperCase() }),
+  "program: renamed": field("program", PROGRAM, "name", "Hypertrophie"),
+  "program: name cleared": field("program", PROGRAM, "name", null),
+  "program: renamed past the bound": field("program", PROGRAM, "name", text(PROGRAM_NAME_MAX + 1)),
+  "program: schedule changed": field("program", PROGRAM, "schedule", {
+    mode: "fixed",
+    days: week(null, PSESSION),
+  }),
+  "program: schedule of eight days": field("program", PROGRAM, "schedule", {
+    mode: "fixed",
+    days: [...week(), null],
+  }),
+  "program removed: true": field("program", PROGRAM, "removed", true),
+  "program removed: restored": field("program", PROGRAM, "removed", false),
+  "program removed: not a boolean": field("program", PROGRAM, "removed", "yes"),
+  "program: unknown field": field("program", PROGRAM, "colour", "red"),
+  "program: at not a time": program({ at: "yesterday" }),
+  // A session's program and its position travel together; null sets it aside.
+  "programSession: as the phone creates it": programSession(),
+  "programSession: set aside": programSession({ programId: null }),
+  "programSession: named at its bound": programSession({ name: text(SESSION_NAME_MAX) }),
+  "programSession: name one past": programSession({ name: text(SESSION_NAME_MAX + 1) }),
+  "programSession: name starting with a space": programSession({ name: " Jambes" }),
+  "programSession: position at its bound": programSession({ position: POSITION_MAX }),
+  "programSession: position one past": programSession({ position: POSITION_MAX + 1 }),
+  "programSession: position below zero": programSession({ position: -1 }),
+  "programSession: position not whole": programSession({ position: 1.5 }),
+  "programSession: program id in upper case": programSession({ programId: PROGRAM.toUpperCase() }),
+  "programSession: no program id": programSession({ programId: undefined }),
+  "programSession: renamed": field("programSession", PSESSION, "name", "Jambes"),
+  "programSession: name cleared": field("programSession", PSESSION, "name", null),
+  "programSession: moved": place(),
+  "programSession: moved aside": place({ programId: null, position: 4 }),
+  "programSession: moved past the bound": place({ position: POSITION_MAX + 1 }),
+  "programSession: moved with no position": place({ position: undefined }),
+  "programSession removed: true": field("programSession", PSESSION, "removed", true),
+  "programSession removed: not a boolean": field("programSession", PSESSION, "removed", 1),
+  "programSession: unknown field": field("programSession", PSESSION, "letter", "A"),
+  // A slot: created whole, then its exercise with its measure, or one value at a time.
+  "programSlot: as the phone creates it": programSlot(),
+  "programSlot: timed": programSlot({ ...timedSlot, warmupSets: 0 }),
+  "programSlot: measure null": programSlot({ measure: null }),
+  "programSlot: unknown measure": programSlot({ measure: "kg" }),
+  "programSlot: in the no-climbing section": programSlot({ rule: "no_climbing" }),
+  "programSlot: no rule key": programSlot({ rule: undefined }),
+  "programSlot: unknown rule": programSlot({ rule: "rest" }),
+  "programSlot: added": programSlot({ added: true }),
+  "programSlot: skipped": programSlot({ skipped: false }),
+  "programSlot: in a group": programSlot({ groupKey: "A1" }),
+  "programSlot: group key with a dash": programSlot({ groupKey: "a-b" }),
+  "programSlot: no group key": programSlot({ groupKey: undefined }),
+  "programSlot: sets at their bound": programSlot({ sets: SLOT_BOUNDS.sets }),
+  "programSlot: sets one past": programSlot({ sets: SLOT_BOUNDS.sets + 1 }),
+  "programSlot: no set": programSlot({ sets: 0 }),
+  "programSlot: reps at their bound": programSlot({ repRange: [1, SLOT_BOUNDS.reps] }),
+  "programSlot: reps one past": programSlot({ repRange: [1, SLOT_BOUNDS.reps + 1] }),
+  "programSlot: range upside down": programSlot({ repRange: [12, 8] }),
+  "programSlot: rest at its bound": programSlot({ restSec: SLOT_BOUNDS.restSec }),
+  "programSlot: rest one past": programSlot({ restSec: SLOT_BOUNDS.restSec + 1 }),
+  "programSlot: warm-ups one past": programSlot({ warmupSets: MAX_WARMUPS + 1 }),
+  "programSlot: unknown exercise id shape": programSlot({ exerciseId: "ds:Bench" }),
+  "programSlot: position one past": programSlot({ position: POSITION_MAX + 1 }),
+  "programSlot: session id in upper case": programSlot({ sessionId: PSESSION.toUpperCase() }),
+  "programSlot: exercise timed": exercise(),
+  "programSlot: exercise in reps": exercise({
+    exerciseId: EXERCISE,
+    measure: null,
+    repRange: [8, 12],
+    warmupSets: 2,
+  }),
+  "programSlot: exercise with no measure key": exercise({ measure: undefined }),
+  "programSlot: exercise timed past the reps bound": exercise({
+    repRange: [20, SLOT_BOUNDS.seconds],
+  }),
+  "programSlot: exercise in reps past their bound": exercise({
+    measure: null,
+    repRange: [20, SLOT_BOUNDS.reps + 1],
+  }),
+  "programSlot: exercise id not one": exercise({ exerciseId: "bench" }),
+  "programSlot: reps": slotField("reps", [6, 10], { measure: null }),
+  "programSlot: reps timed": slotField("reps", [30, SLOT_BOUNDS.seconds], { measure: "seconds" }),
+  "programSlot: reps past their bound": slotField("reps", [30, SLOT_BOUNDS.reps + 1], {
+    measure: null,
+  }),
+  "programSlot: reps with no measure key": slotField("reps", [6, 10]),
+  "programSlot: reps from zero": slotField("reps", [0, 10], { measure: null }),
+  "programSlot: sets": slotField("sets", 5),
+  "programSlot: sets past their bound": slotField("sets", SLOT_BOUNDS.sets + 1),
+  "programSlot: rir": slotField("rir", [0, RIR_MAX]),
+  "programSlot: rir upside down": slotField("rir", [2, 1]),
+  "programSlot: rest": slotField("rest", 90),
+  "programSlot: rest below zero": slotField("rest", -1),
+  "programSlot: warm-ups": slotField("warmups", MAX_WARMUPS, { measure: null }),
+  "programSlot: warm-ups one past": slotField("warmups", MAX_WARMUPS + 1, { measure: null }),
+  "programSlot: warm-ups with no measure key": slotField("warmups", 1),
+  "programSlot: main": slotField("main", false),
+  "programSlot: main not a boolean": slotField("main", "yes"),
+  "programSlot: grouped": slotField("group", "B"),
+  "programSlot: ungrouped": slotField("group", null),
+  "programSlot: group key empty": slotField("group", ""),
+  "programSlot: into the no-climbing section": slotField("rule", "no_climbing"),
+  "programSlot: back to the normal section": slotField("rule", null),
+  "programSlot: unknown rule change": slotField("rule", "rest"),
+  "programSlot: moved": slotField("position", 3),
+  "programSlot: moved past the bound": slotField("position", POSITION_MAX + 1),
+  "programSlot removed: true": slotField("removed", true),
+  "programSlot removed: not a boolean": slotField("removed", null),
+  "programSlot: unknown field": slotField("note", "x"),
   // The body entries: a weigh-in on the 0.1 kg grid from 20 to 400 kg, null deleting the day's.
   "weight: as the phone writes it": weight(),
   "weight: deleted": weight({ weightKg: null }),
@@ -1365,6 +1567,190 @@ const cases = Object.entries(changes).map(([name, change]) => {
   return { name, valid, json };
 });
 
+// The program merge an import runs on the web (importChanges over applyProgram, apps/web
+// sync/db.ts), from an empty store over the starting program: a change lands only where it is
+// later than the field it writes, a creation once, a slot change through the shared slot merge.
+// Rows come out by id, as the store holds them; `refused` counts the slot changes the merge
+// refuses.
+type ProgramKind = "program" | "programSession" | "programSlot";
+const PROGRAM_FIELDS: Record<ProgramKind, string[]> = {
+  program: ["name", "schedule"],
+  programSession: ["name", "place"],
+  programSlot: [...Object.keys(SLOT_FIELDS), "exercise", "rule", "position"],
+};
+const unwritten = (kind: ProgramKind) =>
+  Object.fromEntries([...PROGRAM_FIELDS[kind], "removed"].map((f) => [`${f}At`, null]));
+const createdRow = (kind: ProgramKind, record: Fields) => ({
+  removed: false,
+  ...record,
+  ...unwritten(kind),
+  ...(kind === "programSlot" && { measure: record.measure ?? null }),
+});
+const at = (minutes: number) => iso(T0 + minutes * 60_000);
+function programMerge(name: string, changes: Fields[]) {
+  const stores: Record<ProgramKind, Map<string, Fields>> = {
+    program: new Map(),
+    programSession: new Map(),
+    programSlot: new Map(),
+  };
+  const seed: Record<ProgramKind, readonly Fields[]> = {
+    program: SEED.programs as unknown as Fields[],
+    programSession: SEED.sessions as unknown as Fields[],
+    programSlot: SEED.slots as unknown as Fields[],
+  };
+  const rowOf = (kind: ProgramKind, id: string) => {
+    const record = seed[kind].find((r) => r.id === id);
+    return stores[kind].get(id) ?? (record && createdRow(kind, record));
+  };
+  const batch = new Set<string>();
+  let refused = 0;
+  for (const change of changes) {
+    if (!isRecordable(change as Change, TODAY))
+      throw new Error(`a program merge case the phone would not record: ${name}`);
+    const {
+      kind,
+      field,
+      at: time,
+      ...values
+    } = change as Fields & {
+      kind: ProgramKind;
+      field: string;
+      at: string;
+    };
+    const row = rowOf(kind, values.id as string);
+    const held =
+      field === "create" ? (row ? time : null) : ((row?.[`${field}At`] as string | null) ?? null);
+    if (!isNewer(time, held)) continue;
+    let next: Fields | null | undefined;
+    if (field === "create") next = row ?? createdRow(kind, values);
+    else if (kind === "programSlot")
+      next =
+        row &&
+        (mergeSlotInBatch(
+          row as unknown as ProgramSlotRow,
+          change as unknown as ProgramSlotChange,
+          batch,
+        ) as unknown as Fields | null);
+    else
+      next = row && {
+        ...row,
+        ...("value" in values ? { [field]: values.value } : values),
+        [`${field}At`]: time,
+      };
+    if (next === null) refused++;
+    if (next && next !== row) stores[kind].set(values.id as string, next);
+  }
+  const rows = (kind: ProgramKind) =>
+    [...stores[kind].values()].sort((a, b) => ((a.id as string) < (b.id as string) ? -1 : 1));
+  return {
+    name,
+    changes: changes.map((c) => JSON.stringify(c)),
+    refused,
+    programs: rows("program"),
+    sessions: rows("programSession"),
+    slots: rows("programSlot"),
+  };
+}
+const programMerges = [
+  programMerge("a creation written twice stays one row", [
+    program({ at: at(1) }),
+    program({ name: "Autre", at: at(2) }),
+  ]),
+  programMerge("an older time never wins", [
+    program({ at: at(1) }),
+    field("program", PROGRAM, "name", "Récent", { at: at(3) }),
+    field("program", PROGRAM, "name", "Ancien", { at: at(2) }),
+    field("program", PROGRAM, "schedule", { mode: "fixed", days: week(PSESSION) }, { at: at(2) }),
+  ]),
+  programMerge("a tombstone sticks", [
+    programSession({ at: at(1) }),
+    field("programSession", PSESSION, "removed", true, { at: at(3) }),
+    field("programSession", PSESSION, "removed", false, { at: at(2) }),
+    field("programSession", PSESSION, "name", "Jambes", { at: at(4) }),
+  ]),
+  programMerge("a change at the time held stays out", [
+    programSession({ at: at(1) }),
+    place({ position: 3, at: at(2) }),
+    place({ programId: null, position: 1, at: at(2) }),
+  ]),
+  programMerge("a session moved, then an older move", [
+    programSession({ at: at(1) }),
+    place({ position: 3, at: at(3) }),
+    place({ programId: null, position: 1, at: at(2) }),
+  ]),
+  programMerge("the starting program's rows", [
+    field("programSession", seedId(1), "name", "Haut", { at: at(1) }),
+    field("programSlot", seedId(0x101), "rest", 90, { at: at(1) }),
+    field("program", seedId(0x10), "removed", true, { at: at(1) }),
+  ]),
+  programMerge("a field of a row held nowhere", [
+    field("program", PROGRAM, "name", "Force", { at: at(2) }),
+    program({ name: "Avant", at: at(1) }),
+    slotField("sets", 4, { at: at(1) }),
+  ]),
+  programMerge("a slot changed of measure", [
+    programSlot({ at: at(1) }),
+    slotField("reps", [6, 10], { measure: null, at: at(2) }),
+    exercise({ at: at(3) }),
+    slotField("reps", [8, 12], { measure: null, at: at(4) }),
+    slotField("warmups", 2, { measure: "seconds", at: at(5) }),
+    slotField("sets", 5, { at: at(6) }),
+    slotField("removed", true, { at: at(7) }),
+    slotField("removed", false, { at: at(6) }),
+  ]),
+];
+// The shared slot merge alone, one batch with no time check before it, as a queue replayed over
+// the server's rows: each step gives the row, "kept", or null when refused.
+function slotBatch(name: string, changes: Fields[]) {
+  let row = createdRow("programSlot", {
+    id: PSLOT,
+    sessionId: PSESSION,
+    position: 0,
+    rule: null,
+    ...slot,
+  }) as unknown as ProgramSlotRow;
+  const start = row;
+  const written = new Set<string>();
+  const results = changes.map((change) => {
+    const next = mergeSlotInBatch(row, change as unknown as ProgramSlotChange, written);
+    if (next === row) return "kept";
+    if (next) row = next;
+    return next;
+  });
+  return { name, row: start, changes: changes.map((c) => JSON.stringify(c)), results };
+}
+const slotBatches = [
+  slotBatch("a tie inside the batch goes to the later change", [
+    exercise({ at: at(2) }),
+    slotField("reps", [20, 40], { measure: "seconds", at: at(2) }),
+    slotField("reps", [8, 12], { measure: null, at: at(3) }),
+    slotField("sets", 4, { at: at(1) }),
+    slotField("sets", 5, { at: at(1) }),
+  ]),
+  slotBatch("an older change stays out", [
+    slotField("rest", 60, { at: at(3) }),
+    slotField("rest", 90, { at: at(2) }),
+    slotField("warmups", 1, { measure: null, at: at(2) }),
+    slotField("group", "C", { at: at(2) }),
+    slotField("rule", "no_climbing", { at: at(2) }),
+    slotField("position", 2, { at: at(2) }),
+    slotField("main", false, { at: at(2) }),
+    slotField("rir", [0, 1], { at: at(2) }),
+  ]),
+  slotBatch("a timed slot takes no warm-up", [
+    exercise({ warmupSets: 0, at: at(2) }),
+    slotField("warmups", 1, { measure: "seconds", at: at(3) }),
+    exercise({ exerciseId: EXERCISE, measure: null, repRange: [5, 5], warmupSets: 3, at: at(4) }),
+    exercise({
+      exerciseId: "belay:dead-bug",
+      measure: null,
+      repRange: [9, 9],
+      warmupSets: 0,
+      at: at(5),
+    }),
+  ]),
+];
+
 const vectors = {
   bounds: {
     setKg: SET_KG,
@@ -1376,6 +1762,8 @@ const vectors = {
     maxWarmups: MAX_WARMUPS,
     noteMax: NOTE_MAX,
     sessionNameMax: SESSION_NAME_MAX,
+    programNameMax: PROGRAM_NAME_MAX,
+    positionMax: POSITION_MAX,
     planMaxBytes: PLAN_MAX_BYTES,
     slot: SLOT_BOUNDS,
     exerciseId: EXERCISE_ID.source,
@@ -1395,6 +1783,8 @@ const vectors = {
   changes: cases,
   ...merge,
   mergeBody,
+  programMerges,
+  slotBatches,
   bodyAnswer: JSON.stringify(bodyAnswer),
   ids,
   instants,
