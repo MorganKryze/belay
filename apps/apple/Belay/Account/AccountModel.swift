@@ -100,6 +100,11 @@ final class AccountModel {
     private let path = NWPathMonitor()
 
     private let session: StoredSession
+    private let secrets: SecretStore
+    /// An attach a stop cut short, going on beside the launch; an erase cancels it and waits for it.
+    private var resuming: Task<Void, Never>?
+    /// The attach's finish holds the local store: no screen opens it until the unseal.
+    private var sealed = false
     /// The consents tapped on this phone, kept until each instance records them.
     private let consent: ConsentKeeper
     private let http: HTTPClient
@@ -125,6 +130,7 @@ final class AccountModel {
         health: any HealthWriting = HealthKitWriter(), watch: any WatchPublishing = NoWatch()
     ) {
         session = StoredSession(store: secrets, defaults: defaults)
+        self.secrets = secrets
         consent = ConsentKeeper(defaults: defaults)
         self.http = http
         self.sheet = sheet
@@ -169,6 +175,62 @@ final class AccountModel {
         path.start(queue: .main)
         // A session kept from an earlier launch learns what the instance says of it now.
         recheck()
+        resumeAttach()
+    }
+
+    /// An attach a stop cut short goes on in local mode, detached from the launch: the screens
+    /// open first, and its finish seals them out of the local store while it moves and erases it.
+    private func resumeAttach() {
+        guard case .local(let local) = state, let mark = AttachMarks(defaults: defaults).read(),
+              let instance = Instance(storedOrigin: mark.origin) else { return }
+        let (secrets, folder) = (secrets, storeFolder)
+        let (instanceKey, localKey) = (StoredInstance.key, StoredLocal.key)
+        // UserDefaults is documented thread-safe.
+        nonisolated(unsafe) let defaults = defaults
+        let attach = Attach(
+            marks: AttachMarks(defaults: defaults), folder: folder,
+            session: AttachSession(
+                instance: instance, client: http,
+                token: { StoredSession(store: secrets, defaults: defaults).token(origin: $0.absoluteString) },
+                forget: { try? StoredSession(store: secrets, defaults: defaults).drop() }))
+        let finish = AttachFinish(
+            seal: { [weak self] in
+                await self?.seal()
+                return { [weak self] in await self?.unseal() }
+            },
+            adopt: { userId in
+                // The account's instance and token stay; offline, the next launch opens it.
+                defaults.set(instance.origin.absoluteString, forKey: instanceKey)
+                let kept = StoredSession(store: secrets, defaults: defaults)
+                kept.remember(userId: userId, displayName: kept.displayName ?? "", media: kept.media)
+            },
+            forgetLocal: { defaults.removeObject(forKey: localKey) })
+        resuming = Task.detached { [weak self] in
+            let result = await attach.resume(localId: local.id, finish: finish)
+            guard result == .done else { return }
+            await self?.attached(userId: mark.account, at: instance)
+        }
+    }
+
+    /// The local store is gone into the account: the app opens it.
+    private func attached(userId: String, at instance: Instance) {
+        sealed = false
+        guard let token = session.token(origin: instance.origin.absoluteString) else {
+            state = .signedOut(nil)
+            return
+        }
+        state = .signedIn(Account(userId: userId, instance: instance, token: token))
+    }
+
+    private func seal() {
+        sealed = true
+        // Closes the connection open now, whichever pass reopened it.
+        closeStore()
+    }
+
+    private func unseal() {
+        sealed = false
+        openStore()
     }
 
     /// The tools' memory of the account whose store is open, beside that store; nil while none is.
@@ -231,19 +293,32 @@ final class AccountModel {
         state = .signedOut(nil)
         // An export file left by a share sheet still up goes with the rest.
         ExportFolder(holder: local.id).sweep()
-        // Marked before the id goes, so a launch only ever sweeps what an erase marked; a kill
-        // after the marking is finished by the next launch's sweep.
-        do {
-            try AccountStore.markLocalForErase(id: local.id, in: storeFolder)
-        } catch {
-            // The id stays: the next launch opens what was not marked rather than lose it unseen.
-            Self.log.error("local files not marked: \(AccountStore.logLabel(error), privacy: .public)")
-            return
+        // An attach going on holds this store: it is cancelled and ended first, and the erase
+        // takes its turn among the attach's steps, so nothing of it still holds a store.
+        let resumed = resuming
+        resuming = nil
+        resumed?.cancel()
+        let (folder, localKey, log) = (storeFolder, StoredLocal.key, Self.log)
+        // UserDefaults is documented thread-safe.
+        nonisolated(unsafe) let defaults = defaults
+        Task {
+            await resumed?.value
+            // An attach under way sent this store: its mark goes with it, and the store its
+            // preview pulled.
+            await AttachMarks(defaults: defaults).clear(in: folder) {
+                // Marked before the id goes, so a launch only ever sweeps what an erase marked; a
+                // kill after the marking is finished by the next launch's sweep.
+                do {
+                    try AccountStore.markLocalForErase(id: local.id, in: folder)
+                } catch {
+                    // The id stays: the next launch opens what was not marked rather than lose it.
+                    log.error("local files not marked: \(AccountStore.logLabel(error), privacy: .public)")
+                    return
+                }
+                defaults.removeObject(forKey: localKey)
+                AccountStore.removeMarkedForErase(in: folder)
+            }
         }
-        defaults.removeObject(forKey: StoredLocal.key)
-        AccountStore.removeMarkedForErase(in: storeFolder)
-        // An attach under way sent this store: it goes with it, and the store its preview pulled.
-        AttachMarks(defaults: defaults).clear(in: storeFolder)
     }
 
     /// Opens the signed-in account's store and syncs it; on failure the app says so and offers to
@@ -284,6 +359,7 @@ final class AccountModel {
 
     /// The local account's store, with no sync: nothing is sent, so its queue is never drained.
     private func openLocal(_ local: LocalAccount) {
+        guard !sealed else { return }
         do {
             store = try AccountStore.openLocal(id: local.id, in: storeFolder)
         } catch {

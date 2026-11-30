@@ -1,4 +1,5 @@
 public import Foundation
+import GRDB
 import Synchronization
 
 // The attach: this phone's local records sent into the account just signed in, once the person
@@ -28,7 +29,13 @@ public struct AttachRefusal: Codable, Sendable, Equatable {
   public var field: String?
   public var at: String
   public var reason: String
+
+  /// The change it names, at its write time: a later edit is another change.
+  var id: String { "\(kind)|\(key)|\(field ?? "")|\(at)" }
 }
+
+/// The local store named by the attach is no longer on the phone.
+struct AttachLocalGone: Error {}
 
 /// What an attach under way recorded, across launches.
 public struct AttachMark: Codable, Sendable, Equatable {
@@ -56,6 +63,8 @@ public struct AttachMark: Codable, Sendable, Equatable {
   public var refused: [AttachRefusal]
   /// The local store the run sends, by its id: a resume into any other store sends nothing.
   public var local: String?
+  /// « Abandonner ces saisies » given: a resume leaves out the refused changes again.
+  public var abandoned: Bool?
 }
 
 /// The mark in the phone's settings: neither a token nor health data.
@@ -139,6 +148,25 @@ public struct AttachMarks: @unchecked Sendable {
     Self.lock.withLock { _ in if read()?.run == run { write(mark) } }
   }
 
+  /// Writes `mark` only while the mark is still `run`'s, or absent when `run` is nil: a mark an
+  /// erase cleared meanwhile is never written back. False when it gave up.
+  func replace(_ run: String?, with mark: AttachMark) -> Bool {
+    Self.lock.withLock { _ in
+      guard read()?.run == run else { return false }
+      write(mark)
+      return true
+    }
+  }
+
+  /// The local erase's, in turn with the attach's steps: a step under way ends first, so no
+  /// mark is written after this and no store it holds is still open.
+  public func clear(in folder: URL, after erase: @Sendable () async -> Void) async {
+    await AttachGate.shared.enter()
+    await erase()
+    clear(in: folder)
+    await AttachGate.shared.leave()
+  }
+
   func clear(ifRun run: String) {
     Self.lock.withLock { _ in if read()?.run == run { defaults.removeObject(forKey: Self.key) } }
   }
@@ -167,8 +195,8 @@ public enum AttachStop: Error, Sendable, Equatable {
 }
 
 public enum AttachResult: Sendable, Equatable {
-  /// Every batch acknowledged and the account pulled; the local store is still here, for the finish.
-  case sent
+  /// Every batch acknowledged, the account pulled, its own records moved, the local store erased.
+  case done
   case stopped(AttachStop)
   /// The server refused these changes: the mark keeps them, the local store stays.
   case refused([AttachRefusal])
@@ -185,6 +213,26 @@ public struct AttachPlan: Sendable, Equatable {
   public var held: ImportCounts
   public var changes: Int
   public var overlap: [ImportOverlap]
+}
+
+/// What the app does around the finish.
+public struct AttachFinish: Sendable {
+  /// Closes the connection the screens hold on the local store now, so nothing is written there
+  /// until the erase; returns the unseal that gives them a store again.
+  let seal: @Sendable () async -> @Sendable () async -> Void
+  /// Writes `userId` as the last user, with the instance, the token and the consent kept.
+  let adopt: @Sendable (_ userId: String) -> Void
+  /// Drops the local id: the erase's middle step.
+  let forgetLocal: @Sendable () -> Void
+
+  public init(
+    seal: @escaping @Sendable () async -> @Sendable () async -> Void,
+    adopt: @escaping @Sendable (String) -> Void, forgetLocal: @escaping @Sendable () -> Void
+  ) {
+    self.seal = seal
+    self.adopt = adopt
+    self.forgetLocal = forgetLocal
+  }
 }
 
 /// The session the attach's sign-in opened, read live from where the app keeps its token.
@@ -267,13 +315,14 @@ public struct Attach: Sendable {
       }
       let exists = FileManager.default.fileExists(
         atPath: AccountStore.fileURL(userId: userId, origin: session.instance.origin, in: folder).path)
-      marks.write(
+      guard marks.replace(kept?.run, with:
         AttachMark(
           account: userId, origin: origin, batchSize: kept?.batchSize ?? Bounds.maxChanges,
           // A stop waiting for a resume stays one; a run a kill cut is a preview again.
           state: kept.map { [.offline, .failed, .refused].contains($0.state) ? $0.state : .preview } ?? .preview,
           run: kept?.run ?? UUIDv7.make(at: Date()), consent: kept?.consent,
-          pulled: kept?.pulled ?? !exists, refused: kept?.refused ?? [], local: kept?.local))
+          pulled: kept?.pulled ?? !exists, refused: kept?.refused ?? [], local: kept?.local, abandoned: kept?.abandoned))
+      else { return .failed }
       guard let account = try? store(userId) else { return .failed }
       return await pull(account, userId: userId, rounds: Self.maxRounds)
     }
@@ -294,17 +343,30 @@ public struct Attach: Sendable {
       overlap: try AccountStore.overlap(theirs, mine, after: after ?? theirs))
   }
 
-  /// « Envoyer »: the changes rebuilt from the local rows, sent in batches, then the account
-  /// pulled. `consent` is the one the server recorded before the preview; a resume reads it from
-  /// the mark. With none, nothing is sent.
-  /// `localId` names the local store, so a resume never sends another one.
-  public func run(local: AccountStore, localId: String, userId: String, consent: AttachConsent?) async
+  /// « Envoyer »: the changes rebuilt from the local rows, sent in batches, the account pulled,
+  /// then the sealed finish erases the local store. `consent` is the one the server recorded
+  /// before the preview; a resume reads it from the mark. With none, nothing is sent.
+  /// `localId` names the local store, which the attach opens itself, so no reference of its own
+  /// outlives the erase; a resume never sends another store.
+  public func run(localId: String, userId: String, consent: AttachConsent?, finish: AttachFinish) async
     -> AttachResult
   {
     await serial { () async -> AttachResult in
       await run(
-        local: local, localId: localId, userId: userId, consent: consent, rounds: Self.maxRounds,
-        continuing: nil)
+        localId: localId, userId: userId, consent: consent, rounds: Self.maxRounds, continuing: nil,
+        abandoning: false, finish: finish)
+        ?? .stopped(.failed)
+    }
+  }
+
+  /// The person confirmed « Abandonner ces saisies »: the changes the server refused are left
+  /// out, and the finish goes on. A change refused for the first time, or written since, still
+  /// holds it.
+  public func abandonRefused(localId: String, userId: String, finish: AttachFinish) async -> AttachResult {
+    await serial { () async -> AttachResult in
+      await run(
+        localId: localId, userId: userId, consent: nil, rounds: Self.maxRounds, continuing: nil,
+        abandoning: true, finish: finish)
         ?? .stopped(.failed)
     }
   }
@@ -314,7 +376,7 @@ public struct Attach: Sendable {
   /// the server recorded. Otherwise nothing is sent on its own: the mark and the store the preview
   /// pulled go, the session ends, and everything stays local. A refusal keeps its mark for the
   /// person's decision. Bounded in rounds; the app runs it beside the launch, never before it.
-  public func resume(local: AccountStore, localId: String) async -> AttachResult? {
+  public func resume(localId: String, finish: AttachFinish) async -> AttachResult? {
     await serial { () async -> AttachResult? in
       guard let mark = marks.read(in: folder) else { return nil }
       // The session is this attach's only on its own instance.
@@ -335,13 +397,9 @@ public struct Attach: Sendable {
         }
       }
       let result = await run(
-        local: local, localId: localId, userId: mark.account, consent: nil, rounds: Self.launchRounds,
-        continuing: mark.run)
-      switch result {
-      case .refused: await endSession()
-      case .stopped(let stop) where !stop.resumable: await endSession()
-      default: break
-      }
+        localId: localId, userId: mark.account, consent: nil, rounds: Self.launchRounds,
+        continuing: mark.run, abandoning: mark.abandoned == true, finish: finish)
+      if case .refused = result { await endSession() }
       return result
     }
   }
@@ -368,71 +426,193 @@ public struct Attach: Sendable {
     try AccountStore.open(userId: userId, origin: session.instance.origin, in: folder)
   }
 
+  /// The local store, never created: a store erased meanwhile is not made again empty.
+  private func localStore(_ id: String) throws -> AccountStore {
+    guard FileManager.default.fileExists(atPath: AccountStore.localFileURL(id: id, in: folder).path) else {
+      throw AttachLocalGone()
+    }
+    return try AccountStore.openLocal(id: id, in: folder)
+  }
+
   private func drop(_ mark: AttachMark) {
     marks.drop(mark, in: folder)
   }
 
+  /// A passage of the finish: the server holds every change, the account is pulled.
+  static let maxPasses = 5
+
   /// `continuing`: a resume's run, which goes on only while the mark is still that one.
   private func run(
-    local: AccountStore, localId: String, userId: String, consent: AttachConsent?, rounds: Int,
-    continuing: String?
+    localId: String, userId: String, consent: AttachConsent?, rounds: Int, continuing: String?,
+    abandoning: Bool, finish: AttachFinish
   ) async -> AttachResult? {
     let kept = marks.read(in: folder)
     if let continuing, kept?.run != continuing { return nil }
     let same = kept.flatMap { $0.account == userId && $0.origin == origin ? $0 : nil }
     // Another account's or instance's attach goes first, with the store it pulled.
     if let kept, same == nil { drop(kept) }
+    let left = abandoning ? same?.refused ?? [] : []
     var mark = AttachMark(
       account: userId, origin: origin, batchSize: same?.batchSize ?? Bounds.maxChanges,
       state: .sending, run: UUIDv7.make(at: Date()), consent: consent ?? same?.consent,
-      pulled: same?.pulled ?? false, refused: [], local: localId)
+      pulled: same?.pulled ?? false, refused: left, local: localId, abandoned: left.isEmpty ? nil : true)
+    // The local store went (an erase): no mark is left for it.
+    guard FileManager.default.fileExists(atPath: AccountStore.localFileURL(id: localId, in: folder).path) else {
+      if let same { drop(same) }
+      return .stopped(.failed)
+    }
     guard mark.consent != nil else {
       if let same { drop(same) }
       return .stopped(.consent)
     }
-    // Before the first batch, as the web's: the séance's rows are still moving.
-    guard (try? await local.writer.read(AccountStore.activeSession)) == nil else {
-      mark.state = .offline
-      marks.write(mark)
-      return .busy
+    // Written only over the mark read above: an erase that cleared it meanwhile wins.
+    guard marks.replace(same?.run, with: mark) else { return nil }
+    let abandoned = Set(left.map(\.id))
+    let stop = { (stop: AttachStop) async -> AttachResult in
+      if stop.resumable {
+        mark.state = stop == .offline ? .offline : .failed
+        marks.write(mark, ifRun: mark.run)
+      } else {
+        // The account store this run opened is released by now: it can be deleted.
+        if marks.read()?.run == mark.run { drop(mark) }
+        await endSession()
+      }
+      return .stopped(stop)
     }
-    marks.write(mark)
-    let sent = await send(local: local, userId: userId, rounds: rounds, mark: &mark)
-    switch sent {
-    case .stopped(let stop) where stop.resumable:
-      mark.state = stop == .offline ? .offline : .failed
-      marks.write(mark, ifRun: mark.run)
-    case .stopped:
-      // The account store this run opened is released by now: it can be deleted.
-      if marks.read()?.run == mark.run { drop(mark) }
-    case .refused(let refused):
-      mark.state = .refused
-      mark.refused = refused
-      marks.write(mark, ifRun: mark.run)
-    case .sent:
-      // The finish, which re-reads the rows sealed and erases the local store, follows; until it
-      // runs, the mark stays `sending`, so a launch sends again, which the merge makes a no-op.
-      break
-    case .busy:
-      break
+    for _ in 0..<Self.maxPasses {
+      if Task.isCancelled { return await stop(.failed) }
+      let sent = await send(localId: localId, userId: userId, rounds: rounds, mark: &mark)
+      let rows: ExportFile.Rows
+      switch sent {
+      case .failure(let s): return await stop(s)
+      case .success(.busy):
+        mark.state = .offline
+        marks.write(mark, ifRun: mark.run)
+        return .busy
+      case .success(.sent(let sentRows, let refused)):
+        let held = refused.filter { !abandoned.contains($0.id) }
+        guard held.isEmpty else {
+          mark.state = .refused
+          mark.refused = held
+          mark.abandoned = nil
+          marks.write(mark, ifRun: mark.run)
+          return .refused(held)
+        }
+        rows = sentRows
+      }
+      // The account's store is written only now, every change acknowledged.
+      do {
+        if let s = await pull(try store(userId), userId: userId, rounds: rounds) { return await stop(s) }
+      } catch {
+        return await stop(.failed)
+      }
+      // Sealed: the screens hold no connection to the local store, so the rows read here, with
+      // the séance in the same read, are the last ones until the erase.
+      let unseal = await finish.seal()
+      let outcome: Sealed
+      do { outcome = try sealed(localId: localId, userId: userId, sent: rows, mark: &mark, finish: finish) } catch {
+        outcome = .failed
+      }
+      // Whatever ends the sealed window but the erase, a throw included, gives the screens back.
+      if outcome != .erased { await unseal() }
+      switch outcome {
+      case .erased:
+        marks.clear(ifRun: mark.run)
+        return .done
+      case .busy:
+        mark.state = .offline
+        marks.write(mark, ifRun: mark.run)
+        return .busy
+      case .changed: continue
+      case .failed: return await stop(.failed)
+      }
     }
-    return sent
+    return await stop(.failed)
   }
 
-  private func send(local: AccountStore, userId: String, rounds: Int, mark: inout AttachMark) async
-    -> AttachResult
+  private enum Sealed { case erased, busy, changed, failed }
+
+  /// Inside the seal: the rows and the séance read together; then, when nothing moved, the
+  /// account's own records from this phone (efforts, the Health state) copied without replacing
+  /// any it holds, the last user written, and the local store erased the house way.
+  private func sealed(
+    localId: String, userId: String, sent: ExportFile.Rows, mark: inout AttachMark, finish: AttachFinish
+  ) throws -> Sealed {
+    let last = try {
+      let local = try localStore(localId)
+      return try local.writer.read { db in
+        (
+          rows: try AccountStore.exportRows(db), open: try AccountStore.activeSession(db) != nil,
+          own: try Self.moved.map { try Self.table(db, $0) }
+        )
+      }
+    }()
+    if last.open { return .busy }
+    if last.rows != sent { return .changed }
+    if Task.isCancelled { return .failed }
+    // No stop after this may delete the account's store: it holds what moves now.
+    mark.pulled = false
+    guard marks.replace(mark.run, with: mark) else { return .failed }
+    try store(userId).writer.write { db in
+      for (name, table) in zip(Self.moved, last.own) {
+        for row in table.rows {
+          let columns = table.columns.joined(separator: ", ")
+          let marks = Array(repeating: "?", count: table.columns.count).joined(separator: ", ")
+          try db.execute(
+            sql: "INSERT OR IGNORE INTO \(name) (\(columns)) VALUES (\(marks))", arguments: StatementArguments(row))
+        }
+      }
+    }
+    // Offline after this, the app opens the account, not the first screen; a local id still
+    // kept wins at a launch, so this comes first.
+    finish.adopt(userId)
+    try AccountStore.markLocalForErase(id: localId, in: folder)
+    finish.forgetLocal()
+    AccountStore.removeMarkedForErase(in: folder)
+    return .erased
+  }
+
+  /// What moves with the data, as the account lacks it: the efforts (`settled` and no floor kept)
+  /// and the Health state, whose written days are the union of both sides', so none reaches Santé
+  /// twice.
+  static let moved = ["efforts", "healthSettings", "healthWritten", "stepsWritten"]
+
+  private static func table(_ db: Database, _ name: String) throws -> (columns: [String], rows: [[DatabaseValue]]) {
+    let columns = try db.columns(in: name).map(\.name)
+    let rows = try Row.fetchAll(db, sql: "SELECT \(columns.joined(separator: ", ")) FROM \(name)")
+      .map { row in columns.indices.map { row[$0] as DatabaseValue } }
+    return (columns, rows)
+  }
+
+  private enum Sent {
+    /// The rows sent, and the changes the server refused among them.
+    case sent(ExportFile.Rows, refused: [AttachRefusal])
+    case busy
+  }
+
+  /// One pass: the rows and the séance read together, the changes sent.
+  private func send(localId: String, userId: String, rounds: Int, mark: inout AttachMark) async
+    -> Result<Sent, AttachStop>
   {
     let account: AccountStore
-    let changes: [Change]
+    let rows: ExportFile.Rows
     let cursor: String
     do {
       account = try store(userId)
       cursor = try await account.writer.read(AccountStore.cursor)
-      changes = try changesFromRows(
-        await local.writer.read(AccountStore.exportRows), exportedAt: Instant.string(Date()))
+      let read = try {
+        try localStore(localId).writer.read { db in
+          (rows: try AccountStore.exportRows(db), open: try AccountStore.activeSession(db) != nil)
+        }
+      }()
+      // « Termine ta séance avant de connecter un serveur. »: its rows are still moving.
+      if read.open { return .success(.busy) }
+      rows = read.rows
     } catch {
-      return .stopped(.failed)
+      return .failure(.failed)
     }
+    let changes: [Change]
+    do { changes = try changesFromRows(rows, exportedAt: Instant.string(Date())) } catch { return .failure(.failed) }
     let run = mark.run
     var kept = mark
     let sent = await sendAll(changes, userId: userId, cursor: cursor, batchSize: mark.batchSize) { most in
@@ -441,12 +621,9 @@ public struct Attach: Sendable {
     }
     mark = kept
     switch sent {
-    case .failure(let stop): return .stopped(stop)
-    case .success(let refused) where !refused.isEmpty: return .refused(refused)
-    case .success: break
+    case .failure(let stop): return .failure(stop)
+    case .success(let refused): return .success(.sent(rows, refused: refused))
     }
-    if let stop = await pull(account, userId: userId, rounds: rounds) { return .stopped(stop) }
-    return .sent
   }
 
   /// The changes in batches the server takes (`Batch.fit`): as many requests as batches. A 413 halves

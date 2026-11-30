@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Synchronization
 import Testing
 
@@ -93,16 +94,47 @@ final class AttachToken: Sendable {
   let value = Mutex<String?>("token")
 }
 
+/// The app's side of the finish: every seal, unseal, adopt and forget noted in order, and what
+/// a test does at each seal (the pass's number from 1).
+final class Finishing: Sendable {
+  let events = Mutex<[String]>([])
+  let atSeal = Mutex<@Sendable (Int) throws -> Void>({ _ in })
+  let atAdopt = Mutex<@Sendable () -> Void>({})
+
+  func note(_ event: String) { events.withLock { $0.append(event) } }
+  var seen: [String] { events.withLock { $0 } }
+
+  var finish: AttachFinish {
+    AttachFinish(
+      seal: {
+        let pass = self.events.withLock { $0.append("seal"); return $0.count { $0 == "seal" } }
+        try? self.atSeal.withLock { $0 }(pass)
+        return { self.note("unseal") }
+      },
+      adopt: {
+        self.note("adopt \($0)")
+        self.atAdopt.withLock { $0 }()
+      }, forgetLocal: { self.note("forgetLocal") })
+  }
+}
+
 @Suite struct AttachTests {
   let defaults = UserDefaults(suiteName: "attach-\(UUID().uuidString)")!
   let folder: URL
   let origin = URL(string: "https://belay.example")!
   let token = AttachToken()
-  let local: AccountStore
+  let finishing = Finishing()
+
+  var finish: AttachFinish { finishing.finish }
+  /// The local store, opened for one use: the test holds no reference the erase would meet.
+  var local: AccountStore { try! AccountStore.openLocal(id: "local", in: folder) }
+  var localExists: Bool {
+    FileManager.default.fileExists(atPath: AccountStore.localFileURL(id: "local", in: folder).path)
+  }
 
   init() throws {
     folder = try Fixture.folder()
-    local = try AccountStore.inMemory(userId: "local")
+    _ = try AccountStore.openLocal(id: "local", in: folder)
   }
 
   /// The keychain answers « tokenB » for any origin but the attach's own.
@@ -157,8 +189,14 @@ final class AttachToken: Sendable {
     let instance = try AttachInstance()
     let attach = attach(instance)
     #expect(await attach.openPreview(userId: "u1") == nil)
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .sent)
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .sent)
+    // Everything sent, then the finish fails once: the next run sends it all again.
+    let file = AccountStore.localFileURL(id: "local", in: folder)
+    let aside = folder.appendingPathComponent("aside.sqlite")
+    finishing.atSeal.withLock { $0 = { _ in try FileManager.default.moveItem(at: file, to: aside) } }
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.failed))
+    try FileManager.default.moveItem(at: aside, to: file)
+    finishing.atSeal.withLock { $0 = { _ in } }
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
 
     let held = try rows(account())
     #expect(held.workouts.count == 1)
@@ -177,10 +215,10 @@ final class AttachToken: Sendable {
     var mark = try #require(marks.read())
     mark.batchSize = 3
     marks.write(mark)
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .stopped(.offline))
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.offline))
     #expect(marks.read()?.state == .offline)
 
-    #expect(await attach.resume(local: local, localId: "local") == .sent)
+    #expect(await attach.resume(localId: "local", finish: finish) == .done)
     let held = try rows(account())
     #expect(held.workouts.count == 2)
     #expect(held.sets.count == 4)
@@ -200,7 +238,7 @@ final class AttachToken: Sendable {
     #expect(!instance.syncs.isEmpty)
     #expect(instance.syncs.allSatisfy { $0.changes == 0 })
 
-    _ = await attach.run(local: local, localId: "local", userId: "u1", consent: consent)
+    _ = await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
     #expect(instance.syncs.contains { $0.changes > 0 })
   }
 
@@ -214,7 +252,7 @@ final class AttachToken: Sendable {
     _ = await attach.recordConsent(userId: "u1", keeper: keeper)
     _ = await attach.openPreview(userId: "u1")
     _ = try attach.plan(local: local, userId: "u1")
-    _ = await attach.run(local: local, localId: "local", userId: "u1", consent: consent)
+    _ = await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
     await attach.cancel(userId: "u1")
 
     let reached = Set(instance.seen.map(\.path))
@@ -230,8 +268,8 @@ final class AttachToken: Sendable {
     _ = await attach.identity()
     _ = await attach.recordConsent(userId: "u1", keeper: keeper)
     _ = await attach.openPreview(userId: "u1")
-    _ = await attach.run(local: local, localId: "local", userId: "u1", consent: consent)
-    _ = await attach.resume(local: local, localId: "local")
+    _ = await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
+    _ = await attach.resume(localId: "local", finish: finish)
     await attach.cancel(userId: "u1")
 
     #expect(!instance.bearers.isEmpty)
@@ -302,7 +340,7 @@ final class AttachToken: Sendable {
     var mark = try #require(marks.read())
     mark.batchSize = 3
     marks.write(mark)
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .sent)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
     // The preview's pull, then the batches: the account store held nothing until the last pull.
     #expect(Array(seenRows.withLock { $0 }.dropLast()).allSatisfy { $0 == 0 })
     #expect(try rows(account()).sets.count == 4)
@@ -314,7 +352,7 @@ final class AttachToken: Sendable {
     let instance = try AttachInstance(script: { _, changes in changes > 5 ? 413 : (changes == 5 ? 0 : nil) })
     let attach = attach(instance)
     _ = await attach.openPreview(userId: "u1")
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .stopped(.offline))
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.offline))
     // Eleven changes: refused whole, then the first half goes out.
     #expect(marks.read()?.batchSize == 5)
     #expect(instance.syncs.filter { $0.changes > 0 }.map(\.changes) == [11, 5])
@@ -325,13 +363,13 @@ final class AttachToken: Sendable {
     let instance = try AttachInstance()
     let attach = attach(instance)
     _ = await attach.openPreview(userId: "u1")
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .busy)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .busy)
     #expect(marks.read()?.state == .offline)
     #expect(marks.read()?.consent == consent)
     #expect(instance.syncs.allSatisfy { $0.changes == 0 })
 
     try await local.writer.write { try Rows.clearSingle($0, "activeSession") }
-    #expect(await attach.resume(local: local, localId: "local") == .sent)
+    #expect(await attach.resume(localId: "local", finish: finish) == .done)
     #expect(try rows(account()).sets.count == 2)
   }
 
@@ -341,9 +379,9 @@ final class AttachToken: Sendable {
     _ = await attach(instance).openPreview(userId: "u2")
     let other = AccountStore.fileURL(userId: "u2", origin: origin, in: folder)
     #expect(FileManager.default.fileExists(atPath: other.path))
-    #expect(await attach(instance).run(local: local, localId: "local", userId: "u1", consent: consent) == .sent)
+    #expect(await attach(instance).run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
     #expect(!FileManager.default.fileExists(atPath: other.path))
-    #expect(marks.read()?.account == "u1")
+    #expect(marks.read() == nil)
   }
 
   @Test func aRunWithNoRecordedConsentSendsNothing() async throws {
@@ -351,7 +389,7 @@ final class AttachToken: Sendable {
     let instance = try AttachInstance()
     let attach = attach(instance)
     _ = await attach.openPreview(userId: "u1")
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: nil) == .stopped(.consent))
+    #expect(await attach.run(localId: "local", userId: "u1", consent: nil, finish: finish) == .stopped(.consent))
     #expect(instance.syncs.allSatisfy { $0.changes == 0 })
     #expect(marks.read() == nil)
   }
@@ -364,7 +402,7 @@ final class AttachToken: Sendable {
     let instance = try AttachInstance(script: { _, changes in changes > 0 ? status : nil })
     let attach = attach(instance)
     _ = await attach.openPreview(userId: "u1")
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .stopped(stop))
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(stop))
     #expect(marks.read() == nil)
     #expect(!storeExists)
     #expect(try rows(local).sets.count == 2)
@@ -375,7 +413,7 @@ final class AttachToken: Sendable {
     let instance = try AttachInstance(script: { _, changes in changes > 0 ? 0 : nil })
     let attach = attach(instance)
     _ = await attach.openPreview(userId: "u1")
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .stopped(.offline))
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.offline))
     #expect(marks.read()?.state == .offline)
     #expect(marks.read()?.consent == consent)
     #expect(storeExists)
@@ -386,7 +424,7 @@ final class AttachToken: Sendable {
     let instance = try AttachInstance(refusing: "set")
     let attach = attach(instance)
     _ = await attach.openPreview(userId: "u1")
-    guard case .refused(let refused) = await attach.run(local: local, localId: "local", userId: "u1", consent: consent)
+    guard case .refused(let refused) = await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
     else {
       Issue.record("not refused")
       return
@@ -413,7 +451,7 @@ final class AttachToken: Sendable {
       script: { _, changes in changes > 0 ? 0 : nil })
     let attach = attach(instance)
     _ = await attach.openPreview(userId: "u1")
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .stopped(.offline))
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.offline))
     #expect(marks.read()?.run == "another run")
     #expect(marks.read()?.state == .sending)
   }
@@ -424,10 +462,10 @@ final class AttachToken: Sendable {
     try session()
     let instance = try AttachInstance(script: { _, changes in changes > 0 ? 0 : nil })
     _ = await attach(instance).openPreview(userId: "u1")
-    _ = await attach(instance).run(local: local, localId: "local", userId: "u1", consent: consent)
+    _ = await attach(instance).run(localId: "local", userId: "u1", consent: consent, finish: finish)
 
     let elsewhere = attach(instance, at: URL(string: "https://other.example")!)
-    #expect(await elsewhere.resume(local: local, localId: "local") == nil)
+    #expect(await elsewhere.resume(localId: "local", finish: finish) == nil)
     #expect(marks.read() == nil)
     #expect(token.value.withLock { $0 } == "token")
   }
@@ -437,11 +475,11 @@ final class AttachToken: Sendable {
     let instance = try AttachInstance(script: { _, changes in changes > 0 ? 0 : nil })
     let attach = attach(instance)
     _ = await attach.openPreview(userId: "u1")
-    _ = await attach.run(local: local, localId: "local", userId: "u1", consent: consent)
+    _ = await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
     token.value.withLock { $0 = nil }
     let before = instance.syncs.count
 
-    #expect(await attach.resume(local: local, localId: "local") == nil)
+    #expect(await attach.resume(localId: "local", finish: finish) == nil)
     #expect(marks.read() == nil)
     #expect(instance.syncs.count == before)
   }
@@ -454,7 +492,7 @@ final class AttachToken: Sendable {
     mark.state = .failed
     marks.write(mark)
 
-    #expect(await attach.resume(local: local, localId: "local") == nil)
+    #expect(await attach.resume(localId: "local", finish: finish) == nil)
     #expect(marks.read() == nil)
     #expect(token.value.withLock { $0 } == nil)
   }
@@ -465,7 +503,7 @@ final class AttachToken: Sendable {
     let attach = attach(instance)
     _ = await attach.openPreview(userId: "u1")
 
-    #expect(await attach.resume(local: local, localId: "local") == nil)
+    #expect(await attach.resume(localId: "local", finish: finish) == nil)
     #expect(marks.read() == nil)
     #expect(!storeExists)
     #expect(instance.syncs.allSatisfy { $0.changes == 0 })
@@ -512,7 +550,7 @@ final class AttachToken: Sendable {
     var mark = try #require(marks.read())
     mark.batchSize = 3
     marks.write(mark)
-    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .sent)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
     let sent = instance.syncs.map(\.changes).filter { $0 > 0 }
     #expect(sent == [3, 3, 3, 2])
   }
@@ -523,11 +561,11 @@ final class AttachToken: Sendable {
     let instance = try AttachInstance(script: { sync, changes in changes > 0 && sync == 1 ? 0 : nil })
     let attach = attach(instance)
     _ = await attach.openPreview(userId: "u1")
-    _ = await attach.run(local: local, localId: "local", userId: "u1", consent: consent)
+    _ = await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
     instance.endless.withLock { $0 = true }
     let before = instance.syncs.count
 
-    #expect(await attach.resume(local: local, localId: "local") == .stopped(.failed))
+    #expect(await attach.resume(localId: "local", finish: finish) == .stopped(.failed))
     // One batch, then the launch's rounds.
     #expect(instance.syncs.count == before + 1 + Attach.launchRounds)
   }
@@ -542,8 +580,8 @@ final class AttachToken: Sendable {
       token.value.withLock { $0 = "token" }
       let attach = attach(instance)
       _ = await attach.openPreview(userId: "u1")
-      _ = await attach.run(local: local, localId: "local", userId: "u1", consent: consent)
-      _ = await attach.resume(local: local, localId: "local")
+      _ = await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
+      _ = await attach.resume(localId: "local", finish: finish)
       await attach.cancel(userId: "u1")
       reached.formUnion(instance.seen.map(\.path))
     }
@@ -567,8 +605,8 @@ final class AttachToken: Sendable {
     mark.local = "local"
     marks.write(mark)
 
-    let local = local
-    async let resumed = attach.resume(local: local, localId: "local")
+    let finish = finish
+    async let resumed = attach.resume(localId: "local", finish: finish)
     async let cancelled: Void = {
       try? await Task.sleep(for: .milliseconds(100))
       await attach.cancel(userId: "u1")
@@ -578,7 +616,7 @@ final class AttachToken: Sendable {
 
     let held = try rows(instance.server).sets.count
     // Resume first: everything sent. Cancel first: nothing sent.
-    #expect((result == .sent && held == 2) || (result == nil && held == 0))
+    #expect((result == .done && held == 2) || (result == nil && held == 0))
     #expect(marks.read() == nil)
   }
 
@@ -601,7 +639,7 @@ final class AttachToken: Sendable {
     let unread = #"{"account":"u1","origin":"https://belay.example","pulled":true,"state":"gone"}"#
     defaults.set(Data(unread.utf8), forKey: AttachMarks.key)
 
-    #expect(await attach.resume(local: local, localId: "local") == nil)
+    #expect(await attach.resume(localId: "local", finish: finish) == nil)
     #expect(defaults.data(forKey: AttachMarks.key) == nil)
     #expect(!storeExists)
   }
@@ -627,7 +665,7 @@ final class AttachToken: Sendable {
 
     let next = try AccountStore.openLocal(id: "next", in: folder)
     try BodyActions(store: next, now: { Fixture.t0 }, timeZone: .gmt).weigh(date: "2026-11-05", kg: 70)
-    #expect(await attach.resume(local: next, localId: "next") == nil)
+    #expect(await attach.resume(localId: "next", finish: finish) == nil)
     #expect(marks.read() == nil)
     #expect(instance.syncs.allSatisfy { $0.changes == 0 })
   }
@@ -641,5 +679,238 @@ final class AttachToken: Sendable {
     }
     _ = try instance.server.importChanges(changes)
     return instance
+  }
+}
+
+// The sealed finish: the local store erased once the account holds it all, and what moves with it.
+
+extension AttachTests {
+  func weigh(_ date: String, _ kg: Double, minutes: Double = 0) throws {
+    try BodyActions(store: local, now: { Fixture.t0.addingTimeInterval(minutes * 60) }, timeZone: .gmt)
+      .weigh(date: date, kg: kg)
+  }
+
+  func sent(_ instance: AttachInstance) async throws -> Attach {
+    let attach = attach(instance)
+    #expect(await attach.openPreview(userId: "u1") == nil)
+    return attach
+  }
+
+  @Test func theLocalStoreGoesAfterTheFirstCompleteSync() async throws {
+    try session()
+    let instance = try AttachInstance()
+    let attach = try await sent(instance)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+
+    #expect(!localExists)
+    #expect(try rows(account()).sets.count == 2)
+    #expect(marks.read() == nil)
+    // Sealed once, never given back: the store is gone. The last user before the id goes.
+    #expect(finishing.seen == ["seal", "adopt u1", "forgetLocal"])
+    // The session now belongs to the account: kept.
+    #expect(token.value.withLock { $0 } == "token")
+    #expect(!instance.events.contains("/auth/logout"))
+  }
+
+  @Test func healthRecordsMoveWithIt() async throws {
+    try session()
+    try await local.writer.write { db in
+      try db.execute(sql: "INSERT INTO healthSettings (key, row) VALUES (1, x'01')")
+      try db.execute(sql: "INSERT INTO healthWritten (key, row) VALUES ('mine', x'01'), ('both', x'01')")
+      try db.execute(sql: "INSERT INTO stepsWritten (date, value) VALUES ('2026-11-05', 100), ('2026-11-06', 200)")
+    }
+    let attach = try await sent(try AttachInstance())
+    try await account().writer.write { db in
+      try db.execute(sql: "INSERT INTO healthWritten (key, row) VALUES ('theirs', x'02'), ('both', x'02')")
+      try db.execute(sql: "INSERT INTO stepsWritten (date, value) VALUES ('2026-11-06', 900)")
+    }
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+
+    let held = try await account().writer.read { db in
+      (
+        written: try Row.fetchAll(db, sql: "SELECT key, hex(row) AS row FROM healthWritten ORDER BY key")
+          .map { "\($0["key"] as String)=\($0["row"] as String)" },
+        settings: try Int.fetchOne(db, sql: "SELECT count(*) FROM healthSettings")
+      )
+    }
+    #expect(held.written == ["both=02", "mine=01", "theirs=02"])
+    #expect(try account().stepsWritten() == ["2026-11-05": 100, "2026-11-06": 900])
+    #expect(held.settings == 1)
+  }
+
+  @Test func theEffortsMoveWithoutReplacingTheAccounts() async throws {
+    let settled = try session()
+    let bare = try session(at: 3000)
+    let both = try session(at: 6000)
+    try local.giveEffort(workoutId: settled, floor: 3)
+    try local.settleEffort(workoutId: settled)
+    try local.giveEffort(workoutId: bare, floor: nil)
+    try local.giveEffort(workoutId: both, floor: 1)
+    let attach = try await sent(try AttachInstance())
+    try account().giveEffort(workoutId: both, floor: 5)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+
+    let efforts = try account().efforts()
+    #expect(efforts.count == 3)
+    #expect(try account().effort(workoutId: settled) == SessionEffort(workoutId: settled, floor: 3, settled: true, relatedAt: nil))
+    #expect(try account().effort(workoutId: bare)?.floor == nil)
+    #expect(try account().effort(workoutId: both)?.floor == 5)
+  }
+
+  @Test func aCopyCutBeforeTheEraseRepeatsAndTheAccountStoreStays() async throws {
+    let w = try session()
+    try local.giveEffort(workoutId: w, floor: 2)
+    let attach = try await sent(try AttachInstance())
+    // The erase's marking fails once, as a kill there would leave it: the copy is in, the local
+    // store still here.
+    let folder = folder
+    let locked = Mutex(false)
+    finishing.atAdopt.withLock {
+      $0 = {
+        guard !locked.withLock({ $0 }) else { return }
+        locked.withLock { $0 = true }
+        try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+      }
+    }
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.failed))
+    #expect(marks.read()?.pulled == false)
+    #expect(try account().effort(workoutId: w)?.floor == 2)
+    // A stop now never deletes the store holding the copy.
+    await attach.cancel(userId: "u1")
+    #expect(storeExists)
+
+    token.value.withLock { $0 = "token" }
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+    let again = try await sent(try AttachInstance())
+    #expect(await again.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+    #expect(try account().efforts().count == 1)
+    #expect(!localExists)
+  }
+
+  @Test func aWriteAtEachPasssSealIsSentInAnotherPass() async throws {
+    try session()
+    let instance = try AttachInstance()
+    let attach = try await sent(instance)
+    let local: @Sendable () throws -> AccountStore = { [folder] in try AccountStore.openLocal(id: "local", in: folder) }
+    finishing.atSeal.withLock {
+      $0 = { pass in
+        guard pass <= 2 else { return }
+        try BodyActions(store: local(), now: { Fixture.t0 }, timeZone: .gmt).weigh(date: "2026-11-0\(pass)", kg: 70)
+      }
+    }
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+
+    #expect(try rows(instance.server).weights.map(\.date) == ["2026-11-01", "2026-11-02"])
+    #expect(finishing.seen == ["seal", "unseal", "seal", "unseal", "seal", "adopt u1", "forgetLocal"])
+  }
+
+  @Test func aSeanceOpenedDuringTheRunStopsItAsBusy() async throws {
+    try session()
+    let attach = try await sent(try AttachInstance())
+    let local: @Sendable () throws -> AccountStore = { [folder] in try AccountStore.openLocal(id: "local", in: folder) }
+    finishing.atSeal.withLock {
+      $0 = { _ in _ = try local().startWorkout(Fixture.start(Fixture.id(9000), at: 9000), now: Fixture.t0.addingTimeInterval(9000 * 60)) }
+    }
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .busy)
+    #expect(marks.read()?.state == .offline)
+    #expect(finishing.seen == ["seal", "unseal"])
+    #expect(localExists)
+  }
+
+  @Test func aSeanceOpenedAsTheRunStartsIsReadWithTheRows() async throws {
+    try session()
+    // Opened while the preview's pull answers: the run's one read sees it with the rows.
+    let local: @Sendable () throws -> AccountStore = { [folder] in try AccountStore.openLocal(id: "local", in: folder) }
+    let instance = try AttachInstance(onSync: { _ in
+      _ = try? local().startWorkout(Fixture.start(Fixture.id(9000), at: 9000), now: Fixture.t0.addingTimeInterval(9000 * 60))
+    })
+    let attach = try await sent(instance)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .busy)
+    #expect(instance.syncs.allSatisfy { $0.changes == 0 })
+    #expect(finishing.seen.isEmpty)
+  }
+
+  @Test func anErrorAfterTheSealGivesTheStoreBack() async throws {
+    try session()
+    let attach = try await sent(try AttachInstance())
+    let file = AccountStore.localFileURL(id: "local", in: folder)
+    let aside = folder.appendingPathComponent("aside.sqlite")
+    finishing.atSeal.withLock {
+      $0 = { _ in try FileManager.default.moveItem(at: file, to: aside) }
+    }
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.failed))
+    #expect(finishing.seen == ["seal", "unseal"])
+    #expect(marks.read()?.state == .failed)
+  }
+
+  @Test func abandonThenFinish() async throws {
+    try session()
+    try weigh("2026-11-05", 70)
+    let attach = try await sent(try AttachInstance(refusing: "weight"))
+    guard case .refused(let refused) = await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
+    else { return #expect(Bool(false)) }
+    #expect(refused.count == 1)
+    #expect(localExists)
+
+    #expect(await attach.abandonRefused(localId: "local", userId: "u1", finish: finish) == .done)
+    #expect(!localExists)
+    #expect(try rows(account()).sets.count == 2)
+  }
+
+  @Test func aWeighInWrittenAfterTheRefusalStillHoldsTheFinish() async throws {
+    try weigh("2026-11-05", 70)
+    let attach = try await sent(try AttachInstance(refusing: "weight"))
+    _ = await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
+    try weigh("2026-11-05", 71, minutes: 60)
+    guard case .refused = await attach.abandonRefused(localId: "local", userId: "u1", finish: finish)
+    else { return #expect(Bool(false)) }
+    #expect(localExists)
+  }
+
+  @Test(arguments: [403, 409, 410])
+  func aStopThatEndsTheAttachEndsTheSession(status: Int) async throws {
+    try session()
+    let instance = try AttachInstance(script: { _, changes in changes > 0 ? status : nil })
+    let attach = try await sent(instance)
+    _ = await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
+    #expect(token.value.withLock { $0 } == nil)
+    let events = instance.events
+    let forget = try #require(events.firstIndex(of: "forget"))
+    #expect(events.firstIndex(of: "/auth/logout").map { $0 > forget } == true)
+  }
+
+  @Test func aCancelledResumeMovesNothing() async throws {
+    try session()
+    let attach = try await sent(try AttachInstance())
+    var mark = try #require(marks.read())
+    mark.state = .sending
+    mark.consent = consent
+    mark.local = "local"
+    marks.write(mark)
+    let finish = finish
+    let task = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      return await attach.resume(localId: "local", finish: finish)
+    }
+    #expect(await task.value != .done)
+    #expect(localExists)
+    #expect(finishing.seen.isEmpty)
+  }
+
+  @Test func anEraseLandingDuringARunLeavesNoMark() async throws {
+    try session()
+    let instance = try AttachInstance(script: { _, changes in
+      if changes > 0 { Thread.sleep(forTimeInterval: 0.3) }
+      return nil
+    })
+    let attach = try await sent(instance)
+    let finish = finish
+    let consent = consent
+    async let ran = attach.run(localId: "local", userId: "u1", consent: consent, finish: finish)
+    try await Task.sleep(for: .milliseconds(100))
+    let marks = marks
+    await marks.clear(in: folder) {}
+    _ = await ran
+    #expect(marks.read() == nil)
   }
 }
