@@ -453,6 +453,20 @@ private func literal(_ code: [Character], from start: Int) -> ([LiteralPart], In
         ["0 saisie importée.", "1 saisie importée.", "2 saisies importées."],
         ["0 entries imported.", "1 entry imported.", "2 entries imported."]
       ),
+      "Reglages.xcstrings: %lld efforts importés.": (
+        ["0 effort importé.", "1 effort importé.", "2 efforts importés."],
+        ["0 efforts imported.", "1 effort imported.", "2 efforts imported."]
+      ),
+      "Reglages.xcstrings: L’effort de %lld séances arrive avec ce fichier.": (
+        [
+          "L’effort de 0 séance arrive avec ce fichier.", "L’effort de 1 séance arrive avec ce fichier.",
+          "L’effort de 2 séances arrive avec ce fichier.",
+        ],
+        [
+          "The effort of 0 sessions comes with this file.", "The effort of 1 session comes with this file.",
+          "The effort of 2 sessions comes with this file.",
+        ]
+      ),
       "Reglages.xcstrings: %lld jours": (["0 jour", "1 jour", "2 jours"], ["0 days", "1 day", "2 days"]),
       "Reglages.xcstrings: %lld valeurs existent des deux côtés : la plus récente est gardée.": (
         [

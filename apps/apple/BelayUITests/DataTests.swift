@@ -67,8 +67,13 @@ final class DataTests: XCTestCase {
     }
 
     /// A file of « tes données Belay », as the web writes one, with `weights` and `source`.
-    private static func file(weights: String, source: String = #"{"kind":"local","id":"0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d10"}"#) -> String {
-        let rows = #""measures":[],"intake":[],"supplements":[],"supplementLogs":[],"annotations":[],"steps":[],"activities":[],"workouts":[],"sets":[],"programs":[],"programSessions":[],"programSlots":[],"activeProgram":null,"target":null,"profile":null"#
+    private static func file(
+        weights: String, source: String = #"{"kind":"local","id":"0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d10"}"#,
+        workouts: String = "[]", efforts: String? = nil
+    ) -> String {
+        let rows = #""measures":[],"intake":[],"supplements":[],"supplementLogs":[],"annotations":[],"steps":[],"activities":[],"workouts":"#
+            + workouts + #","sets":[],"programs":[],"programSessions":[],"programSlots":[],"activeProgram":null,"target":null,"profile":null"#
+            + (efforts.map { #","efforts":"# + $0 } ?? "")
         let text = #"{"format":"belay-export","version":1,"exportedAt":"2026-11-20T07:50:00.000Z","app":{"platform":"web","version":"1.4.0"},"source":"#
             + source + #","lastSync":null,"rows":{"weights":"# + weights + "," + rows + "}}"
         return Data(text.utf8).base64EncodedString()
@@ -76,6 +81,14 @@ final class DataTests: XCTestCase {
 
     private static let twoWeights =
         #"[{"date":"2026-11-18","weightKg":80.2,"at":"2026-11-18T07:01:00.000Z"},{"date":"2026-11-19","weightKg":80.4,"at":"2026-11-19T07:01:00.000Z"}]"#
+
+    /// Another value on 2026-11-18, written later than `twoWeights`'.
+    private static let laterWeight = #"[{"date":"2026-11-18","weightKg":81.0,"at":"2026-11-19T20:00:00.000Z"}]"#
+
+    /// One ended séance, and its effort.
+    private static let oneSession =
+        #"[{"id":"0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d05","sessionCode":"A","sessionId":null,"sessionName":"Poussée","plan":[{"exerciseId":"ds:0025","sets":3,"repRange":[6,8],"rirTarget":[1,2],"restSec":150,"warmupSets":0,"isMain":true,"groupKey":null}],"planAt":null,"startedAt":"2026-11-19T07:12:00.000Z","startedAtAt":null,"endedAt":"2026-11-19T07:40:00.000Z","endedAtAt":"2026-11-19T07:40:00.000Z","note":null,"noteAt":null,"exerciseNotes":{},"exerciseNotesAt":null,"removed":false,"removedAt":null}]"#
+    private static let oneEffort = #"[{"workoutId":"0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d05","floor":4}]"#
 
     private static let refusedWeight = #"[{"date":"2026-11-19","weightKg":0,"at":"2026-11-20T07:01:00.000Z"}]"#
 
@@ -85,6 +98,7 @@ final class DataTests: XCTestCase {
     private static func text(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
 
     /// The app with `file` standing for what the document picker gives, then « Importer tes données ».
+    /// Several files, comma-separated, stand for one pick each, in order.
     private func openImport(_ fixture: String, file: String, largest: Bool = false, zone: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture, "-BelayImport", file]
@@ -136,6 +150,49 @@ final class DataTests: XCTestCase {
         let refusal = element(app, "import-refusal")
         XCTAssertTrue(refusal.waitForExistence(timeout: 5))
         XCTAssertTrue(refusal.label.contains("du 19 novembre 2026"), refusal.label)
+    }
+
+    /// Pick the next file: the row again.
+    private func pickAgain(_ app: XCUIApplication) {
+        let row = app.buttons["data-import"]
+        XCTAssertTrue(app.swipeUntilClear(row, up: true) || row.isHittable)
+        row.tap()
+    }
+
+    func testTheValuesOnBothSidesShowOnDemand() {
+        let app = openImport(
+            "local", file: Self.file(weights: Self.twoWeights) + "," + Self.file(weights: Self.laterWeight))
+        XCTAssertTrue(element(app, "import-confirm").waitForExistence(timeout: 5))
+        element(app, "import-confirm").tap()
+        XCTAssertTrue(element(app, "import-result").waitForExistence(timeout: 5))
+        pickAgain(app)
+        let overlap = element(app, "import-overlap")
+        XCTAssertTrue(overlap.waitForExistence(timeout: 5), "a value held on both sides is said")
+        XCTAssertFalse(app.staticTexts["Pesée du 18 novembre 2026"].exists, "the list waits to be asked for")
+        overlap.tap()
+        let item = element(app, "overlap-weights-2026-11-18-weightKg")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "tapping shows the list")
+        XCTAssertTrue(item.label.contains("Pesée du 18 novembre 2026"), item.label)
+        XCTAssertTrue(item.label.contains("celle du fichier"), "the later, the file's, is kept: \(item.label)")
+    }
+
+    func testAFileOfOnlyEffortsSaysSoAndCountsThem() {
+        let app = openImport(
+            "local",
+            file: Self.file(weights: "[]", workouts: Self.oneSession) + ","
+                + Self.file(weights: "[]", workouts: Self.oneSession, efforts: Self.oneEffort))
+        XCTAssertTrue(element(app, "import-confirm").waitForExistence(timeout: 5))
+        element(app, "import-confirm").tap()
+        XCTAssertTrue(element(app, "import-result").waitForExistence(timeout: 5))
+        pickAgain(app)
+        let efforts = element(app, "import-efforts")
+        XCTAssertTrue(efforts.waitForExistence(timeout: 5), "an effort the file brings is said")
+        XCTAssertTrue(efforts.label.contains("L’effort de 1 séance"), efforts.label)
+        XCTAssertFalse(element(app, "import-nothing-new").exists)
+        element(app, "import-confirm").tap()
+        XCTAssertTrue(
+            element(app, "import-result").waitFor(NSPredicate(format: "label CONTAINS %@", "1 effort importé"), timeout: 5),
+            "the result counts the effort: \(element(app, "import-result").label)")
     }
 
     func testAFileOfNoBelayOrALaterVersionSaysSo() {

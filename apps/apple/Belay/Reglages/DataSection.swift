@@ -12,6 +12,9 @@ struct DataSection: View {
     @State private var sessionOpen = false
     @State private var result: Text?
     @State private var reopen = false
+    #if DEBUG
+    @State private var givenPicks = 0
+    #endif
 
     private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "import")
 
@@ -32,7 +35,16 @@ struct DataSection: View {
             // On the row: a presentation held by a section of a list never shows.
             // Nothing is read until a file is picked; a cancel says nothing.
             .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { outcome in
-                guard case .success(let url) = outcome else { return }
+                let url: URL
+                switch outcome {
+                case .success(let picked): url = picked
+                case .failure(let error):
+                    // A cancel says nothing; anything else says the file could not be chosen.
+                    if (error as? CocoaError)?.code == .userCancelled { return }
+                    Self.log.error("import not picked: \(error.localizedDescription, privacy: .public)")
+                    result = Text("Fichiers n’a pas pu donner ce fichier. Réessaie.", tableName: "Reglages")
+                    return
+                }
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 do {
@@ -76,19 +88,39 @@ struct DataSection: View {
         result = nil
         if account.hasOpenSession { return sessionOpen = true }
         #if DEBUG
-        // A UI test stands a file for what the picker would give.
-        if let given = UserDefaults.standard.string(forKey: "BelayImport"), let data = Data(base64Encoded: given) {
-            picked = PickedImport.read(data, name: "belay-2026-11-20.json", account: account)
-            return
+        // A UI test stands a file for what the picker would give; several, comma-separated, one
+        // per pick in order.
+        if let given = UserDefaults.standard.string(forKey: "BelayImport") {
+            let files = given.split(separator: ",")
+            if let file = files.isEmpty ? nil : files[min(givenPicks, files.count - 1)], let data = Data(base64Encoded: String(file)) {
+                givenPicks += 1
+                picked = PickedImport.read(data, name: "belay-2026-11-20.json", account: account)
+                return
+            }
         }
         #endif
         picking = true
     }
 
+    /// What an import wrote: its entries, its efforts, either alone when the other is none.
+    static func said(_ imported: Imported) -> Text {
+        let entries = Text("\(imported.entries) saisies importées.", tableName: "Reglages")
+        let efforts = Text("\(imported.efforts) efforts importés.", tableName: "Reglages")
+        switch (imported.entries, imported.efforts) {
+        case (_, 0): return entries
+        case (0, _): return efforts
+        default: return entries + Text(verbatim: " ") + efforts
+        }
+    }
+
     private func write(_ file: ExportFile) {
         do {
-            let imported = try account.importFile(file)
-            result = Text("\(imported?.entries ?? 0) saisies importées.", tableName: "Reglages")
+            guard let imported = try account.importFile(file) else {
+                result = Text("Import impossible\u{202F}: rien n’a été écrit. Réessaie.", tableName: "Reglages")
+                picked = nil
+                return
+            }
+            result = Self.said(imported)
         } catch {
             Self.log.error("import not written: \(AccountStore.logLabel(error), privacy: .public)")
             result = Text("Import impossible\u{202F}: rien n’a été écrit. Réessaie.", tableName: "Reglages")

@@ -110,13 +110,13 @@ struct ImportView: View {
             }
             .listRowBackground(Color.surface)
         }
-        let kinds = Self.kinds.filter { $0.count(preview.counts) > 0 }
+        let kinds = DataKind.all.filter { $0.count(preview.counts) > 0 }
         Section {
             if kinds.isEmpty {
                 Text("Ce fichier ne contient aucune saisie.", tableName: "Reglages").foregroundStyle(.ink)
             }
             ForEach(kinds, id: \.id) { kind in
-                countRow(kind, preview)
+                DataCountRow(kind: kind, count: kind.count(preview.counts), held: kind.count(preview.held), screen: "import")
             }
         } header: {
             if !kinds.isEmpty {
@@ -130,41 +130,18 @@ struct ImportView: View {
         .listRowBackground(Color.surface)
     }
 
-    private func countRow(_ kind: Kind, _ preview: ImportPreview) -> some View {
-        let held = kind.count(preview.held)
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline) {
-                kind.title.foregroundStyle(.ink)
-                Spacer(minLength: 12)
-                amounts(kind, preview.counts, held: held, alignment: .trailing)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                kind.title.foregroundStyle(.ink)
-                amounts(kind, preview.counts, held: held, alignment: .leading)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("import-count-\(kind.id)")
-    }
-
-    private func amounts(_ kind: Kind, _ counts: ImportCounts, held: Int, alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 2) {
-            kind.amount(kind.count(counts)).monospacedDigit().foregroundStyle(.ink)
-            if held > 0 {
-                Text("\(kind.amountString(held)) déjà ici", tableName: "Reglages")
-                    .font(.subheadline).foregroundStyle(.muted)
-            }
-        }
-    }
-
-    @ViewBuilder private func notes(_ preview: ImportPreview, kinds: [Kind]) -> some View {
+    @ViewBuilder private func notes(_ preview: ImportPreview, kinds: [DataKind]) -> some View {
         let imported = preview.imported
         if preview.overlap.isEmpty {
             note(Text("Ce que cet appareil a déjà reste tel quel.", tableName: "Reglages"))
         } else {
-            note(Text("\(preview.overlap.count) valeurs existent des deux côtés\u{202F}: la plus récente est gardée.", tableName: "Reglages"))
-                .accessibilityIdentifier("import-overlap")
+            OverlapList(
+                values: preview.overlap, incoming: Text("celle du fichier", tableName: "Reglages"),
+                here: Text("celle de cet iPhone", tableName: "Reglages"), screen: "import")
+        }
+        if imported.efforts > 0 {
+            note(Text("L’effort de \(imported.efforts) séances arrive avec ce fichier.", tableName: "Reglages"))
+                .accessibilityIdentifier("import-efforts")
         }
         if imported.refused > 0 {
             note(Text("\(imported.refused) saisies du fichier ne passent pas sur cet appareil\u{202F}: elles restent de côté.", tableName: "Reglages"))
@@ -205,35 +182,6 @@ struct ImportView: View {
     static func longDate(_ date: Date) -> String {
         date.formatted(.dateTime.day().month(.wide).year())
     }
-
-    /// The kinds a person counts, in the web's order.
-    struct Kind {
-        let id: String
-        let title: Text
-        let count: (ImportCounts) -> Int
-        /// Counted in days rather than entries.
-        var days = false
-
-        func amount(_ n: Int) -> Text {
-            days ? Text("\(n) jours", tableName: "Reglages") : Text(verbatim: "\(n)")
-        }
-
-        func amountString(_ n: Int) -> String {
-            days ? String(localized: "\(n) jours", table: "Reglages") : "\(n)"
-        }
-    }
-
-    static let kinds: [Kind] = [
-        Kind(id: "sessions", title: Text("Séances", tableName: "Reglages"), count: \.sessions),
-        Kind(id: "sets", title: Text("Séries", tableName: "Reglages"), count: \.sets),
-        Kind(id: "activities", title: Text("Activités", tableName: "Reglages"), count: \.activities),
-        Kind(id: "weighIns", title: Text("Pesées", tableName: "Reglages"), count: \.weighIns),
-        Kind(id: "measures", title: Text("Mensurations", tableName: "Reglages"), count: \.measures),
-        Kind(id: "intake", title: Text("Apports", tableName: "Reglages"), count: \.intake, days: true),
-        Kind(id: "steps", title: Text("Pas", tableName: "Reglages"), count: \.steps, days: true),
-        Kind(id: "supplements", title: Text("Compléments", tableName: "Reglages"), count: \.supplements),
-        Kind(id: "programs", title: Text("Programmes", tableName: "Reglages"), count: \.programs),
-    ]
 }
 
 extension PickedImport {
