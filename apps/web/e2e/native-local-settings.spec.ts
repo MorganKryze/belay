@@ -1,6 +1,6 @@
 import { expect, type Page, type Request, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
-import { asAndroid, INSTANCE, routeInstance } from "./native";
+import { asAndroid, INSTANCE, routeInstance, savedDocuments } from "./native";
 
 test.use({ locale: "fr-FR" });
 
@@ -23,8 +23,12 @@ const welcome = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Bienvenue dans Belay" });
 
 // A phone in local mode, from its first screen, with one weigh-in recorded.
-async function inLocalMode(page: Page, textScale?: number) {
-  await asAndroid(page, { instance: null, textScale });
+async function inLocalMode(
+  page: Page,
+  textScale?: number,
+  save?: "written" | "cancelled" | "failed",
+) {
+  await asAndroid(page, { instance: null, textScale, save });
   await page.goto("/");
   await expect(welcome(page)).toBeVisible();
   await page.getByRole("button", { name: /^Utilisation locale/ }).click();
@@ -145,6 +149,51 @@ test("erasing removes the database, the tools' memory and the local id, then sho
   await expect(welcome(other)).toBeVisible();
   expect(await localDatabases(page)).toHaveLength(0);
   expect(sent).toHaveLength(0);
+});
+
+const eraseSheet = (page: Page) =>
+  page.getByRole("dialog", { name: "Effacer toutes les données de cet appareil\u202f?" });
+
+test("the erase sheet offers the export first and a saved one leaves Effacer available", async ({
+  page,
+}) => {
+  await inLocalMode(page);
+  await openSettings(page);
+  await eraseRow(page).click();
+  const sheet = eraseSheet(page);
+  await expect(sheet.getByRole("button", { name: "Exporter d’abord" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Exporter d’abord" }).click();
+  await expect(sheet.getByRole("status")).toContainText("Fichier enregistré");
+  await expect(sheet).toBeVisible();
+  const saved = await savedDocuments(page);
+  expect(saved).toHaveLength(1);
+  expect(JSON.parse(saved[0]!.text).format).toBe("belay-export");
+  await page.screenshot({ path: "test-results/fix-erase-export-saved.png" });
+  await sheet.getByRole("button", { name: "Effacer", exact: true }).click();
+  await expect(welcome(page)).toBeVisible();
+});
+
+test("a cancelled export in the erase sheet says nothing was saved", async ({ page }) => {
+  await inLocalMode(page, undefined, "cancelled");
+  await openSettings(page);
+  await eraseRow(page).click();
+  const sheet = eraseSheet(page);
+  await sheet.getByRole("button", { name: "Exporter d’abord" }).click();
+  await expect(sheet.getByRole("status")).toHaveText("Aucun fichier enregistré.");
+  await expect(sheet.getByText(/Fichier enregistré/)).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Effacer", exact: true })).toBeVisible();
+  await page.screenshot({ path: "test-results/fix-erase-export-cancelled.png" });
+});
+
+test("a failed export in the erase sheet says so", async ({ page }) => {
+  await inLocalMode(page, undefined, "failed");
+  await openSettings(page);
+  await eraseRow(page).click();
+  const sheet = eraseSheet(page);
+  await sheet.getByRole("button", { name: "Exporter d’abord" }).click();
+  await expect(sheet.getByRole("alert")).toHaveText(
+    "Le fichier n’a pas pu être enregistré. Réessaie.",
+  );
 });
 
 test("an erase that fails says it ends at the next launch, which finishes it", async ({ page }) => {

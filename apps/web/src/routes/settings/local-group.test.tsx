@@ -25,6 +25,12 @@ vi.mock("@/native/instance-setup", () => ({
   ),
 }));
 
+const exporting = vi.hoisted(() => ({ run: vi.fn() }));
+vi.mock("./data-group", () => ({
+  exportAccount: (...a: unknown[]) => exporting.run(...a),
+  SaveFailed: class SaveFailed extends Error {},
+}));
+
 const { LocalAccountGroup } = await import("./local-group");
 
 const replace = vi.fn();
@@ -158,5 +164,51 @@ describe("local mode's Compte", () => {
       await new Promise((r) => setTimeout(r, 50));
     });
     await waitFor(() => expect(eraseRow()).toBeTruthy());
+  });
+
+  describe("the export offered in the erase sheet", () => {
+    const open = () => {
+      render(<LocalAccountGroup {...props(vi.fn(async () => {}))} />);
+      fireEvent.click(eraseRow());
+      return screen.getByRole("dialog");
+    };
+    const exportFirst = (sheet: HTMLElement) =>
+      fireEvent.click(within(sheet).getByRole("button", { name: "Exporter d’abord" }));
+
+    it("keeps the sheet open and Effacer available after a saved export", async () => {
+      exporting.run.mockResolvedValue({ name: "f.json", saved: "saved" });
+      const sheet = open();
+      exportFirst(sheet);
+      await waitFor(() => expect(within(sheet).getByRole("status").textContent).toMatch(/f\.json/));
+      expect(within(sheet).getByRole("button", { name: "Effacer" })).toBeTruthy();
+    });
+
+    it("says nothing was saved when the picker is cancelled", async () => {
+      exporting.run.mockResolvedValue({ name: "f.json", saved: "cancelled" });
+      const sheet = open();
+      exportFirst(sheet);
+      await waitFor(() =>
+        expect(within(sheet).getByRole("status").textContent).toBe("Aucun fichier enregistré."),
+      );
+    });
+
+    it("says the export failed, or the write was refused", async () => {
+      exporting.run.mockRejectedValueOnce(new Error("x"));
+      const sheet = open();
+      exportFirst(sheet);
+      await waitFor(() => expect(within(sheet).getByRole("alert").textContent).toMatch(/export/i));
+      const { SaveFailed } = await import("./data-group");
+      exporting.run.mockRejectedValueOnce(new SaveFailed());
+      exportFirst(sheet);
+      await waitFor(() =>
+        expect(within(sheet).getByRole("alert").textContent).toMatch(/pas pu être enregistré/),
+      );
+    });
+
+    it("offers no export when this device's store never opened", () => {
+      render(<LocalAccountGroup erase={vi.fn(async () => {})} account={null} />);
+      fireEvent.click(eraseRow());
+      expect(screen.queryByRole("button", { name: "Exporter d’abord" })).toBeNull();
+    });
   });
 });

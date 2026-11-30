@@ -11,6 +11,7 @@ import { GroupedList, RowAnchor, RowButton, RowText } from "@/components/grouped
 import { takeAttachFailed } from "@/lib/attach-marks";
 import { InstanceSetup } from "@/native/instance-setup";
 import { type OpenAccount, useHistory } from "@/sync/account";
+import { exportAccount, SaveFailed } from "./data-group";
 
 // The project's own text, the one local mode answers to: no instance is involved.
 const PRIVACY_TEXT = "https://github.com/MorganKryze/belay/blob/main/PRIVACY.md";
@@ -26,7 +27,10 @@ export function LocalAccountGroup({
   account: OpenAccount | null;
   erase: () => Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [exported, setExported] = useState<
+    { name: string } | "cancelled" | "failed" | "saveFailed" | null
+  >(null);
   const [server, setServer] = useState(onServerStep);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -154,6 +158,7 @@ export function LocalAccountGroup({
             disabled={busy}
             onClick={() => {
               setFailed(false);
+              setExported(null);
               setAsking(true);
             }}
           />
@@ -191,7 +196,46 @@ export function LocalAccountGroup({
       {asking && open === false && (
         <ActionSheet
           title={t("settings.local.eraseTitle")}
-          body={t("settings.local.eraseBody")}
+          body={
+            <>
+              {t("settings.local.eraseBody")}
+              {exported !== null && (
+                <span
+                  role={
+                    typeof exported === "object" || exported === "cancelled" ? "status" : "alert"
+                  }
+                  className="mt-2 block font-semibold text-foreground"
+                >
+                  {typeof exported === "object"
+                    ? t("settings.data.saved", { name: exported.name })
+                    : t(
+                        exported === "cancelled"
+                          ? "settings.data.notSaved"
+                          : exported === "failed"
+                            ? "settings.data.exportFailed"
+                            : "settings.data.saveFailed",
+                      )}
+                </span>
+              )}
+            </>
+          }
+          primary={
+            account
+              ? {
+                  label: t("settings.deleteExportFirst"),
+                  keepOpen: true,
+                  onSelect: () => {
+                    setExported(null);
+                    void exportAccount(account, i18n.language === "en" ? "en" : "fr").then(
+                      ({ name, saved }) =>
+                        setExported(saved === "cancelled" ? "cancelled" : { name }),
+                      (error: unknown) =>
+                        setExported(error instanceof SaveFailed ? "saveFailed" : "failed"),
+                    );
+                  },
+                }
+              : undefined
+          }
           confirm={t("settings.local.eraseConfirm")}
           busy={busy}
           onConfirm={() => void erase()}
