@@ -32,7 +32,7 @@ export function ActionSheet({
   confirm?: string;
   onConfirm?: () => void;
   onClose: () => void;
-  primary?: { label: string; onSelect: () => void };
+  primary?: { label: string; onSelect: () => void; keepOpen?: boolean };
   cancel?: string;
   // Rows that go to an address, a consent's choices: each says when it opens a new tab.
   choices?: { label: string; note?: string; href: string; newTab?: string }[];
@@ -109,7 +109,7 @@ export function ActionSheet({
                   className={`${row} font-bold text-primary disabled:bg-track disabled:text-muted-foreground`}
                   onClick={() => {
                     primary.onSelect();
-                    exit.request();
+                    if (!primary.keepOpen) exit.request();
                   }}
                 >
                   {primary.label}

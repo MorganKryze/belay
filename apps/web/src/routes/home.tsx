@@ -17,6 +17,7 @@ import { TodaySession } from "@/components/today-session";
 import { TrendFigure } from "@/components/trend-figure";
 import { formatWeekday } from "@/lib/format";
 import { readHomeTrend, readRangePill } from "@/lib/home-trend";
+import { readLocalId } from "@/lib/local-mode";
 import { isNative, readInstance } from "@/lib/platform";
 import { useToday } from "@/lib/today";
 import {
@@ -28,8 +29,9 @@ import {
 } from "@/sync/account";
 import { Pending } from "./fallbacks";
 
-// The iPhone app's first launch, before any instance is known; the browser never loads it.
-const InstanceSetup = lazyRouteComponent(() => import("@/native/instance-setup"), "InstanceSetup");
+// The app's first launch, before any instance or local account: on Android local mode or a
+// server, elsewhere the instance's address. One chunk; the browser never loads it.
+const FirstScreen = lazyRouteComponent(() => import("@/native/welcome"), "FirstScreen");
 // Its sign-in once the instance is known.
 const SignInStep = lazyRouteComponent(() => import("@/native/sign-in-step"), "SignInStep");
 
@@ -58,10 +60,11 @@ export function Home() {
   const account = useAccount();
 
   if (account.kind === "open") return <SignedInHome account={account} />;
-  if (isNative() && readInstance() === null) {
+  // A local account opening, or failing to, takes the paths below, as any account does.
+  if (isNative() && readInstance() === null && readLocalId() === null) {
     return (
       <Suspense fallback={<Pending title={false} />}>
-        <InstanceSetup />
+        <FirstScreen deleted={account.kind === "signed-out" && account.deleted === true} />
       </Suspense>
     );
   }

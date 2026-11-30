@@ -174,11 +174,11 @@ describe("the Android shell", () => {
     }
   });
 
-  it("the plugin answers to BelayNative with the page's six methods", () => {
+  it("the plugin answers to BelayNative with the page's seven methods", () => {
     const source = kotlin("BelayNativePlugin.kt");
     expect(source).toContain('@CapacitorPlugin(name = "BelayNative")');
     const methods = [...source.matchAll(/@PluginMethod\s+fun (\w+)\(/g)].map((m) => m[1]!).sort();
-    expect(pageMethods()).toHaveLength(6);
+    expect(pageMethods()).toHaveLength(7);
     expect(methods).toEqual(pageMethods());
   });
 

@@ -5,7 +5,6 @@ import { EMPTY_PROFILE, type Profile } from "@belay/shared/body/profile";
 import { isCreatineName } from "@belay/shared/body/supplements";
 import { DEFAULT_TARGET, type TargetRange } from "@belay/shared/body/target";
 import type { Weighing } from "@belay/shared/body/weighings";
-import type { ExportRows } from "@belay/shared/sync/export/changes";
 import { isNewer } from "@belay/shared/sync/merge";
 import { mergeProgramRow, programFieldAt, seedProgramRow } from "@belay/shared/sync/program-merge";
 import type {
@@ -46,6 +45,7 @@ import {
 } from "@belay/shared/training/stored-program";
 import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB } from "idb";
 import { isNative, readInstance } from "@/lib/platform";
+import { localDbName } from "@/lib/local-mode";
 
 export type OutboxEntry = { id: number; change: Change };
 // A change the server refused: out of the queue, kept until the person has read about it.
@@ -113,7 +113,7 @@ type Store =
   | "programSlots"
   | "activeProgram";
 type WriteTx = IDBPTransaction<BelaySchema, Store[], "readwrite">;
-const ALL: Store[] = [
+export const ALL: Store[] = [
   "weights",
   "measures",
   "intake",
@@ -139,18 +139,22 @@ const ALL: Store[] = [
 // it is ever sent under another identity. Signing out keeps it. In the iPhone app every instance
 // shares the app's own origin, so the name also carries the instance: a cloned or restored server
 // keeps its account ids, and one queue or pull cursor must never serve both. A browser keeps the
-// name it always had, its origin being the instance's.
-export const accountDbName = (userId: string) =>
-  isNative() ? `belay.${userId}@${readInstance() ?? ""}` : `belay.${userId}`;
+// name it always had, its origin being the instance's. A local account's store is named for its
+// local id and for no instance, in a browser and in the app alike. The caller says which, never
+// the device's kept id read late: a reopen must reach the same store it opened.
+export const accountDbName = (userId: string, local = false) => {
+  if (local) return localDbName(userId);
+  return isNative() ? `belay.${userId}@${readInstance() ?? ""}` : `belay.${userId}`;
+};
 
 // `onLost` fires when this connection is gone for good (closed for another tab's schema upgrade,
 // or terminated by the browser): every call on the handle would throw, so the caller reopens,
 // unless `deleted`: another tab is erasing the database, and reopening would create it again.
 export async function openAccountDb(
   userId: string,
-  { onLost }: { onLost?: (lost?: { deleted: true }) => void } = {},
+  { onLost, local = false }: { onLost?: (lost?: { deleted: true }) => void; local?: boolean } = {},
 ): Promise<AccountDb> {
-  return openDB<BelaySchema>(accountDbName(userId), 5, {
+  return openDB<BelaySchema>(accountDbName(userId, local), 5, {
     // Each step adds stores and keeps every value and the queue of the earlier versions. A tab
     // still on an earlier version closes its connection when asked (`blocking` below, since M2a),
     // so the upgrade never waits on it.
@@ -289,7 +293,7 @@ async function programRow<K extends ProgramKind>(
 }
 
 // The time of the field a change writes, as this device holds it; null: never written here.
-async function localAt(tx: WriteTx, change: Change): Promise<string | null> {
+export async function localAt(tx: WriteTx, change: Change): Promise<string | null> {
   switch (change.kind) {
     case "weight":
       return (await tx.objectStore("weights").get(change.date))?.at ?? null;
@@ -362,10 +366,10 @@ async function localAt(tx: WriteTx, change: Change): Promise<string | null> {
 
 // The slot times written so far in one batch: the changes recorded together, or the queue
 // replayed over the server's rows, which the server receives as one batch.
-type BatchTimes = Set<string>;
+export type BatchTimes = Set<string>;
 
 // Writes what a change says into the device's copy, the way the server merges it.
-async function applyLocal(
+export async function applyLocal(
   tx: WriteTx,
   change: Change,
   batch: BatchTimes = new Set(),
@@ -526,7 +530,7 @@ async function applyLocal(
 }
 
 // A program change through the shared merge (mergeProgramRow), its row read and written here.
-async function applyProgram(
+export async function applyProgram(
   tx: WriteTx,
   change: ProgramChange | ProgramSessionChange | ProgramSlotChange,
   batch: BatchTimes,
@@ -683,129 +687,31 @@ export async function recordChanges(
   changes: readonly Change[],
   { active, written }: { active?: ActiveSession | null; written?: "some" } = {},
 ): Promise<void> {
-  if (!changes.every(isValidChange)) throw new RangeError("invalid change");
-  await write(db, async (tx) => {
-    const batch: BatchTimes = new Set();
-    let wrote = false;
-    for (const written of changes) {
-      const change =
-        written.kind === "workout" && written.field === "start"
-          ? await withSessionName(tx, written)
-          : written;
-      if ((await applyLocal(tx, change, batch)) !== false) wrote = true;
-      await tx.objectStore("outbox").add({ change });
-    }
-    // Asked for an undo: every change kept by rows holding later times, built on a view another
-    // tab has moved past, so nothing is undone.
-    if (written === "some" && !wrote) throw new RangeError("nothing written");
-    if (active === null) await tx.objectStore("activeSession").delete("current");
-    else if (active) await tx.objectStore("activeSession").put(active, "current");
-  });
+  await write(db, (tx) => recordInTx(tx, changes, { active, written }));
 }
 
-// What an import would do: the changes it writes and those the merge refuses, a rep range or
-// warm-ups written for another measure than the slot's. A refusal is left out, never queued, and
-// the rest still lands.
-// `entries`: what was written, counted as the queue counts entries (a session with its sets is one).
-export type Imported = { written: number; refused: number; entries: number };
-
-// An import or an attach: changes that carry their own times, from a file or another store. In
-// one write, all or none; each goes through the same merge as a local write, but only where it is
-// later than what this store holds, so an older file never replaces a later value and a second
-// import queues nothing. A start keeps the name it was saved with. No day is checked against this
-// device's date: the file was read whole before, and imports what its preview showed. With `dry`,
-// nothing is kept: the preview's counts.
-export async function importChanges(
-  db: AccountDb,
+// recordChanges' body, inside a transaction the caller holds.
+async function recordInTx(
+  tx: WriteTx,
   changes: readonly Change[],
-  { dry = false }: { dry?: boolean } = {},
-): Promise<Imported> {
+  { active, written }: { active?: ActiveSession | null; written?: "some" },
+): Promise<void> {
   if (!changes.every(isValidChange)) throw new RangeError("invalid change");
-  const counts: Imported = { written: 0, refused: 0, entries: 0 };
-  const entries = new Set<string>();
-  const rollback = new Error("dry run");
-  try {
-    await write(db, async (tx) => {
-      const batch: BatchTimes = new Set();
-      for (const change of changes) {
-        if (!isNewer(change.at, await localAt(tx, change))) continue;
-        const outcome =
-          change.kind === "program" ||
-          change.kind === "programSession" ||
-          change.kind === "programSlot"
-            ? await applyProgram(tx, change, batch)
-            : await applyLocal(tx, change, batch);
-        if (outcome === null) counts.refused++;
-        if (outcome === null || outcome === "kept") continue;
-        await tx.objectStore("outbox").add({ change });
-        counts.written++;
-        entries.add(entryOf(change));
-      }
-      counts.entries = entries.size;
-      if (dry) throw rollback;
-    });
-  } catch (error) {
-    if (error !== rollback) throw error;
+  const batch: BatchTimes = new Set();
+  let wrote = false;
+  for (const written of changes) {
+    const change =
+      written.kind === "workout" && written.field === "start"
+        ? await withSessionName(tx, written)
+        : written;
+    if ((await applyLocal(tx, change, batch)) !== false) wrote = true;
+    await tx.objectStore("outbox").add({ change });
   }
-  return counts;
-}
-
-// Every record of the store, as an export writes it; no device state (queue, open session).
-export const readExportRows = async (db: AccountDb) => (await readExportState(db)).rows;
-
-// The rows and the count of changes still queued, read together: a send in between cannot make
-// a file look complete.
-export async function readExportState(
-  db: AccountDb,
-): Promise<{ rows: ExportRows; queued: number; lastSync: string | null }> {
-  const tx = db.transaction(ALL);
-  const queued = tx.objectStore("outbox").count();
-  const lastSync = tx.objectStore("meta").get("lastSync") as Promise<string | undefined>;
-  const [weights, measures, intake, supplements, supplementLogs, annotations, steps] =
-    await Promise.all([
-      tx.objectStore("weights").getAll(),
-      tx.objectStore("measures").getAll(),
-      tx.objectStore("intake").getAll(),
-      tx.objectStore("supplements").getAll(),
-      tx.objectStore("supplementLogs").getAll(),
-      tx.objectStore("annotations").getAll(),
-      tx.objectStore("steps").getAll(),
-    ]);
-  const [activities, workouts, sets, programs, programSessions, programSlots] = await Promise.all([
-    tx.objectStore("activities").getAll(),
-    tx.objectStore("workouts").getAll(),
-    tx.objectStore("sets").getAll(),
-    tx.objectStore("programs").getAll(),
-    tx.objectStore("programSessions").getAll(),
-    tx.objectStore("programSlots").getAll(),
-  ]);
-  const [activeProgram, target, profile] = await Promise.all([
-    tx.objectStore("activeProgram").get("current"),
-    tx.objectStore("profile").get("target"),
-    tx.objectStore("profile").get("body"),
-  ]);
-  return {
-    queued: await queued,
-    lastSync: (await lastSync) ?? null,
-    rows: {
-      weights,
-      measures,
-      intake,
-      supplements,
-      supplementLogs,
-      annotations,
-      steps,
-      activities,
-      workouts,
-      sets,
-      programs,
-      programSessions,
-      programSlots,
-      activeProgram: activeProgram ?? null,
-      target: (target as TargetRow | undefined) ?? null,
-      profile: (profile as ProfileRow | undefined) ?? null,
-    },
-  };
+  // Asked for an undo: every change kept by rows holding later times, built on a view another
+  // tab has moved past, so nothing is undone.
+  if (written === "some" && !wrote) throw new RangeError("nothing written");
+  if (active === null) await tx.objectStore("activeSession").delete("current");
+  else if (active) await tx.objectStore("activeSession").put(active, "current");
 }
 
 // A start keeps the name its program session holds on this device at that instant, read in the
@@ -820,7 +726,7 @@ async function withSessionName(tx: WriteTx, start: Start): Promise<Start> {
 }
 
 // One readwrite transaction over every store: all of it is written, or none of it.
-async function write(db: AccountDb, body: (tx: WriteTx) => Promise<void>): Promise<void> {
+export async function write(db: AccountDb, body: (tx: WriteTx) => Promise<void>): Promise<void> {
   const tx: WriteTx = db.transaction(ALL, "readwrite");
   const done = tx.done;
   done.catch(() => {}); // the failure below is the one error that propagates
@@ -935,18 +841,24 @@ function forgottenChanges(
 
 // When the app opens: closes what a session left open is due (see above), and the device
 // forgets it as its open session. Returns whether anything was written.
+// Read and written in one transaction: a set recorded meanwhile is either seen or comes after.
 export async function closeForgotten(db: AccountDb, now: Date): Promise<boolean> {
-  const active = await readActiveSession(db);
-  const changes = forgottenChanges(
-    await db.getAll("workouts"),
-    await db.getAll("sets"),
-    now,
-    active,
-  );
-  if (changes.length === 0) return false;
-  const closed = active && changes.some((c) => "id" in c && c.id === active.workoutId);
-  await recordChanges(db, changes, closed ? { active: null } : {});
-  return true;
+  let wrote = false;
+  await write(db, async (tx) => {
+    const active = ((await tx.objectStore("activeSession").get("current")) ??
+      null) as ActiveSession | null;
+    const changes = forgottenChanges(
+      await tx.objectStore("workouts").getAll(),
+      await tx.objectStore("sets").getAll(),
+      now,
+      active,
+    );
+    if (changes.length === 0) return;
+    const closed = active && changes.some((c) => "id" in c && c.id === active.workoutId);
+    await recordInTx(tx, changes, closed ? { active: null } : {});
+    wrote = true;
+  });
+  return wrote;
 }
 
 export async function readWeights(db: AccountDb): Promise<Weighing[]> {
@@ -1079,7 +991,7 @@ export async function readCursor(db: AccountDb): Promise<string> {
 
 // The thing an entry is about, as a person counts entries: one weigh-in per day however many
 // corrections, one box per supplement and day, one profile, one session.
-function entryOf(change: Change): string {
+export function entryOf(change: Change): string {
   switch (change.kind) {
     case "weight":
     case "measure":

@@ -26,8 +26,12 @@ export async function fetchInstance(): Promise<Instance> {
   return { consentVersion: body.consentVersion, privacy: body.privacy };
 }
 
-const postJson = (path: string, body: unknown) =>
-  apiFetch(path, {
+const postJson = (
+  path: string,
+  body: unknown,
+  send: (path: string, init: RequestInit) => Promise<Response> = apiFetch,
+) =>
+  send(path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -41,9 +45,15 @@ const postJson = (path: string, body: unknown) =>
 export async function postConsent(
   kept: KeptConsent,
   account: string,
+  // An attach posts it while the store is still local, through its own fetch.
+  send?: (path: "/api/consent", init: RequestInit) => Promise<Response>,
 ): Promise<"recorded" | "outdated" | "refused" | "deleted" | "unreached"> {
   try {
-    const res = await postJson("/api/consent", { version: kept.version, at: kept.at, account });
+    const res = await postJson(
+      "/api/consent",
+      { version: kept.version, at: kept.at, account },
+      send as ((path: string, init: RequestInit) => Promise<Response>) | undefined,
+    );
     if (res.status === 204) return "recorded";
     // Only the server's own answer counts; a proxy's 409 or 410 page is retried.
     const body = (await res.json().catch(() => null)) as { error?: unknown } | null;

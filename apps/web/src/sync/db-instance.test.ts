@@ -79,3 +79,17 @@ describe("in the iPhone app", () => {
     expect(await onInstance(A, readCursor)).toBe("42");
   });
 });
+
+describe("in local mode", () => {
+  it("keeps the local store apart from an instance's store of the same id", async () => {
+    asApp();
+    await onInstance(A, (db) => recordChange(db, weighing));
+    expect(accountDbName(USER, true)).toBe(`belay.${USER}@local`);
+    const local = await openAccountDb(USER, { local: true });
+    expect(await readOutbox(local)).toEqual([]);
+    local.close();
+    expect((await indexedDB.databases()).map((d) => d.name).sort()).toEqual(
+      [`belay.${USER}@${A}`, `belay.${USER}@local`].sort(),
+    );
+  });
+});

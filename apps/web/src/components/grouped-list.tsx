@@ -1,5 +1,5 @@
 import { createLink } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import { Children, type ComponentProps, forwardRef, type ReactNode, useId } from "react";
 import { haptic } from "@/lib/haptic";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,8 @@ export type RowProps = {
   // A muted second line under the label, cut after two lines.
   sub?: string;
   value?: ReactNode;
-  trailing?: "push" | "menu" | "none";
+  // external: leaves the app for the browser.
+  trailing?: "push" | "menu" | "external" | "none";
   // The 17 px label of a row that heads the page, at least 72 px high.
   prominent?: boolean;
   destructive?: boolean;
@@ -53,7 +54,14 @@ function RowContent({
       </span>
     );
   }
-  const Chevron = trailing === "push" ? ChevronRight : trailing === "menu" ? ChevronDown : null;
+  const Chevron =
+    trailing === "push"
+      ? ChevronRight
+      : trailing === "menu"
+        ? ChevronDown
+        : trailing === "external"
+          ? ArrowUpRight
+          : null;
   return (
     <>
       {leading != null ? (
@@ -123,7 +131,7 @@ const rowClass = ({ prominent, destructive }: RowProps, className?: string) =>
 
 type AnchorRowProps = RowProps & Omit<ComponentProps<"a">, keyof RowProps>;
 
-const RowAnchor = forwardRef<HTMLAnchorElement, AnchorRowProps>(function RowAnchor(
+export const RowAnchor = forwardRef<HTMLAnchorElement, AnchorRowProps>(function RowAnchor(
   {
     icon,
     leading,

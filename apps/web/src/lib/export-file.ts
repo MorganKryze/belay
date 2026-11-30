@@ -17,7 +17,32 @@ import {
   readExportFile,
 } from "@belay/shared/sync/export/format";
 import type { Change } from "@belay/shared/sync/schema";
-import { type AccountDb, importChanges, readExportRows, readExportState } from "@/sync/db";
+import type { AccountDb } from "@/sync/db";
+import { importChanges, readExportRows, readExportState } from "@/sync/db-export";
+
+// How the file left this device: saved, or the save picker closed with nothing written.
+export type Saved = "saved" | "cancelled";
+
+// A browser downloads the file; the Android app, whose web view saves no download, hands it to the
+// system's save picker and counts it only once the system says it is written. The plugin is
+// loaded here, on the export, so the startup bundle carries none of it.
+export async function saveExport(
+  { name, text }: Pick<BuiltExport, "name" | "text">,
+  android: boolean,
+): Promise<Saved> {
+  if (android) {
+    const { BelayNative } = await import("@/native/plugin");
+    const { saved } = await BelayNative.saveDocument({ name, mime: "application/json", text });
+    return saved ? "saved" : "cancelled";
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  return "saved";
+}
 
 export type BuiltExport = { name: string; text: string; behind: boolean; lastSync: string | null };
 

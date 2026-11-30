@@ -33,7 +33,8 @@ import type { PauseStops } from "@belay/shared/training/pause";
 import { BackLink, PageHeader } from "@/components/page-header";
 import { initialOf } from "@/components/avatar";
 import { ActionSheet } from "@/components/action-sheet";
-import { GroupedList, RowButton, RowLink, RowText } from "@/components/grouped-list";
+import { GroupedList, RowAnchor, RowButton, RowLink, RowText } from "@/components/grouped-list";
+import { forgetLocal } from "@/sync/local-account";
 import { MenuRow } from "@/components/menu-row";
 import { LOCALES, setLocale, type Locale } from "@/i18n";
 import { deleteAccount, logout } from "@/lib/api";
@@ -75,9 +76,10 @@ import { previewRestSound, readRestSound, setRestSound, type RestSound } from "@
 import { readTheme, setTheme, type Theme } from "@/lib/theme";
 import { readWeightUnit, setWeightUnit, type WeightUnit } from "@/lib/units";
 import { formatWeekday } from "@/lib/format";
-import { isNative, platformName } from "@/lib/platform";
+import { attachSignedIn, readLocalId } from "@/lib/local-mode";
+import { isNative, opensInBrowser, platformName, readInstance } from "@/lib/platform";
 import { useToday } from "@/lib/today";
-import { DataGroup, exportAccount } from "./settings/data-group";
+import { DataGroup, exportAccount, SaveFailed } from "./settings/data-group";
 import { APP_VERSION, releaseUrl } from "@/lib/version";
 import type { LastUser } from "@/sync/last-user";
 import {
@@ -93,6 +95,11 @@ import {
 
 // Apple Health, in the iPhone app only: a browser never loads its code.
 const HealthGroup = lazy(() => import("./health").then((m) => ({ default: m.HealthGroup })));
+// Local mode's Compte, on the Android app only.
+const AttachFlow = lazy(() => import("@/native/attach").then((m) => ({ default: m.AttachFlow })));
+const LocalAccountGroup = lazy(() =>
+  import("./settings/local-group").then((m) => ({ default: m.LocalAccountGroup })),
+);
 
 const LANGUAGE_NAMES: Record<Locale, string> = { en: "English", fr: "Français" };
 const THEMES = ["light", "dark", "system"] as const satisfies readonly Theme[];
@@ -115,6 +122,10 @@ export function Settings() {
   const [brzycki, setBrzyckiState] = useState<Shown>(readBrzycki);
   const [fieldSources, setFieldSourcesState] = useState<Shown>(readFieldSources);
   const account = useAccount();
+  // Back from a sign-in begun in local mode: what would be sent, over the page, until it ends.
+  const [attaching, setAttaching] = useState(
+    () => readLocalId() !== null && attachSignedIn(readInstance()),
+  );
   // The sections take the names of the screens their rows change.
   const general = t("settings.general");
   const home = t("nav.home");
@@ -124,6 +135,11 @@ export function Settings() {
 
   return (
     <section className="flex flex-1 flex-col gap-4">
+      {attaching && (
+        <Suspense fallback={null}>
+          <AttachFlow onClose={() => setAttaching(false)} />
+        </Suspense>
+      )}
       <PageHeader title={t("settings.title")} back={<BackLink to="/">{t("nav.home")}</BackLink>} />
 
       {"user" in account && <ProfileRow user={account.user} />}
@@ -303,9 +319,23 @@ export function Settings() {
       {/* The page's end: sign-out and the version sit at the bottom of a page that fits, and
           follow the last group, 24 px under it at least, on a page that scrolls. */}
       <div className="mt-auto flex flex-col gap-4">
-        {account.kind === "open" && <OpenAccountSettings account={account} />}
+        {account.kind === "open" &&
+          (account.local ? (
+            <Suspense fallback={null}>
+              <LocalAccountGroup account={account} erase={account.erase} />
+            </Suspense>
+          ) : (
+            <OpenAccountSettings account={account} />
+          ))}
         {/* The local database never opened, so what is still waiting is unknown. */}
-        {account.kind === "unavailable" && <SignOutGroup pending={null} />}
+        {account.kind === "unavailable" &&
+          (account.local ? (
+            <Suspense fallback={null}>
+              <LocalAccountGroup account={null} erase={() => forgetLocal(account.user.id)} />
+            </Suspense>
+          ) : (
+            <SignOutGroup pending={null} />
+          ))}
         <VersionLine />
       </div>
     </section>
@@ -558,7 +588,8 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
-  const [exportFailed, setExportFailed] = useState(false);
+  // What « Exporter d’abord » came to, said under the row: nothing yet, nothing saved, or a failure.
+  const [exported, setExported] = useState<"cancelled" | "failed" | "saveFailed" | null>(null);
   // Unknown until the history is read: the sheet waits for it rather than guess. A history that
   // cannot be read holds no session this device could lose, so the sheet opens.
   const history = useHistory(account);
@@ -572,9 +603,6 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
   const host = new URL(origin).host;
   // Asked at once, so the sheet names the backups' length as soon as it opens.
   const notice = useQuery({ queryKey: ["notice", origin], queryFn: () => readNotice(origin) }).data;
-  // The app cannot save the file yet (the Data group hides its export there too): the export
-  // comes with the next Android update.
-  const android = isNative();
   const remove = useMutation({
     mutationFn: () => deleteAccount(account.user.id),
     networkMode: "always",
@@ -601,14 +629,26 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
         footer={<span className="block w-fit bg-background">{t("settings.accountFooter")}</span>}
       >
         <RowText icon={Server} label={host} detail={account.user.displayName} />
-        <RowLink
-          to="/privacy"
-          target="_blank"
-          rel="noopener noreferrer"
-          icon={Hand}
-          label={t("settings.privacy")}
-          aria-label={`${t("settings.privacy")} ${t("settings.newTab")}`}
-        />
+        {opensInBrowser() ? (
+          // The instance's own page, handed by the app to the system's browser.
+          <RowAnchor
+            href={new URL("/privacy", origin).href}
+            rel="noopener noreferrer"
+            icon={Hand}
+            label={t("settings.privacy")}
+            trailing="external"
+            aria-label={`${t("settings.privacy")} ${t("settings.opensBrowser")}`}
+          />
+        ) : (
+          <RowLink
+            to="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            icon={Hand}
+            label={t("settings.privacy")}
+            aria-label={`${t("settings.privacy")} ${t("settings.newTab")}`}
+          />
+        )}
       </GroupedList>
       {signOut}
       {/* Its own red row, after the sign-out: the two destructive actions stand apart. */}
@@ -626,9 +666,14 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
           {t("settings.deleting")}
         </p>
       )}
-      {exportFailed && (
+      {exported === "cancelled" && (
+        <p role="status" className="px-4 text-body">
+          {t("settings.data.notSaved")}
+        </p>
+      )}
+      {(exported === "failed" || exported === "saveFailed") && (
         <p role="alert" className="px-4 text-body">
-          {t("settings.data.exportFailed")}
+          {t(exported === "failed" ? "settings.data.exportFailed" : "settings.data.saveFailed")}
         </p>
       )}
       {(outcome === "failed" || outcome === "wrong_account") && (
@@ -648,24 +693,19 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
         <ActionSheet
           title={t("settings.deleteTitle", { host })}
           body={
-            android
-              ? t("settings.deleteBodyAndroid")
-              : typeof days === "number" && days > 0
-                ? t("settings.deleteBody", { days })
-                : t("settings.deleteBodyNoBackup")
+            typeof days === "number" && days > 0
+              ? t("settings.deleteBody", { days })
+              : t("settings.deleteBodyNoBackup")
           }
-          primary={
-            android
-              ? undefined
-              : {
-                  label: t("settings.deleteExportFirst"),
-                  onSelect: () =>
-                    void exportAccount(account, i18n.language === "en" ? "en" : "fr").then(
-                      () => setExportFailed(false),
-                      () => setExportFailed(true),
-                    ),
-                }
-          }
+          primary={{
+            label: t("settings.deleteExportFirst"),
+            onSelect: () =>
+              void exportAccount(account, i18n.language === "en" ? "en" : "fr").then(
+                ({ saved }) => setExported(saved === "cancelled" ? "cancelled" : null),
+                (error: unknown) =>
+                  setExported(error instanceof SaveFailed ? "saveFailed" : "failed"),
+              ),
+          }}
           confirm={t("settings.deleteConfirm")}
           busy={busy}
           onConfirm={() => remove.mutate()}

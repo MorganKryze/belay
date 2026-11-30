@@ -1,4 +1,5 @@
 import { isCreatineName } from "../../body/supplements";
+import { isNewer } from "../merge";
 import type {
   ActiveProgramRow,
   ActivityRow,
@@ -429,6 +430,36 @@ export function overlapCount(
     }
   }
   return { count: values.length, values };
+}
+
+// Each value both sides hold with other contents, and the one the sync's merge keeps: the later
+// write as `isNewer` reads it, the side already there on a tie (nothing older overwrites newer).
+// `exportedAt`: the incoming side's times are brought back to it, as `changesFromRows` does.
+// `hereAt`, `incomingAt`: when each side's value was written, when its row says so.
+export type SidedOverlap = Overlap & {
+  kept: "here" | "incoming";
+  hereAt: string | null;
+  incomingAt: string | null;
+};
+export function sidedOverlaps(
+  here: ExportRows,
+  incoming: ExportRows,
+  exportedAt?: string,
+): SidedOverlap[] {
+  const row = (rows: ExportRows, { kind, key }: Overlap) => {
+    const v: unknown = rows[kind];
+    const list = (Array.isArray(v) ? v : v ? [v] : []) as Record<string, unknown>[];
+    return list.find((r) => keyOf(kind, r) === key) ?? {};
+  };
+  return overlapCount(here, incoming).values.map((o) => {
+    const [mine, theirs] = [row(here, o), row(incoming, o)];
+    const time = timeKey(theirs, o.field) ?? timeKey(mine, o.field);
+    const at = (r: Record<string, unknown>) => (time ? ((r[time] as string | null) ?? null) : null);
+    const raw = at(theirs);
+    const coming = raw !== null && exportedAt !== undefined && raw > exportedAt ? exportedAt : raw;
+    const wins = coming !== null && isNewer(coming, at(mine));
+    return { ...o, kept: wins ? "incoming" : "here", hereAt: at(mine), incomingAt: raw };
+  });
 }
 
 export type Counts = Record<

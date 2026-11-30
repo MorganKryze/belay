@@ -43,30 +43,58 @@ import {
   type SetInput,
   startWorkout,
 } from "./db";
-import { contractCheck, nativeSession } from "@/lib/platform";
+import { contractCheck, forgetInstance, nativeSession, offersLocalMode } from "@/lib/platform";
 import { createSyncEngine, type SyncEngine } from "./engine";
 import { clearLastUser, type LastUser, readLastUser, writeLastUser } from "./last-user";
+import { LOCAL_ERASING_KEY, readAttach, readLocalId } from "@/lib/local-mode";
 
 // erase: after the server's own 204 or 410 for this account's deletion, every tab drops its copy.
+// local: the device's own account, on no instance; its engine never sends.
 export type OpenAccount = {
   kind: "open";
+  local?: true;
+  // A local store whose attach is being sent: a resumed one, or one the person started.
+  attaching?: true;
+  // A local store's attach run from a screen: `begin` marks it running (« Démarrer » waits) and
+  // returns its end; `seal` closes the screens' connection before the attach's last read.
+  attach?: { begin: () => () => void; seal: () => Promise<() => void> };
   user: LastUser;
   db: AccountDb;
   engine: SyncEngine;
   erase: () => Promise<void>;
 };
 export type Account =
-  | { kind: "loading" }
+  // finishing: an attach is erasing the local store, its records now the account's.
+  | { kind: "loading"; finishing?: true }
   // deleted: the account was deleted on the server, and this device's copy erased.
   | { kind: "signed-out"; unreachable: boolean; deleted?: true }
   | OpenAccount
-  | { kind: "unavailable"; user: LastUser }; // this browser refused to open the local database
+  // this browser refused to open the local database; local: it is this device's local store
+  | { kind: "unavailable"; user: LastUser; local?: true };
+
+// A local account has nothing to sync: its engine is always idle and never sends, so the screens
+// that schedule or refresh a sync work as signed in.
+const localEngine = (): SyncEngine => ({
+  sync: async () => {},
+  refresh: async () => {},
+  schedule: () => {},
+  start: () => () => {},
+  status: () => "idle",
+  subscribe: () => () => {},
+  onLanded: () => () => {},
+});
 
 const AccountContext = createContext<Account>({ kind: "loading" });
 export const useAccount = () => useContext(AccountContext);
 
 type Opened =
-  | { userId: string; db: AccountDb; engine: SyncEngine; erase: () => Promise<void> }
+  | {
+      userId: string;
+      db: AccountDb;
+      engine: SyncEngine;
+      erase: () => Promise<void>;
+      local?: true;
+    }
   | { userId: string };
 
 // Every tab of this browser hears when one of them erases a deleted account.
@@ -89,10 +117,61 @@ async function recordKeptConsent(userId: string): Promise<void> {
   if ((await postConsent(kept, userId)) !== "unreached") forgetConsent(origin);
 }
 
+// What an erased account leaves on the device besides its store: the tools' memory and the
+// loops seen.
+async function forgetDeviceLeftovers(): Promise<void> {
+  try {
+    // Loaded here: the tools' module brings Zod, kept out of the initial bundle.
+    const { TOOL_STATE_KEY } = await import("@/lib/tool-storage");
+    localStorage.removeItem(TOOL_STATE_KEY);
+  } catch {
+    // No storage: no tools' memory.
+  }
+  try {
+    await caches.delete(MEDIA_CACHE);
+  } catch {
+    // No Cache Storage: no loops kept.
+  }
+}
+
 export function AccountProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  // Read once per launch: a local account asks no server who is signed in.
+  // Read again after a resumed attach, which drops the local id once it is done.
+  const [localId, setLocalId] = useState(readLocalId);
   // "always": offline, the request fails at once and the last account opens from the device.
-  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, networkMode: "always" });
+  // Finishes a local erase a kill or a refused delete cut short, before any store opens and
+  // before any server is asked who is signed in; a store never marked for erasing stays.
+  const [swept, setSwept] = useState(false);
+  // An attach a stop cut short, sent again while the local store's screens stay usable.
+  const [attaching, setAttaching] = useState(false);
+  // Its last step: the local store's screens hold no connection until the erase.
+  const [finishing, setFinishing] = useState(false);
+  const resumed = useRef(false);
+  useEffect(() => {
+    // The erase code loads only on a launch with marks; none, nothing to sweep.
+    const marked = (() => {
+      try {
+        return localStorage.getItem(LOCAL_ERASING_KEY) !== null;
+      } catch {
+        return false;
+      }
+    })();
+    const sweep = marked
+      ? import("./local-account").then((m) => m.sweepLocal())
+      : Promise.resolve();
+    sweep
+      .catch((error: unknown) => {
+        console.error("account: sweep failed:", error instanceof Error ? error.name : "unknown");
+      })
+      .finally(() => setSwept(true));
+  }, []);
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: fetchMe,
+    networkMode: "always",
+    enabled: localId === null && swept,
+  });
   useEffect(() => {
     if (me.data) writeLastUser(me.data);
   }, [me.data]);
@@ -100,18 +179,24 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // or a session that expired (its entries wait on the device for the next sign-in).
   // The account this tab erased, or heard another tab erase: never opened again.
   const [erased, setErased] = useState<string | null>(null);
-  const known = me.data ?? readLastUser();
+  const known = localId !== null ? { id: localId, displayName: "" } : (me.data ?? readLastUser());
   const user = known && known.id !== erased ? known : null;
   const userId = user?.id;
   const signedIn = useRef(false);
   signedIn.current = me.data?.id === userId;
+  // The account this tab holds, for the erase messages: only one naming it closes this tab.
+  const ownId = useRef<string | undefined>(undefined);
+  ownId.current = known?.id;
 
   useEffect(() => {
     const heard = channel();
     if (!heard) return;
     heard.onmessage = (event: MessageEvent<unknown>) => {
       const deleted = (event.data as { deleted?: unknown } | null)?.deleted;
-      if (typeof deleted === "string") setErased(deleted);
+      // Another account's erase is not this tab's. Once its own is erased, it stays so: a later
+      // message never replaces it, so the erased account never reopens.
+      if (typeof deleted === "string" && deleted === ownId.current)
+        setErased((was) => was ?? deleted);
     };
     return () => heard.close();
   }, []);
@@ -120,11 +205,43 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // Bumped when the browser drops the connection: the effect below reopens it, and stops the
   // engine bound to the dead one.
   const [reopen, setReopen] = useState(0);
+  // The local connection the screens hold now, whichever run opened it: a seal closes this one,
+  // and while sealed no run hands a new one to the screens.
+  const closeLive = useRef<() => void>(() => {});
+  const sealed = useRef(false);
+  // Before the attach's last read of the local rows: this connection goes as for an erase, so
+  // the attach's own is the only one until the delete; given back when the attach needs another
+  // pass or waits for a séance.
+  const seal = useCallback(async () => {
+    sealed.current = true;
+    closeLive.current();
+    setOpened(null);
+    setFinishing(true);
+    return () => {
+      sealed.current = false;
+      setFinishing(false);
+      setReopen((n) => n + 1);
+    };
+  }, []);
+  const endAttach = useCallback(() => {
+    sealed.current = false;
+    setAttaching(false);
+    setFinishing(false);
+    setLocalId(readLocalId());
+  }, []);
+  const [attachControl] = useState(() => ({
+    begin: () => {
+      setAttaching(true);
+      return endAttach;
+    },
+    seal,
+  }));
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !swept) return;
     let cancelled = false;
     let close = () => {};
     openAccountDb(userId, {
+      local: userId === localId,
       onLost: (lost) => {
         if (cancelled) return;
         setOpened(null);
@@ -135,6 +252,68 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }).then(
       async (db) => {
         if (cancelled) return db.close();
+        if (userId === localId) {
+          if (sealed.current) return db.close();
+          // What a landed sync does for an instance's store, done here at the launch and at
+          // each return to the front, since no sync ever lands: forgotten sessions are closed.
+          const settle = () =>
+            closeForgotten(db, new Date()).then(
+              async (closed) => {
+                if (closed) await queryClient.invalidateQueries({ queryKey: ["local", userId] });
+              },
+              (error: unknown) => {
+                console.error(
+                  "account: local settle failed:",
+                  error instanceof Error ? error.name : "unknown",
+                );
+              },
+            );
+          const onVisible = () => {
+            if (document.visibilityState === "visible") void settle();
+          };
+          document.addEventListener("visibilitychange", onVisible);
+          void settle();
+          close = () => {
+            document.removeEventListener("visibilitychange", onVisible);
+            db.close();
+          };
+          closeLive.current = () => {
+            cancelled = true;
+            close();
+          };
+          // This tab's connection closes first, the other tabs' as the delete asks them to; the
+          // store is never reopened, a failed delete included (its mark stays for the sweep).
+          // Only once the delete has landed does this tab read erased and the others hear it.
+          const eraseLocal = async () => {
+            cancelled = true;
+            close();
+            await (await import("./local-account")).forgetLocal(userId);
+            setErased(userId);
+            const told = channel();
+            told?.postMessage({ deleted: userId });
+            told?.close();
+          };
+          setOpened({ userId, db, engine: localEngine(), erase: eraseLocal, local: true });
+          // An attach the person confirmed and a stop cut short goes on once the store is open,
+          // once per launch; its code loads only then. No mark, nothing is ever sent from here.
+          // Decided at the first open only: a mark written later (a preview on screen) is never
+          // taken for a stop by a reopen.
+          const first = !resumed.current;
+          resumed.current = true;
+          if (first && readAttach()) {
+            setAttaching(true);
+            void import("./attach")
+              .then((m) => m.resumeAttach(seal))
+              .catch((error: unknown) => {
+                console.error(
+                  "account: attach failed:",
+                  error instanceof Error ? error.name : "unknown",
+                );
+              })
+              .finally(endAttach);
+          }
+          return;
+        }
         const engine = createSyncEngine({
           userId,
           db,
@@ -166,6 +345,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           cancelled = true;
           close();
           setErased(userId!);
+          // On Android the app then opens on its first screen, where local mode stays offered;
+          // a browser is served by its own instance and keeps it.
+          if (offersLocalMode()) forgetInstance();
           queryClient.setQueryData(["me"], null);
           try {
             await deleteDB(accountDbName(userId!));
@@ -180,21 +362,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           // still kept for it, the tools' memory, the loops.
           const origin = consentOrigin();
           if (origin !== null && keptConsent(origin)?.account === userId) forgetConsent(origin);
-          try {
-            // Loaded here: the tools' module brings Zod, kept out of the initial bundle.
-            const { TOOL_STATE_KEY } = await import("@/lib/tool-storage");
-            localStorage.removeItem(TOOL_STATE_KEY);
-          } catch {
-            // No storage: no tools' memory.
-          }
+          await forgetDeviceLeftovers();
           await nativeSession()
             ?.forget()
             .catch(() => {});
-          try {
-            await caches.delete(MEDIA_CACHE);
-          } catch {
-            // No Cache Storage: no loops kept.
-          }
         }
         // Signed in with a consent kept from before the sign-in: recorded before the first sync.
         if (signedIn.current) await recordKeptConsent(userId);
@@ -215,15 +386,30 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       close();
     };
-  }, [userId, queryClient, reopen]);
+  }, [userId, localId, swept, queryClient, reopen, seal, endAttach]);
 
   let account: Account;
   if (erased !== null && !user) account = { kind: "signed-out", unreachable: false, deleted: true };
   else if (!user)
-    account = me.isPending ? { kind: "loading" } : { kind: "signed-out", unreachable: me.isError };
-  else if (opened?.userId !== user.id) account = { kind: "loading" };
-  else if (!("db" in opened)) account = { kind: "unavailable", user };
-  else account = { kind: "open", user, db: opened.db, engine: opened.engine, erase: opened.erase };
+    account =
+      !swept || me.isPending
+        ? { kind: "loading" }
+        : { kind: "signed-out", unreachable: me.isError };
+  else if (opened?.userId !== user.id)
+    account = { kind: "loading", ...(finishing && { finishing: true }) };
+  else if (!("db" in opened))
+    account = { kind: "unavailable", user, ...(user.id === localId && { local: true }) };
+  else
+    account = {
+      kind: "open",
+      user,
+      db: opened.db,
+      engine: opened.engine,
+      erase: opened.erase,
+      ...(opened.local && { local: true }),
+      ...(opened.local && attaching && { attaching: true }),
+      ...(opened.local && { attach: attachControl }),
+    };
   return <AccountContext value={account}>{children}</AccountContext>;
 }
 
@@ -301,10 +487,14 @@ export const useActivities = (account: OpenAccount) =>
     networkMode: "always",
   });
 
+// A local account sends nothing, so nothing of its outbox ever waits to be sent.
+export const readPending = (account: OpenAccount) =>
+  account.local ? Promise.resolve({ weighings: 0, total: 0 }) : pendingCounts(account.db);
+
 export const usePending = (account: OpenAccount) =>
   useQuery({
     queryKey: local(account, "pending"),
-    queryFn: () => pendingCounts(account.db),
+    queryFn: () => readPending(account),
     networkMode: "always",
   });
 
@@ -380,10 +570,12 @@ export function useRecord({ user, db, engine }: OpenAccount) {
 
 // Starts a session of the program now, with the program session it comes from; the session
 // open on this device, if any, wins.
-export function useStartWorkout({ user, db, engine }: OpenAccount) {
+export function useStartWorkout({ user, db, engine, attaching }: OpenAccount) {
   const queryClient = useQueryClient();
   return useCallback(
     async (id: string, sessionCode: string, plan: Slot[], sessionId?: string) => {
+      // An attach is sending this phone's records: no séance starts until it ends.
+      if (attaching) throw new Error("attaching");
       const startedAt = new Date().toISOString();
       const open = await startWorkout(db, {
         kind: "workout",
@@ -399,7 +591,7 @@ export function useStartWorkout({ user, db, engine }: OpenAccount) {
       engine.schedule();
       return open;
     },
-    [db, engine, queryClient, user.id],
+    [db, engine, queryClient, user.id, attaching],
   );
 }
 
