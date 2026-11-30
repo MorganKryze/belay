@@ -159,6 +159,26 @@ nothing. This list is what is left to run, with the Toolbox:
 6. Note what the image reports for the history feature: without it, the row
    says this version does not give older weigh-ins.
 
+## Local mode and your data
+
+On its first screen the app offers **Utilisation locale**: everything stays on
+the phone, no instance is needed, and nothing is sent anywhere. Android does
+not back these data up, so export them to keep them. **Connecter à un serveur**
+in Réglages later sends them to an instance you sign in to.
+
+**Réglages › Données › Exporter mes données** builds one file of your data
+from the phone, offline and in local mode too. The app opens Android's own
+save picker on a plain name, « Belay — tes données — <date> », and you choose
+where it goes. The file counts as saved only once Android has written it: a
+closed picker says no file was saved, and a failed write says so. Importing
+the file back works in any Belay app, on any instance.
+
+**Signaler un problème** offers GitHub, and mail when there is an address to
+write to: the instance's contact when signed in, otherwise the build's own.
+Set it before building with `VITE_BELAY_SUPPORT=you@example.org pnpm
+android:build`. It never goes into the repository; without it, local mode
+offers GitHub only.
+
 ## On the emulator
 
 - Create an emulator from the API 36 image (Google Play). API 35 works too and
@@ -186,3 +206,4 @@ nothing. This list is what is left to run, with the Toolbox:
   which the emulator has not shown either.
 - The feel of system back with gesture navigation.
 - A release build signed with a kept keystore.
+- The save picker with a cloud provider (Drive) as the place to save.

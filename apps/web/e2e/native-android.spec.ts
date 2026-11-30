@@ -2,7 +2,7 @@ import { addDays, toISODate } from "@belay/shared/body/dates";
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, settled } from "./axe";
 import { fakeServer } from "./fake-server";
-import { asAndroid, barStyles, healthRequests } from "./native";
+import { asAndroid, barStyles, healthRequests, savedDocuments } from "./native";
 
 // The Android app: the same pages as on the iPhone, worded for Health Connect and the phone.
 test.use({ locale: "fr-FR" });
@@ -176,5 +176,84 @@ for (const scheme of ["light", "dark"] as const) {
       await openConsent(page);
       await expectNoAxeViolations(page);
     });
+  });
+}
+
+// Réglages › Données on the phone: the file goes through the system's save picker, never a download.
+const exportRow = (page: Page) => page.getByRole("button", { name: /^Exporter mes données/ });
+
+async function exportFrom(page: Page) {
+  await page.goto("/settings");
+  await expect(page.locator(".launch")).toBeHidden();
+  page.on("download", () => {
+    throw new Error("the phone does not save a download");
+  });
+  await exportRow(page).click();
+}
+
+test("the export goes through the plugin with its plain name, once", async ({ page, baseURL }) => {
+  await signedIn(page, baseURL!);
+  await exportFrom(page);
+  await expect(page.getByRole("status").filter({ hasText: "Fichier enregistré" })).toHaveText(
+    /^Fichier enregistré\u202f: Belay — tes données — .+ \d{4}$/,
+  );
+  const saved = await savedDocuments(page);
+  expect(saved).toHaveLength(1);
+  expect(saved[0]!.name).toMatch(/^Belay — tes données — .+ \d{4}\.json$/);
+  expect(saved[0]!.mime).toBe("application/json");
+  const file = JSON.parse(saved[0]!.text);
+  expect(file.format).toBe("belay-export");
+  expect(file.app.platform).toBe("android");
+  await expect(page.getByText(/JSON/)).toHaveCount(0);
+});
+
+test("a cancelled picker saves nothing and says so", async ({ page, baseURL }) => {
+  await asAndroid(page, { instance: baseURL!, token: "a".repeat(43), save: "cancelled" });
+  await fakeServer(page);
+  await exportFrom(page);
+  await expect(page.getByText("Aucun fichier enregistré.")).toHaveAttribute("role", "status");
+  await expect(page.getByText(/Fichier enregistré/)).toHaveCount(0);
+  expect(await savedDocuments(page)).toHaveLength(1);
+});
+
+test("a write the system refuses says the file was not saved", async ({ page, baseURL }) => {
+  await asAndroid(page, { instance: baseURL!, token: "a".repeat(43), save: "failed" });
+  await fakeServer(page);
+  await exportFrom(page);
+  await expect(page.getByText("Le fichier n’a pas pu être enregistré. Réessaie.")).toHaveAttribute(
+    "role",
+    "alert",
+  );
+  await expectNoAxeViolations(page);
+});
+
+test("in local mode the export needs no instance and fetches nothing", async ({ page }) => {
+  await asAndroid(page, { instance: null });
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (/^https?:\/\/(?!localhost[:/])/.test(r.url())) sent.push(r.url());
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Utilisation locale/ }).click();
+  await expect(page.getByRole("button", { name: /^Pesée/ })).toBeVisible();
+  await exportFrom(page);
+  await expect(page.getByText(/^Fichier enregistré/)).toBeVisible();
+  const file = JSON.parse((await savedDocuments(page))[0]!.text);
+  expect(file.source.kind).toBe("local");
+  expect(file.app.platform).toBe("android");
+  expect(sent).toEqual([]);
+});
+
+for (const width of [390, 1280]) {
+  test(`the export row and its answer fit at ${width} px`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page, baseURL!);
+    await exportFrom(page);
+    await expect(page.getByText(/^Fichier enregistré/)).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    if (process.env.BELAY_CAPTURES)
+      await page.screenshot({ path: `${process.env.BELAY_CAPTURES}/l6-export-${width}.png` });
   });
 }

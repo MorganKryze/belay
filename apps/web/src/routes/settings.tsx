@@ -79,7 +79,7 @@ import { formatWeekday } from "@/lib/format";
 import { attachSignedIn, readLocalId } from "@/lib/local-mode";
 import { isNative, opensInBrowser, platformName, readInstance } from "@/lib/platform";
 import { useToday } from "@/lib/today";
-import { DataGroup, exportAccount } from "./settings/data-group";
+import { DataGroup, exportAccount, SaveFailed } from "./settings/data-group";
 import { APP_VERSION, releaseUrl } from "@/lib/version";
 import type { LastUser } from "@/sync/last-user";
 import {
@@ -588,7 +588,8 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
-  const [exportFailed, setExportFailed] = useState(false);
+  // What « Exporter d’abord » came to, said under the row: nothing yet, nothing saved, or a failure.
+  const [exported, setExported] = useState<"cancelled" | "failed" | "saveFailed" | null>(null);
   // Unknown until the history is read: the sheet waits for it rather than guess. A history that
   // cannot be read holds no session this device could lose, so the sheet opens.
   const history = useHistory(account);
@@ -602,9 +603,6 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
   const host = new URL(origin).host;
   // Asked at once, so the sheet names the backups' length as soon as it opens.
   const notice = useQuery({ queryKey: ["notice", origin], queryFn: () => readNotice(origin) }).data;
-  // The app cannot save the file yet (the Data group hides its export there too): the export
-  // comes with the next Android update.
-  const android = isNative();
   const remove = useMutation({
     mutationFn: () => deleteAccount(account.user.id),
     networkMode: "always",
@@ -668,9 +666,14 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
           {t("settings.deleting")}
         </p>
       )}
-      {exportFailed && (
+      {exported === "cancelled" && (
+        <p role="status" className="px-4 text-body">
+          {t("settings.data.notSaved")}
+        </p>
+      )}
+      {(exported === "failed" || exported === "saveFailed") && (
         <p role="alert" className="px-4 text-body">
-          {t("settings.data.exportFailed")}
+          {t(exported === "failed" ? "settings.data.exportFailed" : "settings.data.saveFailed")}
         </p>
       )}
       {(outcome === "failed" || outcome === "wrong_account") && (
@@ -690,24 +693,19 @@ function AccountGroup({ account, signOut }: { account: OpenAccount; signOut: Rea
         <ActionSheet
           title={t("settings.deleteTitle", { host })}
           body={
-            android
-              ? t("settings.deleteBodyAndroid")
-              : typeof days === "number" && days > 0
-                ? t("settings.deleteBody", { days })
-                : t("settings.deleteBodyNoBackup")
+            typeof days === "number" && days > 0
+              ? t("settings.deleteBody", { days })
+              : t("settings.deleteBodyNoBackup")
           }
-          primary={
-            android
-              ? undefined
-              : {
-                  label: t("settings.deleteExportFirst"),
-                  onSelect: () =>
-                    void exportAccount(account, i18n.language === "en" ? "en" : "fr").then(
-                      () => setExportFailed(false),
-                      () => setExportFailed(true),
-                    ),
-                }
-          }
+          primary={{
+            label: t("settings.deleteExportFirst"),
+            onSelect: () =>
+              void exportAccount(account, i18n.language === "en" ? "en" : "fr").then(
+                ({ saved }) => setExported(saved === "cancelled" ? "cancelled" : null),
+                (error: unknown) =>
+                  setExported(error instanceof SaveFailed ? "saveFailed" : "failed"),
+              ),
+          }}
           confirm={t("settings.deleteConfirm")}
           busy={busy}
           onConfirm={() => remove.mutate()}

@@ -40,6 +40,8 @@ type PhoneOptions = {
   textScale?: number;
   // Whether Android's shell reports increased contrast, until setContrast changes it.
   contrast?: boolean;
+  // The system's save picker: the file written, the picker closed, or the write refused.
+  save?: "written" | "cancelled" | "failed";
 };
 
 async function asPhone(
@@ -53,10 +55,21 @@ async function asPhone(
     health,
     textScale,
     contrast,
+    save = "written",
   }: PhoneOptions,
 ): Promise<void> {
   await page.addInitScript(
-    ({ platform, instance, token, authenticate, tokenRefused, health, textScale, contrast }) => {
+    ({
+      platform,
+      instance,
+      token,
+      authenticate,
+      tokenRefused,
+      health,
+      textScale,
+      contrast,
+      save,
+    }) => {
       type Kept = { origin: string; token: string };
       const TOKEN = "belay.fake.token";
       if (sessionStorage.getItem("belay.fake.seeded") === null) {
@@ -164,6 +177,12 @@ async function asPhone(
             return authenticate;
           },
           ...(health && { health: fakeHealth(health) }),
+          // Every file the app asked the picker to save, kept in order with what it held.
+          saveDocument: async (o: { name: string; mime: string; text: string }) => {
+            write("belay.fake.saved", [...read<unknown[]>("belay.fake.saved", []), o]);
+            if (save === "failed") throw new Error("write failed");
+            return { saved: save === "written" };
+          },
           // What the lock screen shows: the last description, and how many times the app asked.
           setLiveActivity: async ({ activity }: { activity: unknown }) => {
             sessionStorage.setItem("belay.fake.activity", JSON.stringify(activity));
@@ -213,7 +232,7 @@ async function asPhone(
           plugins[plugin]![method]!(options),
       };
     },
-    { platform, instance, token, authenticate, tokenRefused, health, textScale, contrast },
+    { platform, instance, token, authenticate, tokenRefused, health, textScale, contrast, save },
   );
 }
 
@@ -300,3 +319,9 @@ export async function routeInstance(page: Page, handlers: Record<string, Handler
     });
   });
 }
+
+// Every file the app handed the system's save picker, in order.
+export const savedDocuments = (
+  page: Page,
+): Promise<{ name: string; mime: string; text: string }[]> =>
+  page.evaluate(() => JSON.parse(sessionStorage.getItem("belay.fake.saved") ?? "[]"));

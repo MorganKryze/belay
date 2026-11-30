@@ -14,8 +14,10 @@ import {
   type Preview,
   previewImport,
   readFreshness,
+  type Saved,
+  saveExport,
 } from "@/lib/export-file";
-import { isNative } from "@/lib/platform";
+import { isNative, platformName } from "@/lib/platform";
 import { APP_VERSION } from "@/lib/version";
 import { type OpenAccount, usePending, useSyncStatus } from "@/sync/account";
 
@@ -44,29 +46,31 @@ const sourceOf = (account: OpenAccount): ExportFile["source"] =>
         account: account.user.id,
       };
 
-// The file leaves a browser as a download. The Android app will save it through the system's
-// save picker; until that lands, the export is not offered there (`native` below).
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
+// A file that could not be written, told apart from one that could not be built.
+export class SaveFailed extends Error {}
 
-// A text that names the export's format but does not read as one is damaged; anything else is
-// someone else's file.
-// The export as Réglages offers it, also before an account is deleted: built, then downloaded.
-// Returns the file's name.
-export async function exportAccount(account: OpenAccount, lang: "fr" | "en"): Promise<string> {
+// The export as Réglages offers it, also before an account is deleted: built from this device's
+// store, then saved. Returns the file's name and whether it was saved.
+export async function exportAccount(
+  account: OpenAccount,
+  lang: "fr" | "en",
+): Promise<{ name: string; saved: Saved }> {
   const built = await buildExport(account.db, {
     source: sourceOf(account),
-    app: { platform: "web", version: APP_VERSION },
+    app: { platform: platformName(), version: APP_VERSION },
     lang,
   });
-  download(built.name, built.text);
-  return built.name;
+  // The Android app's web view saves no download: the system's save picker takes the file.
+  const android = platformName() === "android";
+  try {
+    return { name: built.name, saved: await saveExport(built, android) };
+  } catch (error) {
+    // A browser's download fails only while the file is still being made; the picker's write
+    // fails on the system's side, and the person is told so.
+    if (!android) throw error;
+    console.error("export: not saved:", error instanceof Error ? error.name : "unknown");
+    throw new SaveFailed();
+  }
 }
 
 const looksDamaged = (text: string) => text.includes('"belay-export"');
@@ -131,10 +135,18 @@ export function DataGroup({ account }: { account: OpenAccount }) {
     setBusy("export");
     say(t("settings.data.exporting"));
     try {
-      const name = await exportAccount(account, lang);
-      say(t("settings.data.downloaded", { name: name.replace(/\.[^.]+$/, "") }));
-    } catch {
-      say(t("settings.data.exportFailed"), true);
+      const { name, saved } = await exportAccount(account, lang);
+      const shown = name.replace(/\.[^.]+$/, "");
+      say(
+        saved === "cancelled"
+          ? t("settings.data.notSaved")
+          : t(native ? "settings.data.saved" : "settings.data.downloaded", { name: shown }),
+      );
+    } catch (error) {
+      say(
+        t(error instanceof SaveFailed ? "settings.data.saveFailed" : "settings.data.exportFailed"),
+        true,
+      );
     } finally {
       setBusy(null);
     }
@@ -213,9 +225,8 @@ export function DataGroup({ account }: { account: OpenAccount }) {
   }
 
   const lastSync = fresh?.lastSync ? new Date(fresh.lastSync) : null;
-  const footer = native
-    ? t("settings.data.exportSoon")
-    : fresh === undefined
+  const footer =
+    fresh === undefined
       ? undefined
       : fresh.behind || lastSync === null
         ? t("settings.data.behind", { date: longDate(new Date()) })
@@ -231,18 +242,16 @@ export function DataGroup({ account }: { account: OpenAccount }) {
         // reaches the corner they are drawn in.
         footer={footer && <span className={`block ${ground}`}>{footer}</span>}
       >
-        {!native && (
-          <RowButton
-            ref={exportRef}
-            icon={Download}
-            label={t("settings.data.export")}
-            sub={t("settings.data.exportSub")}
-            disabled={busy !== null}
-            aria-busy={busy === "export"}
-            onClick={() => void exportData()}
-          />
-        )}
-        {!native && fresh?.behind && (!syncing || busy === "sync") && (
+        <RowButton
+          ref={exportRef}
+          icon={Download}
+          label={t("settings.data.export")}
+          sub={t("settings.data.exportSub")}
+          disabled={busy !== null}
+          aria-busy={busy === "export"}
+          onClick={() => void exportData()}
+        />
+        {fresh?.behind && (!syncing || busy === "sync") && (
           <RowButton
             icon={RefreshCw}
             label={t("settings.data.syncFirst")}

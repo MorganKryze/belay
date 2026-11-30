@@ -221,7 +221,9 @@
         "other": "an entry"
       },
       "downloaded": "File downloaded: {{name}}",
-      "exportSoon": "Export comes with the next update of the Android app.",
+      "saved": "File saved: {{name}}",
+      "notSaved": "No file saved.",
+      "saveFailed": "Couldn't save the file. Try again.",
       "synced": "Sync complete.",
       "freshToday": "Up to date: synced at {{time}}. The file is made on this device, even offline.",
       "freshOn": "Up to date: synced on {{date}} at {{time}}. The file is made on this device, even offline.",
@@ -253,7 +255,6 @@
     "deleteTitle": "Delete your account on {{host}}?",
     "deleteBody": "Everything you recorded will be erased from the server, right away and for good. Export your data first to keep it: Health, your files and the instance's backups ({{days}} days at most) keep their copy.",
     "deleteBodyNoBackup": "Everything you recorded will be erased from the server, right away and for good. Export your data first to keep it: Health, your files and the instance's backups, until they expire, keep their copy.",
-    "deleteBodyAndroid": "Everything you recorded will be erased from the server, right away and for good. Export comes with the next Android update: to keep your data, wait for it or export from the web. The instance's backups keep their copy until they expire.",
     "deleteExportFirst": "Export first",
     "deleteConfirm": "Delete",
     "deleteFailed": "Your account couldn't be deleted. Try again when the server responds.",

@@ -15,6 +15,11 @@ export interface BelayNativePlugin {
   setLiveActivity(o: { activity: LiveActivity | null }): Promise<void>;
   // Apple Health, one operation per call (native/health.ts types each answer).
   health(request: HealthRequest): Promise<unknown>;
+  // The system's save picker, opened on this name: `saved` once the file is written, false when
+  // the person closed the picker. Rejects when the system could not write it.
+  saveDocument(o: { name: string; mime: "application/json"; text: string }): Promise<{
+    saved: boolean;
+  }>;
 }
 
 export const BelayNative = registerPlugin<BelayNativePlugin>("BelayNative");

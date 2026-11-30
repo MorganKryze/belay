@@ -95,7 +95,7 @@ test("the file and the page carry the time of the last complete sync, not the ex
   });
 });
 
-test("in the Android app, the export waits for its save picker and says so", async ({
+test("in the Android app, the export is offered and never named a download", async ({
   page,
   baseURL,
 }) => {
@@ -104,10 +104,10 @@ test("in the Android app, the export waits for its save picker and says so", asy
   await fakeServer(page, { changes: MINE });
   await page.goto("/settings");
   await expect(importRow(page)).toBeVisible();
-  await expect(exportRow(page)).toHaveCount(0);
-  await expect(
-    page.getByText("L’export arrive avec la prochaine mise à jour de l’app Android."),
-  ).toBeVisible();
+  await expect(exportRow(page)).toBeVisible();
+  await expect(page.getByText(/prochaine mise à jour/)).toHaveCount(0);
+  await exportRow(page).click();
+  await expect(page.getByText(/^Fichier enregistré/)).toBeVisible();
   await expect(page.getByText(/téléchargements|téléchargé/)).toHaveCount(0);
 });
 
