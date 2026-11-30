@@ -25,6 +25,7 @@ import {
 import { type AccountDb, openAccountDb, readOutbox, readWeights, recordChanges } from "./db";
 import { readExportRows } from "./db-export";
 import type { SendResult } from "./engine";
+import { movedWeighingKey, ownerOf, weighingKey } from "@/native/health-plan";
 
 const T = (m: number) => new Date(Date.UTC(2026, 10, 20, 7, m)).toISOString();
 const LOCAL = "local-1";
@@ -474,13 +475,38 @@ describe("sending the local records into the account", () => {
     await local.put("meta", { "2026-11-20": { at: T(0) } }, "health.written");
     await account.put("meta", { "2026-11-18": { at: T(1) } }, "health.written");
     await local.put("meta", "7", "cursor");
-    await moveHealthState(local, account);
+    await moveHealthState(local, account, LOCAL);
     expect(await account.get("meta", "health.settings")).toEqual({ on: true });
     expect(await account.get("meta", "health.written")).toEqual({
       "2026-11-18": { at: T(1) },
       "2026-11-20": { at: T(0) },
     });
     expect(await account.get("meta", "cursor")).toBeUndefined();
+  });
+
+  it("a weigh-in's entry moves under the local owner, a session's and the steps' stay as they are", async () => {
+    const day = weighingKey("2026-11-20");
+    await local.put(
+      "meta",
+      {
+        [day]: { state: "weighing", version: 1, kg: 79 },
+        "belay-session-w1": { state: "removed", version: 2 },
+      },
+      "health.written",
+    );
+    await local.put("meta", { "2026-11-20": 9000 }, "health.steps");
+    await account.put(
+      "meta",
+      { [day]: { state: "weighing", version: 3, kg: 81 } },
+      "health.written",
+    );
+    await moveHealthState(local, account, LOCAL);
+    expect(await account.get("meta", "health.written")).toEqual({
+      [day]: { state: "weighing", version: 3, kg: 81 },
+      [movedWeighingKey(ownerOf(LOCAL), "2026-11-20")]: { state: "weighing", version: 1, kg: 79 },
+      "belay-session-w1": { state: "removed", version: 2 },
+    });
+    expect(await account.get("meta", "health.steps")).toEqual({ "2026-11-20": 9000 });
   });
 });
 

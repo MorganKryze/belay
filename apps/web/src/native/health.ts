@@ -208,6 +208,19 @@ export async function recordWritten(
   await tx.done;
 }
 
+// Drops entries whose object Health confirmed gone, in one transaction.
+export async function forgetWritten(db: AccountDb, keys: readonly string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const tx = db.transaction("meta", "readwrite");
+  const written = ((await tx.store.get(WRITTEN_KEY)) as Record<string, Written> | undefined) ?? {};
+  const gone = new Set(keys);
+  await tx.store.put(
+    Object.fromEntries(Object.entries(written).filter(([k]) => !gone.has(k))),
+    WRITTEN_KEY,
+  );
+  await tx.done;
+}
+
 // The run's progress, for the page: the history's « n sur N » while it goes, and how many objects
 // Health could not take on the last run. One account is open at a time, so one value.
 export type HealthProgress = { sending: { done: number; total: number } | null; pending: number };

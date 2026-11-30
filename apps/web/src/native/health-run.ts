@@ -11,10 +11,11 @@ import {
   healthProgress,
   markHistorySent,
   readHealth,
+  forgetWritten,
   recordWritten,
   type Written,
 } from "./health";
-import { afterOutcome, keyOf, ownerOf, planHealth } from "./health-plan";
+import { afterOutcome, keyOf, movedWeighing, ownerOf, planHealth } from "./health-plan";
 
 export type HealthRunner = { request(): void; foreground(): void; stop(): void };
 
@@ -51,6 +52,42 @@ export function createHealthRunner(
       tx.objectStore("sets").getAll(),
       tx.objectStore("weights").getAll(),
     ]);
+    // Weigh-ins another owner wrote (moved by an attach) go first, each removed under its own
+    // identifier; a day whose sample Health still holds is not written again under this owner's,
+    // so Health never holds two weigh-ins for one day. The entry stays until Health confirms.
+    const moved = Object.keys(written).flatMap((key) => {
+      const m = movedWeighing(key);
+      return m ? [{ key, ...m }] : [];
+    });
+    const heldElsewhere = new Set<string>();
+    const weighingsOpen = status.weighings === "allowed" && !blocked.weighings;
+    for (let i = 0; i < moved.length; i += HEALTH_BATCH) {
+      const batch = moved.slice(i, i + HEALTH_BATCH);
+      const outcomes: HealthOutcome[] =
+        stopped || !weighingsOpen
+          ? []
+          : await health({
+              op: "apply",
+              objects: batch.map(({ owner, date }): HealthObject => ({
+                kind: "weighingRemoved",
+                owner,
+                date,
+              })),
+            }).then(
+              (r) => r.outcomes,
+              (): HealthOutcome[] => [],
+            );
+      const gone = batch.filter((m, k) => {
+        if (outcomes[k] === "denied") blocked.weighings = true;
+        if (outcomes[k] === "removed") return true;
+        heldElsewhere.add(m.date);
+        return false;
+      });
+      await forgetWritten(
+        db,
+        gone.map((m) => m.key),
+      );
+    }
     const objects = planHealth({
       workouts,
       sets,
@@ -63,7 +100,10 @@ export function createHealthRunner(
       },
       now: now(),
       owner,
-    });
+    }).filter(
+      (o) =>
+        !((o.kind === "weighing" || o.kind === "weighingRemoved") && heldElsewhere.has(o.date)),
+    );
     const history = settings.history === "asked";
     const total = objects.length;
     let pending = 0;

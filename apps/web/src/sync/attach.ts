@@ -28,6 +28,7 @@ import { type AccountDb, accountDbName, applyServer, openAccountDb, readCursor }
 import { importChanges, readExportRows, readExportState } from "./db-export";
 import { readLastUser, writeLastUser } from "./last-user";
 import type { SendResult } from "./engine";
+import { movedWeighing, movedWeighingKey, ownerOf } from "@/native/health-plan";
 
 // The attach: this device's local records sent into the account just signed in, once the person
 // has seen what goes. Loaded on demand, only when an attach is shown, started or resumed.
@@ -231,17 +232,33 @@ export async function pullAccount(
 }
 
 // The Health import's state goes with the records. The days written to Health Connect are the
-// union of both sides', so none is written twice; any other key the account lacks is copied.
-export async function moveHealthState(local: AccountDb, account: AccountDb): Promise<void> {
+// union of both sides', so none is written twice; any other key the account lacks is copied. A
+// weigh-in's sample names its owner, the local one here: its entry moves under that owner, and
+// the account's next run removes that sample before it writes the day under its own.
+export async function moveHealthState(
+  local: AccountDb,
+  account: AccountDb,
+  localId: string,
+): Promise<void> {
   const keys = (await local.getAllKeys("meta")).filter(
     (k): k is string => typeof k === "string" && k.startsWith("health."),
   );
   for (const key of keys) {
-    const [mine, theirs] = [await local.get("meta", key), await account.get("meta", key)];
+    const theirs: unknown = await account.get("meta", key);
+    let mine: unknown = await local.get("meta", key);
+    if (key === "health.written" && isRecord(mine)) mine = ownedWeighIns(mine, ownerOf(localId));
     if (key === "health.written" && isRecord(mine) && isRecord(theirs))
       await account.put("meta", { ...mine, ...theirs }, key);
     else if (theirs === undefined) await account.put("meta", mine, key);
   }
+}
+function ownedWeighIns(written: Record<string, unknown>, owner: string) {
+  return Object.fromEntries(
+    Object.entries(written).map(([k, v]) => {
+      const date = k.startsWith("belay-weighing-") && !movedWeighing(k) ? k.slice(15) : null;
+      return [date === null ? k : movedWeighingKey(owner, date), v];
+    }),
+  );
 }
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -441,7 +458,7 @@ async function attach(
       }
       // A record written while the batches went out goes in another pass, never lost.
       if (JSON.stringify(last.rows) !== JSON.stringify(rows)) continue;
-      await moveHealthState(local, account);
+      await moveHealthState(local, account, localId);
       local.close();
       await (await import("./local-account")).forgetAttached(localId);
       erased = true;

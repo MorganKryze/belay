@@ -31,6 +31,7 @@ import {
 import { importWeighings } from "./health-import";
 import { ownerOf, weighingKey } from "./health-plan";
 import { createHealthRunner, type HealthRunner } from "./health-run";
+import { moveHealthState } from "@/sync/attach";
 
 // The phone's local time: the setting went on on the 1st of January at 07:00.
 const ON = new Date(2026, 0, 1, 7).getTime();
@@ -409,3 +410,112 @@ describe("the run", () => {
     expect(Object.keys((await readHealth(db)).written)).toHaveLength(3);
   });
 });
+
+describe("after an attach from local mode", () => {
+  const LOCAL_ID = "local-1";
+  const D = dayAfter(3);
+  // Health Connect as a store of weigh-ins by sync identifier (owner and day), each answer applied.
+  function recordingHealth() {
+    const held = new Map<string, number>();
+    native.health.mockImplementation(async (r: HealthRequest) => {
+      if (r.op === "status") return ALLOWED;
+      if (r.op !== "apply") throw new Error(`unexpected ${r.op}`);
+      return {
+        outcomes: r.objects.map((o): HealthOutcome => {
+          if (o.kind === "weighing") held.set(`${o.owner}-${o.date}`, o.kg);
+          else if (o.kind === "weighingRemoved") held.delete(`${o.owner}-${o.date}`);
+          return o.kind === "weighingRemoved" ? "removed" : "written";
+        }),
+      };
+    });
+    return held;
+  }
+  // The local store wrote D at 79 under its own owner; the account holds D at 81.
+  async function attached(held: Map<string, number>, kg: number | null) {
+    const local = await openAccountDb(LOCAL_ID);
+    await local.put(
+      "meta",
+      { [weighingKey(D)]: { state: "weighing", version: 1, kg: 79 } },
+      "health.written",
+    );
+    held.set(`${ownerOf(LOCAL_ID)}-${D}`, 79);
+    await setHealthOn(db, true, ON);
+    await db.put("weights", { date: D, weightKg: kg, at: "2026-10-01T06:00:00.000Z" });
+    await moveHealthState(local, db, LOCAL_ID);
+    local.close();
+  }
+  const daysHeld = (held: Map<string, number>) => [...held.keys()].filter((k) => k.endsWith(D));
+
+  it("two runs leave Health Connect one weigh-in for the day, the account's", async () => {
+    const held = recordingHealth();
+    await attached(held, 81);
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    r.request();
+    await ran(changed, 2);
+    expect(daysHeld(held)).toEqual([`${ownerOf("user-a")}-${D}`]);
+    expect(held.get(`${ownerOf("user-a")}-${D}`)).toBe(81);
+  });
+
+  it("the local owner's sample is removed before the account writes the day", async () => {
+    const held = recordingHealth();
+    await attached(held, 81);
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    const calls = applied();
+    expect(calls[0]).toEqual([{ kind: "weighingRemoved", owner: ownerOf(LOCAL_ID), date: D }]);
+    expect(calls[1]).toEqual([
+      expect.objectContaining({ kind: "weighing", owner: ownerOf("user-a") }),
+    ]);
+  });
+
+  it("a removal Health did not confirm keeps the entry, and the day waits for the next run", async () => {
+    const held = recordingHealth();
+    await attached(held, 81);
+    const record = native.health.getMockImplementation()!;
+    native.health.mockImplementationOnce(record).mockImplementationOnce(async () => ({
+      outcomes: ["failed"],
+    }));
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    expect(applied()).toHaveLength(1);
+    expect(daysHeld(held)).toEqual([`${ownerOf(LOCAL_ID)}-${D}`]);
+    r.request();
+    await ran(changed, 2);
+    expect(daysHeld(held)).toEqual([`${ownerOf("user-a")}-${D}`]);
+  });
+
+  it("a deletion of the day after the attach removes the sample the local owner wrote", async () => {
+    const held = recordingHealth();
+    await attached(held, null);
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    r.request();
+    await ran(changed, 2);
+    expect(daysHeld(held)).toEqual([]);
+    expect((await readHealth(db)).written).toEqual({});
+  });
+
+  it("a deletion of a day the account wrote too removes both owners' samples", async () => {
+    const held = recordingHealth();
+    await attached(held, null);
+    held.set(`${ownerOf("user-a")}-${D}`, 81);
+    await recordWrittenFor(db, weighingKey(D));
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    expect(daysHeld(held)).toEqual([]);
+  });
+});
+async function recordWrittenFor(on: AccountDb, key: string) {
+  const written = (await readHealth(on)).written;
+  await on.put(
+    "meta",
+    { ...written, [key]: { state: "weighing", version: 1, kg: 81 } },
+    "health.written",
+  );
+}
