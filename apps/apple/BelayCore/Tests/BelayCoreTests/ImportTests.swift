@@ -220,4 +220,20 @@ private func file(_ name: String) throws -> ExportFile {
       })
     #expect(String(decoding: start.bytes, as: UTF8.self).contains(#""extra":1"#))
   }
+
+  @Test func aPlanWrittenLaterKeepsItsOwnKeyOfALaterVersion() throws {
+    let file = try file("ahead")
+    _ = try store.importFile(file)
+    let id = file.rows.workouts[0].id
+    let held = try #require(try rows().workouts.first { $0.id == id })
+    let text = String(decoding: try JSONEncoder().encode(held.plan), as: UTF8.self)
+      .replacingOccurrences(of: #""extra":1"#, with: #""extra":2"#)
+    let plan = try JSONDecoder().decode([Slot].self, from: Data(text.utf8))
+    let change = Change.workout(
+      WorkoutChange(id: id, at: "2099-01-01T00:00:00.000Z", edit: .plan(plan)))
+    _ = try store.importChanges([change], efforts: [])
+    let written = try #require(try rows().workouts.first { $0.id == id })
+    let onDisk = String(decoding: try JSONEncoder().encode(written.plan), as: UTF8.self)
+    #expect(onDisk.contains(#""extra":2"#))
+  }
 }

@@ -235,7 +235,7 @@ extension AccountStore {
       guard var row else { return }
       switch c.edit {
       case .start: return
-      case .plan(let plan): (row.plan, row.planAt) = (plan, c.at)
+      case .plan(let plan): (row.plan, row.planAt, row.serverPlan) = (plan, c.at, ServerPlan())
       case .startedAt(let time): (row.startedAt, row.startedAtAt) = (time, c.at)
       case .ended(let time): (row.endedAt, row.endedAtAt) = (time, c.at)
       case .note(let note): (row.note, row.noteAt) = (note, c.at)
