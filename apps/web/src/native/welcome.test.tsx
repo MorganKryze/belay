@@ -10,11 +10,8 @@ const replace = vi.fn();
 const asAndroid = () =>
   vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "android" });
 
-// The chunk compiles once, ahead: its first transform can outlast a test's wait. Capacitor's
-// core loads first too: on its first load it rewrites the `Capacitor` global as a browser's, and
-// a lazy chunk loading it in the middle of a test would turn that test's Android stub into the web.
+// The chunk compiles once, ahead: its first transform can outlast a test's wait.
 beforeAll(async () => {
-  await import("@capacitor/core");
   await import("./welcome");
 }, 30_000);
 
