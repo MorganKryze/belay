@@ -167,12 +167,15 @@ struct RootView: View {
         .environment(\.push, PushAction { [model] route in model[path: model.tab].append(route) })
         .tint(.ink)
         .fullScreenCover(isPresented: $model.coverOpen) {
-            SessionCover(training: training) { model.coverOpen = false }
-                .zoomed(from: model.coverSource, in: space, reduceMotion: reduceMotion)
-                .environment(\.zoomSpace, space)
-                .tint(.ink)
-                // The cover is a presentation of its own: the bar is said there too.
-                .safeAreaInset(edge: .top, spacing: 0) { consentBar }
+            // The cover is a presentation of its own: the bar is said there too, stacked above it so
+            // the cover's toolbar (Réduire, the clock, pause) stays below it and in reach.
+            VStack(spacing: 0) {
+                consentBar
+                SessionCover(training: training) { model.coverOpen = false }
+            }
+            .zoomed(from: model.coverSource, in: space, reduceMotion: reduceMotion)
+            .environment(\.zoomSpace, space)
+            .tint(.ink)
         }
         // A session closed elsewhere (another device, a forgotten one) takes its cover with it; one
         // finished here keeps it for its summary. Either way its preview is done with: the cover

@@ -142,6 +142,26 @@ final class ConsentTests: XCTestCase {
         if card.exists { XCTAssertLessThan(bottom, card.frame.minY, "nor over the day's card") }
     }
 
+    func testTheCoversToolbarStaysBelowTheBarAtEverySize() {
+        for largest in [false, true] {
+            let app = launch(
+                "running", consent: "none", api: "same",
+                extra: largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] : [])
+            XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 15))
+            app.buttons["Reprendre"].tap()
+            let lower = app.buttons["Réduire la séance"]
+            let pause = app.buttons["Mettre la séance en pause"]
+            XCTAssertTrue(lower.waitForExistence(timeout: 5), "the séance's cover")
+            let bar = app.buttons.matching(identifier: "sync-consent").allElementsBoundByIndex.first { $0.isHittable }
+            let bottom = bar?.frame.maxY ?? .infinity
+            for button in [lower, pause] {
+                XCTAssertTrue(button.isHittable, "\(button.label), largest \(largest)")
+                XCTAssertGreaterThanOrEqual(button.frame.minY, bottom, "\(button.label) under the bar, largest \(largest)")
+            }
+            app.terminate()
+        }
+    }
+
     func testAnOldAccountRefusingIsSignedOutHere() {
         let app = launch("fresh", consent: "none", api: "same")
         openTheNoticeFromTheBanner(app)
