@@ -74,7 +74,7 @@ final class AccountModel {
     private(set) var accepting = false
     /// The notice is being read after the address: the sign-in screen shows it working.
     private(set) var readingNotice = false
-    /// « Refuser » met an open séance: signing out waits for it to end (A9's rule).
+    /// « Refuser » met an open séance: signing out waits for it to end.
     var sessionBlocksRefusal = false
     /// The instance said the account was deleted, from another device or the web, and this phone
     /// erased its copy: the first screen says so once.
@@ -135,8 +135,6 @@ final class AccountModel {
         self.health = health
         healthRuns = HealthRuns(writer: health)
         self.watch = watch
-        // A local account wins over a server session kept from before it: that session is never
-        // opened nor handed to the watch.
         // An erase cut short after its marking ends here, before any store opens. Only marked files
         // go: an id that does not read, as before the first unlock, never removes a store.
         AccountStore.removeMarkedForErase(in: storeFolder)
@@ -151,6 +149,8 @@ final class AccountModel {
             Loops.removeAll(in: loopsFolder)
         }
         DeletedAccountErase.finish(in: storeFolder, defaults: defaults)
+        // A local account wins over a server session kept from before it: that session is never
+        // opened nor handed to the watch.
         if let id = defaults.string(forKey: StoredLocal.key), !id.isEmpty {
             state = .local(LocalAccount(id: id))
         } else if let instance = storedInstance, let token = session.token(origin: instance.origin.absoluteString),
@@ -503,10 +503,6 @@ final class AccountModel {
         }
     }
 
-    /// The token was refused: the sheet opens on the same instance while the store stays open, so
-    /// the person keeps logging. The account changes only once the instance names the new token's
-    /// owner, and the refused token is then ended on the instance; a sheet closed or a sign-in that
-    /// fails leaves all of it as it was, the notice still offering to try again.
     /// The banner's action after a 403 `consent_required`: the notice, over whatever screen is open.
     /// Nothing is blocked meanwhile; the queue waits on the phone.
     func openConsent() async {
@@ -519,6 +515,10 @@ final class AccountModel {
         await askConsent(at: account.instance, then: .reconnect)
     }
 
+    /// The token was refused: the sheet opens on the same instance while the store stays open, so
+    /// the person keeps logging. The account changes only once the instance names the new token's
+    /// owner, and the refused token is then ended on the instance; a sheet closed or a sign-in that
+    /// fails leaves all of it as it was, the notice still offering to try again.
     private func renew() async {
         guard case .signedIn(let account) = state, !reconnecting else { return }
         reconnecting = true

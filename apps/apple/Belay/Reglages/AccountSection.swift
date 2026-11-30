@@ -143,7 +143,7 @@ struct AccountSection: View {
     }
 }
 
-/// « Supprimer mon compte » (A26-A31): what goes and what stays, the export first, then the red
+/// « Supprimer mon compte »: what goes and what stays, the export first, then the red
 /// row and its centred confirmation. The export is not built on this iPhone yet: the row says so
 /// rather than offer a file it cannot make. A séance still open comes first, as for a sign-out.
 struct DeleteAccountView: View {
