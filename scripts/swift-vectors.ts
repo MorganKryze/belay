@@ -893,6 +893,7 @@ const changes: Record<string, unknown> = {
   // A slot: created whole, then its exercise with its measure, or one value at a time.
   "programSlot: as the phone creates it": programSlot(),
   "programSlot: timed": programSlot({ ...timedSlot, warmupSets: 0 }),
+  "programSlot: timed with a warm-up": programSlot({ ...timedSlot, warmupSets: 1 }),
   "programSlot: measure null": programSlot({ measure: null }),
   "programSlot: unknown measure": programSlot({ measure: "kg" }),
   "programSlot: in the no-climbing section": programSlot({ rule: "no_climbing" }),

@@ -1225,6 +1225,11 @@
       "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:dead-hang\",\"sets\":3,\"repRange\":[20,60],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":0,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":\"seconds\"}"
     },
     {
+      "name": "programSlot: timed with a warm-up",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:dead-hang\",\"sets\":3,\"repRange\":[20,60],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":1,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":\"seconds\"}"
+    },
+    {
       "name": "programSlot: measure null",
       "valid": false,
       "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":null}"

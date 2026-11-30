@@ -207,7 +207,11 @@ export function isValidChange(change: Change): boolean {
       return (
         isId(change.id) &&
         (change.field === "create"
-          ? isId(change.sessionId) && isPosition(change.position) && isProgramSlot(change)
+          ? isId(change.sessionId) &&
+            isPosition(change.position) &&
+            isProgramSlot(change) &&
+            // The server refuses a timed slot created with warm-ups.
+            (change.measure !== "seconds" || change.warmupSets === 0)
           : change.field === "exercise"
             ? isExerciseId(String(change.exerciseId)) &&
               isMeasure(change.measure) &&

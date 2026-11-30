@@ -138,7 +138,9 @@ private func isValid(_ edit: ProgramSlotChange.Edit) -> Bool {
   let isMeasure = { (m: Measure?) in m.map { $0 == .seconds } ?? true }
   switch edit {
   case .create(let c):
+    // The server refuses a timed slot created with warm-ups.
     return isId(c.sessionId) && isPosition(c.position) && isSlot(c.slot)
+      && (c.slot.measure != .seconds || c.slot.warmupSets == 0)
   case .exercise(let exerciseId, let measure, let repRange, let warmupSets):
     return isExerciseId(exerciseId) && isMeasure(measure)
       && isSlotValue(.reps, .range(repRange), measure: measure)

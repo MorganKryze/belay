@@ -969,6 +969,8 @@ describe("programs, the active one, their sessions and slots (SY1, SY7, SY9, SY1
     expect(PAST.filter(isValidChange)).toEqual([]);
     const upper = (c: Change) => broken(c, { id: PSLOT.toUpperCase() });
     expect(isValidChange(upper(VALID[34]!))).toBe(false);
+    // On the wire, but the server refuses a timed slot created with warm-ups.
+    expect(isValidChange(broken(timed, { warmupSets: 1 }))).toBe(false);
     for (const change of [...VALID, ...PAST, upper(VALID[34]!)])
       if (isValidChange(change))
         expect(ChangeSchema.safeParse(change).success, JSON.stringify(change)).toBe(true);
