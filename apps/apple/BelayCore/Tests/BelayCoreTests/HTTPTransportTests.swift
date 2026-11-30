@@ -102,6 +102,15 @@ private let empty = #"{"cursor":"5","workouts":[],"sets":[],"activities":[],"rej
     #expect(result.status == expected)
   }
 
+  @Test func aTooLargeAnswerIsToldApartFromAFailure() async {
+    let result = await transport(AnsweringClient(status: 413, body: "")).send(request())
+    guard case .tooLarge = result else {
+      Issue.record("413 gave \(result)")
+      return
+    }
+    #expect(result.status == .failed)
+  }
+
   @Test(arguments: [URLError.Code.timedOut, .notConnectedToInternet, .cannotFindHost])
   func noAnswerIsOffline(code: URLError.Code) async {
     let client = AnsweringClient { _ in throw URLError(code) }

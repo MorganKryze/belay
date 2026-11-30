@@ -174,6 +174,104 @@ extension Fixture {
     #expect(landed.now == 1)
   }
 
+  @Test func cutsALongQueueIntoRequestsThatEachFitTheServersSizeLimit() async throws {
+    // 500 notes of 500 two-byte letters: about 1 KiB each, far past 256 KiB together.
+    let long = String(repeating: "é", count: 500)
+    try store.recordChanges(
+      (1..<500).map { Fixture.note(w, long, at: Double($0) / 60) }, active: .keep)
+    let queued = try store.outbox(limit: nil).map { RawChange(bytes: $0.bytes) }
+    let transport = ScriptedTransport { _, i in Fixture.ok(cursor: "c\(i + 1)") }
+
+    await engine(transport).sync()
+
+    let requests = await transport.requests
+    #expect(requests.count > 1)
+    for request in requests { #expect(try request.body().count <= Bounds.maxBodyBytes) }
+    #expect(requests.flatMap(\.changes) == queued)
+    #expect(try store.outbox(limit: nil).isEmpty)
+  }
+
+  @Test func aBodyExactlyAtTheLimitIsKeptAndOneByteMoreIsCut() throws {
+    let entry = { (size: Int) in
+      OutboxEntry(id: 0, bytes: Data(repeating: 0x78, count: size), change: Fixture.note(w, "", at: 0))
+    }
+    let body = { (entries: [OutboxEntry]) in
+      try SyncRequest(account: "u1", cursor: "c", changes: entries.map { RawChange(bytes: $0.bytes) })
+        .body().count
+    }
+    let head = Array(repeating: entry(20_000), count: 12)
+    let room = Bounds.maxBodyBytes - (try body(head + [entry(0)]))
+    let exact = head + [entry(room)]
+    #expect(try body(exact) == Bounds.maxBodyBytes)
+    #expect(Batch.fit(exact + [entry(1)], account: "u1", cursor: "c") == exact)
+    let over = head + [entry(room + 1)]
+    #expect(try body(over) == Bounds.maxBodyBytes + 1)
+    #expect(Batch.fit(over, account: "u1", cursor: "c") == head)
+    // Always the oldest one, whatever its size, so the queue moves.
+    #expect(Batch.fit([entry(Bounds.maxBodyBytes)], account: "u1", cursor: "c").count == 1)
+    #expect(Batch.fit(head, account: "u1", cursor: "c", most: 3) == Array(head.prefix(3)))
+  }
+
+  @Test func aBatchRefusedForItsSizeIsNeverSentAgainAsItWas() async throws {
+    try store.recordChanges(
+      (1..<40).map { Fixture.note(w, "n\($0)", at: Double($0) / 60) }, active: .keep)
+    let transport = ScriptedTransport { request, _ in
+      request.changes.count > 6 ? .tooLarge : Fixture.ok(cursor: "c")
+    }
+    let engine = engine(transport)
+    await engine.sync()
+
+    let counts = await transport.requests.map(\.changes.count)
+    #expect(Array(counts.prefix(4)) == [40, 20, 10, 5])
+    #expect(try store.outbox(limit: nil).isEmpty)
+    #expect(await engine.status == .idle)
+  }
+
+  @Test func theHalvingHoldsForTheNextRun() async throws {
+    try store.recordChanges(
+      (1..<40).map { Fixture.note(w, "n\($0)", at: Double($0) / 60) }, active: .keep)
+    let transport = ScriptedTransport { request, _ in
+      request.changes.count > 6 ? .tooLarge : Fixture.ok(cursor: "c")
+    }
+    let engine = engine(transport)
+    await engine.sync()
+    let before = await transport.requests.count
+    try store.recordChanges(
+      (1..<20).map { Fixture.note(w, "m\($0)", at: Double($0) / 60) }, active: .keep)
+    await engine.sync()
+
+    let next = await transport.requests.dropFirst(before).map(\.changes.count)
+    #expect(next.allSatisfy { $0 <= 5 })
+    #expect(try store.outbox(limit: nil).isEmpty)
+  }
+
+  @Test func aLoneChangeRefusedForItsSizeStaysQueuedAndTheSyncFails() async throws {
+    let transport = ScriptedTransport { _, _ in .tooLarge }
+    let engine = engine(transport)
+    await engine.sync()
+
+    #expect(await transport.requests.count == 1)
+    #expect(await engine.status == .failed)
+    #expect(try store.outbox(limit: nil).count == 1)
+  }
+
+  @Test func outOfRoundsWithChangesQueuedItSyncsAgain() async throws {
+    // Each refusal spends a round: 1 at a time, 50 rounds leave part of the queue behind.
+    try store.recordChanges(
+      (1..<60).map { Fixture.note(w, "n\($0)", at: Double($0) / 60) }, active: .keep)
+    let transport = ScriptedTransport { request, _ in
+      request.changes.count > 1 ? .tooLarge : Fixture.ok(cursor: "c")
+    }
+    let engine = engine(transport, debounce: .milliseconds(5))
+    await engine.sync()
+    #expect(await transport.requests.count == 50)
+    #expect(try !store.outbox(limit: nil).isEmpty)
+    #expect(await engine.status != .idle)
+
+    try await eventually { (try? store.outbox(limit: nil).isEmpty) == true }
+    try await eventually { await engine.status == .idle }
+  }
+
   @Test func aSyncAskedDuringARunRunsOnceMoreNeverTwoAtOnce() async throws {
     let transport = ScriptedTransport { _, i in Fixture.ok(cursor: "c\(i + 1)") }
     let engine = engine(transport)

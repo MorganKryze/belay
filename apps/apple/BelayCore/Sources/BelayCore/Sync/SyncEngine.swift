@@ -30,6 +30,9 @@ public actor SyncEngine {
   private var returns = 0
   /// The instance's version as last reached; an unreached check leaves it as it was.
   private var version: VersionAnswer?
+  /// Halved after each 413, so a batch refused for its size is never sent again as it was. Kept
+  /// for the engine's life: the proxy that refused it stays in the way. A new engine starts over.
+  private var most = Bounds.maxChanges
 
   /// The status as last told, and who listens; read outside the actor by `statuses()`.
   private let listeners = Mutex<(last: SyncStatus, all: [UUID: AsyncStream<SyncStatus>.Continuation])>(
@@ -179,13 +182,18 @@ public actor SyncEngine {
     do {
       var complete = false
       for _ in 0..<Self.maxRounds {
-        let (batch, cursor) = try store.syncBatch(limit: Bounds.maxChanges)
+        let (queued, cursor) = try store.syncBatch(limit: most)
+        let batch = Batch.fit(queued, account: userId, cursor: cursor, most: most)
         if stopped { return }
         let result = await transport.send(
           SyncRequest(
             account: userId, cursor: cursor, changes: batch.map { RawChange(bytes: $0.bytes) }))
         // The batch stays queued: the next sync sends it again, a no-op once merged.
         if stopped { return }
+        if case .tooLarge = result, batch.count > 1 {
+          most = batch.count / 2
+          continue
+        }
         guard case .ok(let response) = result else {
           // An answer this build cannot read may come from an instance on another version.
           if case .failed = result { versionDue = true }
@@ -196,6 +204,12 @@ public actor SyncEngine {
           complete = true
           break
         }
+      }
+      // Out of rounds with changes still queued (a long queue behind a strict proxy, its 413s
+      // counted as rounds): still syncing, and another run follows instead of an idle line.
+      if !complete, try !store.outbox(limit: 1).isEmpty {
+        schedule()
+        return
       }
       set(.idle)
       // Only after a pull that reached the end: rows come in the server's order, and a session

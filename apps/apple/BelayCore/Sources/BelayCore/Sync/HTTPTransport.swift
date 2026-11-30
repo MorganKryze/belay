@@ -60,6 +60,10 @@ public struct HTTPTransport: SyncTransport {
       log("sync found the account deleted: \(status)")
       return .accountDeleted
     }
+    if status == 413 {
+      log("sync answered 413")
+      return .tooLarge
+    }
     guard (200..<300).contains(status) else {
       log("sync answered \(status)")
       return .failed
