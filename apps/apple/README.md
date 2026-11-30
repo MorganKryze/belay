@@ -101,6 +101,24 @@ With a free developer account, the profile that signs the app expires after 7 da
 stops opening. Run steps 3 and 4 again; nothing stored on the phone is lost
 by installing over the top. A paid account lasts a year.
 
+## Local mode
+
+On its first screen the app offers to use Belay with no server. In local mode nothing leaves the
+phone: the data lives in the app's container and rides only the iPhone's own backup, and no request
+goes to any instance. **Settings › Account › Erase this device's data** removes all of it from the
+phone, after a confirmation, and the app returns to its first screen. Connecting a local phone to a
+server is not built yet.
+
+A report by mail needs an address, and in local mode no instance names one. Set it at build time
+in `local.xcconfig`:
+
+```
+BELAY_SUPPORT_ADDRESS = support@example.org
+```
+
+The setting reaches the app through `Info.plist`. Left empty, **Report a problem** offers GitHub
+only.
+
 ## Apple Health
 
 **Settings › Apple Health** in the app writes each session you finish and each weigh-in to Health,
