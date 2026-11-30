@@ -125,3 +125,62 @@ private func json(_ data: Data) throws -> JSONValue { try JSONDecoder().decode(J
     #expect(m["neckCm"] == .null && m["hipAt"] == .null)
   }
 }
+
+/// Every kind of row, tombstones included, goes from the store into the file as it was written;
+/// the file this phone builds is kept as `export-ios.json`, which `pnpm vectors:check` reads back
+/// with the web's reader. `BELAY_WRITE_VECTORS=1 swift test` writes it again.
+@Suite struct ExportStoreTests {
+  static func sorted<Row: Encodable>(_ rows: [Row]) throws -> [String] {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    return try rows.map { String(decoding: try encoder.encode($0), as: UTF8.self) }.sorted()
+  }
+
+  @Test func everyKindOfRowIsWrittenToTheFileAsTheStoreHoldsIt() throws {
+    guard case .object(let full)? = vectors.files["full"], case .object(var answer)? = full["rows"] else {
+      Issue.record("no full file"); return
+    }
+    answer["efforts"] = nil
+    answer["cursor"] = .string("1")
+    answer["rejected"] = .array([])
+    answer["hasMore"] = .bool(false)
+    let response = try JSONDecoder().decode(SyncResponse.self, from: JSONEncoder().encode(JSONValue.object(answer)))
+    let written = try JSONDecoder().decode(ExportFile.self, from: JSONEncoder().encode(JSONValue.object(full))).rows
+
+    let store = try AccountStore.inMemory(userId: "u1")
+    try store.applyServer(sent: [], response: response)
+    let ended = try #require(written.workouts.first { $0.endedAt != nil && !$0.removed })
+    try store.giveEffort(workoutId: ended.id, floor: 4)
+    // The sync's own time, fixed so the file is the same on every run.
+    try store.writer.write {
+      try $0.execute(sql: "UPDATE meta SET value = '2026-11-20T07:49:00.000Z' WHERE key = 'lastSync'")
+    }
+    let now = try #require(ISO8601DateFormatter.withMilliseconds.date(from: "2026-11-20T07:50:00.000Z"))
+    let built = try store.buildExport(
+      source: .instance(origin: "https://belay.example", account: "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d01"),
+      appVersion: "1.4.0", language: "fr", now: now)
+    let rows = try JSONDecoder().decode(ExportFile.self, from: built.data).rows
+
+    #expect(try Self.sorted(rows.weights) == Self.sorted(written.weights), "weights")
+    #expect(try Self.sorted(rows.measures) == Self.sorted(written.measures), "measures")
+    #expect(try Self.sorted(rows.intake) == Self.sorted(written.intake), "intake")
+    #expect(try Self.sorted(rows.supplements) == Self.sorted(written.supplements), "supplements")
+    #expect(try Self.sorted(rows.supplementLogs) == Self.sorted(written.supplementLogs), "supplementLogs")
+    #expect(try Self.sorted(rows.annotations) == Self.sorted(written.annotations), "annotations")
+    #expect(try Self.sorted(rows.steps) == Self.sorted(written.steps), "steps")
+    #expect(try Self.sorted(rows.activities) == Self.sorted(written.activities), "activities")
+    #expect(try Self.sorted(rows.workouts) == Self.sorted(written.workouts), "workouts")
+    #expect(try Self.sorted(rows.sets) == Self.sorted(written.sets), "sets")
+    #expect(try Self.sorted(rows.programs) == Self.sorted(written.programs), "programs")
+    #expect(try Self.sorted(rows.programSessions) == Self.sorted(written.programSessions), "programSessions")
+    #expect(try Self.sorted(rows.programSlots) == Self.sorted(written.programSlots), "programSlots")
+    #expect(rows.activeProgram == written.activeProgram, "activeProgram")
+    #expect(rows.target == written.target, "target")
+    #expect(rows.profile == written.profile, "profile")
+    #expect(rows.efforts == [ExportFile.Effort(workoutId: ended.id, floor: 4)], "efforts")
+
+    let source = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Vectors/export-ios.json")
+    if ProcessInfo.processInfo.environment["BELAY_WRITE_VECTORS"] == "1" { try built.data.write(to: source) }
+    #expect(try json(Data(contentsOf: source)) == json(built.data), "export-ios.json is this build's file")
+  }
+}

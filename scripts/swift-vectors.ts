@@ -4912,6 +4912,20 @@ function exportVectors() {
   return { files, names };
 }
 
+// The file the core builds from a store holding every kind of row (ExportStoreTests): the web's
+// reader takes it, or no Belay app could import what the iPhone exports.
+function checkIosExport() {
+  const path = core("Tests/BelayCoreTests/Vectors/export-ios.json");
+  const read = readExportFile(
+    readFileSync(path, "utf8"),
+    "UTC",
+    new Date(Date.UTC(2026, 10, 20, 7, 50)),
+  );
+  if (!read.ok || read.file.app.platform !== "ios")
+    throw new Error(`${path} is no file the web reads: ${JSON.stringify(read)}`);
+}
+checkIosExport();
+
 const rules = rulesVectors();
 const tools = toolVectors();
 const files = [
