@@ -1621,6 +1621,606 @@
           }
         }
       }
+    },
+    "Fermer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "Importer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        }
+      }
+    },
+    "Choisi à l’instant dans Fichiers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just picked in Files"
+          }
+        }
+      }
+    },
+    "Exportées le %@ depuis %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported on %1$@ from %2$@"
+          }
+        }
+      }
+    },
+    "Exportées le %@ depuis un appareil en mode local": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported on %@ from a device in local mode"
+          }
+        }
+      }
+    },
+    "Rien n’a été importé : cet iPhone est tel qu’avant.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was imported: this iPhone is as it was."
+          }
+        }
+      }
+    },
+    "Ce fichier vient d’un autre compte de cette instance : ses séances y sont encore et seront refusées ici.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file comes from another account on this instance: its sessions are still there and will be refused here."
+          }
+        }
+      }
+    },
+    "Si cet autre compte existe encore, chaque saisie que le serveur refuse apparaîtra dans Réglages, sous Saisies refusées.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If that other account still exists, each entry the server refuses will show in Settings, under Refused entries."
+          }
+        }
+      }
+    },
+    "Ce fichier ne contient aucune saisie.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file holds no entries."
+          }
+        }
+      }
+    },
+    "Ce qui arrive": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What comes in"
+          }
+        }
+      }
+    },
+    "%@ déjà ici": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ already here"
+          }
+        }
+      }
+    },
+    "Ce que cet appareil a déjà reste tel quel.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What this device already has stays as it is."
+          }
+        }
+      }
+    },
+    "%lld valeurs existent des deux côtés : la plus récente est gardée.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld value exists on both sides: the later one is kept."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld values exist on both sides: the later one is kept."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld valeur existe des deux côtés : la plus récente est gardée."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld valeurs existent des deux côtés : la plus récente est gardée."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld saisies du fichier ne passent pas sur cet appareil : elles restent de côté.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld entry in the file does not fit this device: it is left out."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld entries in the file do not fit this device: they are left out."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saisie du fichier ne passe pas sur cet appareil : elle reste de côté."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saisies du fichier ne passent pas sur cet appareil : elles restent de côté."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Rien de nouveau : cet appareil a déjà tout ce fichier.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing new: this device already has all of this file."
+          }
+        }
+      }
+    },
+    "Choisir un autre fichier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose another file"
+          }
+        }
+      }
+    },
+    "%lld jours": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld jour"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld jours"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Séries": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sets"
+          }
+        }
+      }
+    },
+    "Activités": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activities"
+          }
+        }
+      }
+    },
+    "Pesées": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weigh-ins"
+          }
+        }
+      }
+    },
+    "Mensurations": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measurements"
+          }
+        }
+      }
+    },
+    "Pas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steps"
+          }
+        }
+      }
+    },
+    "Programmes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programs"
+          }
+        }
+      }
+    },
+    "Ce fichier n’a pas pu être lu : rien n’a été importé. Réessaie.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file could not be read: nothing was imported. Try again."
+          }
+        }
+      }
+    },
+    "Ce fichier vient d’une version plus récente de Belay : mets l’app à jour.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file comes from a newer version of Belay: update the app."
+          }
+        }
+      }
+    },
+    "Ce fichier est abîmé : il ne se lit pas en entier. Rien n’a été importé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is damaged: it does not read in full. Nothing was imported."
+          }
+        }
+      }
+    },
+    "Ce fichier ne contient pas de données Belay.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file holds no Belay data."
+          }
+        }
+      }
+    },
+    "Le fichier contient %@ du %@ que Belay refuse : rien n’a été importé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file holds %1$@ of %2$@ that Belay refuses: nothing was imported."
+          }
+        }
+      }
+    },
+    "Le fichier contient %@ que Belay refuse : rien n’a été importé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file holds %@ that Belay refuses: nothing was imported."
+          }
+        }
+      }
+    },
+    "une pesée": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a weigh-in"
+          }
+        }
+      }
+    },
+    "une mensuration": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a measurement"
+          }
+        }
+      }
+    },
+    "un apport": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an intake"
+          }
+        }
+      }
+    },
+    "un complément": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a supplement"
+          }
+        }
+      }
+    },
+    "une prise de complément": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a supplement taken"
+          }
+        }
+      }
+    },
+    "une note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a note"
+          }
+        }
+      }
+    },
+    "un compte de pas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a step count"
+          }
+        }
+      }
+    },
+    "une activité": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an activity"
+          }
+        }
+      }
+    },
+    "une séance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a session"
+          }
+        }
+      }
+    },
+    "une série": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a set"
+          }
+        }
+      }
+    },
+    "un programme": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a program"
+          }
+        }
+      }
+    },
+    "une séance de programme": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a program session"
+          }
+        }
+      }
+    },
+    "un exercice de programme": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a program exercise"
+          }
+        }
+      }
+    },
+    "le programme suivi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the program followed"
+          }
+        }
+      }
+    },
+    "l’objectif": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the target"
+          }
+        }
+      }
+    },
+    "le profil": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the profile"
+          }
+        }
+      }
+    },
+    "une saisie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an entry"
+          }
+        }
+      }
+    },
+    "%lld saisies importées.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld entry imported."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld entries imported."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saisie importée."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saisies importées."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Import impossible : rien n’a été écrit. Réessaie.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import failed: nothing was written. Try again."
+          }
+        }
+      }
     }
   }
 }

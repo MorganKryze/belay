@@ -361,6 +361,21 @@ final class AccountModel {
         return try store.buildExport(source: source, appVersion: version, language: language)
     }
 
+    /// What a picked file would bring, nothing written: nil with no store open.
+    func previewImport(_ file: ExportFile) throws -> ImportPreview? {
+        guard let store else { return nil }
+        return try store.previewImport(file, here: exportSource)
+    }
+
+    /// The file written in one write through the same merge, then the sync follows; in local mode
+    /// nothing is fetched or sent.
+    func importFile(_ file: ExportFile) throws -> Imported? {
+        guard let store else { return nil }
+        let imported = try store.importFile(file)
+        didWrite()
+        return imported
+    }
+
     /// « Synchroniser d’abord »: one sync now, its end awaited.
     func syncNow() async {
         guard let engine else { return }

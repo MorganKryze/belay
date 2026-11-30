@@ -1091,6 +1091,16 @@
           }
         }
       }
+    },
+    "Importer tes données": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import your data"
+          }
+        }
+      }
     }
   }
 }

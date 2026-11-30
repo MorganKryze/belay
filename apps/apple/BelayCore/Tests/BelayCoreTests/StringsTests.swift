@@ -449,6 +449,35 @@ private func literal(_ code: [Character], from start: Int) -> ([LiteralPart], In
         ],
         ["0 entries wait to be sent.", "1 entry waits to be sent.", "2 entries wait to be sent."]
       ),
+      "Reglages.xcstrings: %lld saisies importées.": (
+        ["0 saisie importée.", "1 saisie importée.", "2 saisies importées."],
+        ["0 entries imported.", "1 entry imported.", "2 entries imported."]
+      ),
+      "Reglages.xcstrings: %lld jours": (["0 jour", "1 jour", "2 jours"], ["0 days", "1 day", "2 days"]),
+      "Reglages.xcstrings: %lld valeurs existent des deux côtés : la plus récente est gardée.": (
+        [
+          "0 valeur existe des deux côtés : la plus récente est gardée.",
+          "1 valeur existe des deux côtés : la plus récente est gardée.",
+          "2 valeurs existent des deux côtés : la plus récente est gardée.",
+        ],
+        [
+          "0 values exist on both sides: the later one is kept.",
+          "1 value exists on both sides: the later one is kept.",
+          "2 values exist on both sides: the later one is kept.",
+        ]
+      ),
+      "Reglages.xcstrings: %lld saisies du fichier ne passent pas sur cet appareil : elles restent de côté.": (
+        [
+          "0 saisie du fichier ne passe pas sur cet appareil : elle reste de côté.",
+          "1 saisie du fichier ne passe pas sur cet appareil : elle reste de côté.",
+          "2 saisies du fichier ne passent pas sur cet appareil : elles restent de côté.",
+        ],
+        [
+          "0 entries in the file do not fit this device: they are left out.",
+          "1 entry in the file does not fit this device: it is left out.",
+          "2 entries in the file do not fit this device: they are left out.",
+        ]
+      ),
       "Reglages.xcstrings: %lld jours marqués": (
         ["0 jour marqué", "1 jour marqué", "2 jours marqués"], ["0 days ticked", "1 day ticked", "2 days ticked"]
       ),

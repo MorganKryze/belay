@@ -3,9 +3,17 @@ import os
 import SwiftUI
 import UIKit
 
-/// Réglages › Données: « Exporter mes données », one file of « tes données Belay ».
+/// Réglages › Données: « Exporter mes données », one file of « tes données Belay », and
+/// « Importer tes données », a file picked in Fichiers, previewed, then written once.
 struct DataSection: View {
     let account: AccountModel
+    @State private var picking = false
+    @State private var picked: PickedImport?
+    @State private var sessionOpen = false
+    @State private var result: Text?
+    @State private var reopen = false
+
+    private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "import")
 
     var body: some View {
         Section {
@@ -16,10 +24,76 @@ struct DataSection: View {
                 LinkRow(title: "Exporter mes données", symbol: "square.and.arrow.up", trailing: nil)
             }
             .accessibilityIdentifier("data-export")
+            Button(action: choose) {
+                LinkRow(title: "Importer tes données", symbol: "square.and.arrow.down", trailing: nil)
+            }
+            .foregroundStyle(.ink)
+            .accessibilityIdentifier("data-import")
+            // On the row: a presentation held by a section of a list never shows.
+            // Nothing is read until a file is picked; a cancel says nothing.
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { outcome in
+                guard case .success(let url) = outcome else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    picked = PickedImport.read(try Data(contentsOf: url), name: url.lastPathComponent, account: account)
+                } catch {
+                    Self.log.error("import not read: \(error.localizedDescription, privacy: .public)")
+                    picked = PickedImport(
+                        name: url.lastPathComponent,
+                        outcome: .refused(Text("Ce fichier n’a pas pu être lu\u{202F}: rien n’a été importé. Réessaie.", tableName: "Reglages")))
+                }
+            }
+            .sheet(item: $picked, onDismiss: {
+                if reopen {
+                    reopen = false
+                    choose()
+                }
+            }) { picked in
+                ImportView(picked: picked, importNow: write) {
+                    reopen = true
+                    self.picked = nil
+                }
+            }
+            if let result {
+                result
+                    .font(.subheadline)
+                    .foregroundStyle(.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .accessibilityIdentifier("import-result")
+            }
         } header: {
             Text("Données", tableName: "Reglages").textCase(nil).foregroundStyle(.ink)
         }
         .listRowBackground(Color.surface)
+        .alert(Text("Termine ou supprime ta séance en cours d’abord.", tableName: "Account"), isPresented: $sessionOpen) {
+            Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }
+        }
+    }
+
+    /// The document picker, once no séance is open.
+    private func choose() {
+        result = nil
+        if account.hasOpenSession { return sessionOpen = true }
+        #if DEBUG
+        // A UI test stands a file for what the picker would give.
+        if let given = UserDefaults.standard.string(forKey: "BelayImport"), let data = Data(base64Encoded: given) {
+            picked = PickedImport.read(data, name: "belay-2026-11-20.json", account: account)
+            return
+        }
+        #endif
+        picking = true
+    }
+
+    private func write(_ file: ExportFile) {
+        do {
+            let imported = try account.importFile(file)
+            result = Text("\(imported?.entries ?? 0) saisies importées.", tableName: "Reglages")
+        } catch {
+            Self.log.error("import not written: \(AccountStore.logLabel(error), privacy: .public)")
+            result = Text("Import impossible\u{202F}: rien n’a été écrit. Réessaie.", tableName: "Reglages")
+        }
+        picked = nil
     }
 }
 
