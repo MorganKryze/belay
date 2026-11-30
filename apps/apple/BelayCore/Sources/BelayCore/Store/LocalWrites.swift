@@ -111,6 +111,12 @@ extension AccountStore {
     }
   }
 
+  /// An import's or an attach's changes, body kinds included, each with its own day: the file was
+  /// read whole before, and lands as its preview showed, whatever this device's date.
+  static func checkImport(_ changes: [Change]) throws {
+    guard changes.allSatisfy(isImportable) else { throw StoreError.invalidChange }
+  }
+
   /// Applied here and queued as the bytes it is sent as.
   static func record(_ db: Database, _ written: Change) throws {
     var batch = Set<String>()

@@ -177,6 +177,7 @@ private enum Key: String, CodingKey {
   case workoutId, slotIndex, position, exerciseId, warmup, weightKg, reps, seconds, rir, doneAt
   case date, supplementId, taken, type, label
   case minPct, maxPct
+  case creatine
 }
 
 private func unknownField(_ field: String, _ c: KeyedDecodingContainer<Key>) -> DecodingError {
@@ -729,16 +730,20 @@ public struct SupplementChange: Codable, Sendable, Equatable, KeyedChange {
   public var id: String
   public var at: String
   public var edit: Edit
+  /// With a name: the kind, where the name alone would decide otherwise (a supplement renamed
+  /// across the word creatine), read only where the change creates the row. Nil: the name decides.
+  public var creatine: Bool?
 
   public enum Edit: Sendable, Equatable {
     case name(String)
     case removed(Bool)
   }
 
-  public init(id: String, at: String, edit: Edit) {
+  public init(id: String, at: String, edit: Edit, creatine: Bool? = nil) {
     self.id = id
     self.at = at
     self.edit = edit
+    self.creatine = creatine
   }
 
   public var mergeKey: String {
@@ -754,7 +759,9 @@ public struct SupplementChange: Codable, Sendable, Equatable, KeyedChange {
     at = try c.decode(String.self, forKey: .at)
     let field = try c.decode(String.self, forKey: .field)
     switch field {
-    case "name": edit = .name(try c.decode(String.self, forKey: .value))
+    case "name":
+      edit = .name(try c.decode(String.self, forKey: .value))
+      creatine = try c.decodeIfPresent(Bool.self, forKey: .creatine)
     case "removed": edit = .removed(try c.decode(Bool.self, forKey: .value))
     default: throw unknownField(field, c)
     }
@@ -768,6 +775,7 @@ public struct SupplementChange: Codable, Sendable, Equatable, KeyedChange {
     case .name(let name):
       try c.encode("name", forKey: .field)
       try c.encode(name, forKey: .value)
+      try c.encodeIfPresent(creatine, forKey: .creatine)
     case .removed(let removed):
       try c.encode("removed", forKey: .field)
       try c.encode(removed, forKey: .value)

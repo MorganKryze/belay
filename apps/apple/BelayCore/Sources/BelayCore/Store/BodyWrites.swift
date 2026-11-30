@@ -250,13 +250,14 @@ extension AccountStore {
       let row = try BodyRows.supplement(db, id: c.id)
       switch c.edit {
       case .name(let name):
-        // Its kind comes from its first name and stays, as the server keeps it.
+        // Its kind comes from its first name, or the change's word on it, and stays, as the
+        // server keeps it.
         let kept =
           row.map { SupplementRow(
             id: c.id, name: name, nameAt: c.at, kind: $0.kind, removed: $0.removed,
             removedAt: $0.removedAt) }
           ?? SupplementRow(
-            id: c.id, name: name, nameAt: c.at, kind: isCreatineName(name) ? .creatine : .other,
+            id: c.id, name: name, nameAt: c.at, kind: (c.creatine ?? isCreatineName(name)) ? .creatine : .other,
             removed: false, removedAt: nil)
         try Rows.put(db, "supplements", id: c.id, kept)
       case .removed(let removed):

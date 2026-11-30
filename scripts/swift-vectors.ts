@@ -17,6 +17,7 @@ import {
   exportFileName,
   readExportFile,
 } from "../packages/shared/src/sync/export/format";
+import { changesFromRows } from "../packages/shared/src/sync/export/changes";
 import {
   identifierHref,
   identifierLabel,
@@ -5365,6 +5366,77 @@ function exportVectors() {
       throw new Error(
         `the export vector ${name} is no valid file: ${JSON.stringify(readExportFile(JSON.stringify(file), "UTC", new Date(T(50))))}`,
       );
+  // The changes each file gives through the web's own `changesFromRows`. `ahead` holds times
+  // later than the file (taken back to it) and a creatine renamed past the word (its kind kept).
+  const ahead: ExportFile = {
+    ...full,
+    rows: {
+      ...full.rows,
+      weights: [{ date: "2026-11-19", weightKg: 80.4, at: T(55) }],
+      supplements: [
+        {
+          id: id(2),
+          name: "Ma poudre",
+          nameAt: T(6),
+          kind: "creatine",
+          removed: false,
+          removedAt: null,
+        },
+        {
+          id: id(11),
+          name: "Créatine HCl",
+          nameAt: T(6),
+          kind: "other",
+          removed: false,
+          removedAt: null,
+        },
+      ],
+    },
+  };
+  const changes = Object.fromEntries(
+    Object.entries({ ...files, ahead }).map(([name, file]) => [
+      name,
+      changesFromRows(file.rows, file.exportedAt),
+    ]),
+  );
+  // What the web's reader says of a damaged, foreign or newer file, read in Paris at T(50).
+  const raw = (file: unknown) => JSON.stringify(file);
+  const withRows = (rows: Record<string, unknown>) =>
+    raw({ ...full, rows: { ...full.rows, ...rows } });
+  const [weight] = full.rows.weights;
+  const [set] = full.rows.sets;
+  const [workout] = full.rows.workouts;
+  // A key left out, as JSON writes `undefined`.
+  const noWeights = { ...full.rows, weights: undefined };
+  const noTime = { ...full, exportedAt: undefined };
+  const texts: Record<string, string> = {
+    "a valid file": raw(full),
+    "an unknown key is left aside": raw({ ...full, extra: 1 }),
+    "no JSON": "{",
+    "a list": "[]",
+    "another format": raw({ ...full, format: "other-export" }),
+    "version 0": raw({ ...full, version: 0 }),
+    "a fractional version": raw({ ...full, version: 1.5 }),
+    "a version as text": raw({ ...full, version: "1" }),
+    "a later version": raw({ format: "belay-export", version: 2 }),
+    "no export time": raw(noTime),
+    "an export time without milliseconds": raw({ ...full, exportedAt: "2026-11-20T07:50:00Z" }),
+    "an export time in the future": raw({ ...full, exportedAt: T(60) }),
+    "another platform": raw({ ...full, app: { platform: "watch", version: "1" } }),
+    "an unknown source": raw({ ...full, source: { kind: "cloud", id: id(1) } }),
+    "no rows": raw({ ...full, rows: null }),
+    "no weights": raw({ ...full, rows: noWeights }),
+    "a weight without its time": withRows({ weights: [{ date: weight!.date, weightKg: 80 }] }),
+    "a weight of no kilos": withRows({ weights: [{ ...weight, weightKg: 0 }] }),
+    "a set of reps as text": withRows({ sets: [{ ...set, reps: "8" }] }),
+    "a session with no removal": withRows({ workouts: [{ ...workout, removed: null }] }),
+    "an effort with no session": withRows({ efforts: [{ workoutId: "x", floor: 3 }] }),
+    "an active program with no time": withRows({ activeProgram: { programId: id(7) } }),
+  };
+  const reads = Object.entries(texts).map(([name, text]) => {
+    const read = readExportFile(text, "Europe/Paris", new Date(T(50)));
+    return { name, text, read: read.ok ? { ok: true } : read };
+  });
   // Noon in UTC: the same day in every time zone a test machine runs in.
   const names = ["2026-01-05", "2026-05-14", "2026-06-02", "2026-07-30", "2026-09-09", "2026-11-26"]
     .flatMap((day) => (["fr", "en"] as const).map((lang) => ({ day, lang })))
@@ -5373,7 +5445,7 @@ function exportVectors() {
       lang,
       name: exportFileName(new Date(`${day}T12:00:00.000Z`), lang),
     }));
-  return { files, names };
+  return { files: { ...files, ahead }, names, changes, reads, now: T(50) };
 }
 
 // The file the core builds from a store holding every kind of row (ExportStoreTests): the web's
