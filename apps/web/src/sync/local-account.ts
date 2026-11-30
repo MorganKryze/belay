@@ -4,7 +4,7 @@ import { forgetConsent } from "@/lib/consent";
 import { MEDIA_CACHE, writeMedia } from "@/lib/media-flag";
 import {
   clearAttach,
-  clearTokenForget,
+  forgetMarked,
   localDbName,
   LOCAL_ERASING_KEY,
   LOCAL_ID_KEY,
@@ -60,12 +60,13 @@ async function mintLocal(): Promise<string> {
 // again (with no native session yet, the launch does it).
 async function forgetToken(): Promise<void> {
   if (!isNative()) return;
-  markTokenForget();
   const session = nativeSession();
-  if (session === null) return;
+  if (session === null) {
+    markTokenForget();
+    return;
+  }
   try {
-    await withTimeout(session.forget());
-    clearTokenForget();
+    await forgetMarked(() => withTimeout(session.forget()));
   } catch (error) {
     console.error("local: token not forgotten:", error instanceof Error ? error.name : "unknown");
   }

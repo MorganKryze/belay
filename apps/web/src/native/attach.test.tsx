@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
-import { attachSignedIn, markAttachSignIn } from "@/lib/local-mode";
+import { attachSignedIn, markAttachSignIn, tokenForgetPending } from "@/lib/local-mode";
 import { setNativeSession } from "@/lib/platform";
 import type { Label } from "@/sync/attach";
 
@@ -202,6 +202,25 @@ describe("the attach's preview", () => {
     show();
     await screen.findByRole("heading", { name: "Tes données sont sur belay.test" });
     expect(screen.queryByRole("button", { name: "Envoyer" })).toBeNull();
+  });
+
+  it("a token clear that fails at Pas maintenant stays marked for the next launch", async () => {
+    forget.mockRejectedValueOnce(new Error("keystore"));
+    const onClose = show();
+    await previewed();
+    fireEvent.click(screen.getByRole("button", { name: "Pas maintenant" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(forget).toHaveBeenCalled());
+    expect(tokenForgetPending()).toBe(true);
+  });
+
+  it("a token clear that lands at Pas maintenant leaves no mark", async () => {
+    const onClose = show();
+    await previewed();
+    fireEvent.click(screen.getByRole("button", { name: "Pas maintenant" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(tokenForgetPending()).toBe(false));
+    expect(forget).toHaveBeenCalled();
   });
 
   it("Pas maintenant cancels, ends the session and closes", async () => {

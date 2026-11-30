@@ -17,6 +17,7 @@ import {
   readAttach,
   readLocalId,
   attachSignedIn,
+  forgetMarked,
   type RefusedKey,
   writeAttach as writeMark,
 } from "@/lib/local-mode";
@@ -307,9 +308,8 @@ export async function logoutAttach(): Promise<void> {
 // first, with the token, and is never waited for; then the token goes.
 async function endAttachSession(): Promise<void> {
   void logoutAttach();
-  await nativeSession()
-    ?.forget()
-    .catch(() => {});
+  const session = nativeSession();
+  if (session !== null) await forgetMarked(() => session.forget()).catch(() => {});
 }
 
 // « Pas maintenant », or a preview left: no mark, and the store the preview pulled goes.

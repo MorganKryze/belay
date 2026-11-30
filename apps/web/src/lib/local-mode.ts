@@ -48,6 +48,14 @@ export const tokenForgetPending = (): boolean => {
 export const markTokenForget = (): void => localStorage.setItem(TOKEN_FORGET_KEY, "1");
 export const clearTokenForget = (): void => localStorage.removeItem(TOKEN_FORGET_KEY);
 
+// The native token cleared with the mark around it: the mark goes only once the clear has
+// landed, so a clear that fails or is cut short is tried again at the next launch.
+export async function forgetMarked(forget: () => Promise<void>): Promise<void> {
+  markTokenForget();
+  await forget();
+  clearTokenForget();
+}
+
 // An attach the person confirmed: the local store sent into an account, kept until the local
 // store is gone. `origin`: the instance it goes to; `batchSize`: what a 413 brought the batch down
 // to. `state`: "preview" while the person reads what goes, before any send; "sending" while it runs; "offline" or "failed", a stop the next launch resumes;

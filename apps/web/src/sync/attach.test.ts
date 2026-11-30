@@ -5,7 +5,7 @@ import { seedId } from "@belay/shared/training/stored-program";
 import { IDBFactory } from "fake-indexeddb";
 import { deleteDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type AttachMark, readAttach } from "@/lib/local-mode";
+import { type AttachMark, readAttach, tokenForgetPending } from "@/lib/local-mode";
 import { readLastUser } from "./last-user";
 import { setNativeSession } from "@/lib/platform";
 import { answer } from "@/test/answer";
@@ -683,6 +683,33 @@ describe("the launch's resume", () => {
     );
     expect(await resumeAttach()).toBeNull();
     expect(forget).toHaveBeenCalledOnce();
+  });
+
+  it("a token clear that fails stays marked, so the next launch clears it again", async () => {
+    await stopOffline();
+    closeBoth();
+    const mark: Partial<AttachMark> = { ...readAttach()! };
+    delete mark.consent;
+    localStorage.setItem("belay.attach", JSON.stringify(mark));
+    setNativeSession({
+      token: (o) => (o === X1 ? "t1" : null),
+      forget: () => Promise.reject(new Error("keystore")),
+    });
+    answering(() => new Response("{}", { status: 500 }));
+    expect(await resumeAttach()).toBeNull();
+    expect(tokenForgetPending()).toBe(true);
+  });
+
+  it("a token clear that lands leaves no mark behind", async () => {
+    await stopOffline();
+    closeBoth();
+    const mark: Partial<AttachMark> = { ...readAttach()! };
+    delete mark.consent;
+    localStorage.setItem("belay.attach", JSON.stringify(mark));
+    forgetting();
+    answering(() => new Response("{}", { status: 500 }));
+    expect(await resumeAttach()).toBeNull();
+    expect(tokenForgetPending()).toBe(false);
   });
 
   it("another instance stored since: its token is left alone and nothing goes to it", async () => {

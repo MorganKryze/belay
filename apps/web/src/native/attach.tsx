@@ -31,7 +31,7 @@ import { type Domain, DomainTile } from "@/components/domain";
 import { Button } from "@/components/ui/button";
 import { formatWeekday, sessionTitle } from "@/lib/format";
 import { attachBefore } from "@/lib/attach-marks";
-import { clearAttachSignIn, readLocalId, type RefusedKey } from "@/lib/local-mode";
+import { clearAttachSignIn, forgetMarked, readLocalId, type RefusedKey } from "@/lib/local-mode";
 import { forgetInstance, nativeSession, readInstance, writeInstance } from "@/lib/platform";
 import { useToday } from "@/lib/today";
 import { useAccount } from "@/sync/account";
@@ -176,9 +176,8 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
   function endSession() {
     if (ended.current) return;
     ended.current = true;
-    void nativeSession()
-      ?.forget()
-      .catch(() => {});
+    const session = nativeSession();
+    if (session !== null) void forgetMarked(() => session.forget()).catch(() => {});
     void logoutAttach().catch(() => {});
     if (before !== undefined) {
       if (before === null) forgetInstance();
