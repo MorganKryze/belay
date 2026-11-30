@@ -726,18 +726,39 @@ describe("a sweep that cannot finish", () => {
     held.close();
   }, 10_000);
 
+  // Another id than the test above: its delete, still pending, lands later and drops its own mark.
   it("lets the launch go on when the delete never answers", async () => {
-    cleanedMark(ID);
-    vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(
-      () => ({ addEventListener() {}, removeEventListener() {} }) as unknown as IDBOpenDBRequest,
-    );
+    cleanedMark(OTHER);
+    await neverAnsweredDeletes();
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(null, { status: 401 })),
     );
     launch();
     expect(await screen.findByText("signed-out", {}, { timeout: 7000 })).toBeTruthy();
-    expect(localStorage.getItem("belay.localErasing")).toContain(ID);
+    expect(localStorage.getItem("belay.localErasing")).toContain(OTHER);
+  }, 10_000);
+});
+
+// Every delete answers with a real request that never settles: an open held back by a
+// connection that never closes, so neither its success nor its error ever fires.
+async function neverAnsweredDeletes() {
+  const held = await openDB("held", 1);
+  held.addEventListener("versionchange", () => {}); // never closes
+  vi.spyOn(indexedDB, "deleteDatabase").mockImplementation(() => indexedDB.open("held", 2));
+}
+
+describe("an erase whose delete never answers", () => {
+  it("ends within the timeout, the mark kept for the next launch", async () => {
+    const id = await startLocal();
+    await neverAnsweredDeletes();
+    const started = Date.now();
+    await expect(forgetLocal(id)).rejects.toThrow("timed out");
+    expect(Date.now() - started).toBeLessThan(7000);
+    expect(JSON.parse(localStorage.getItem("belay.localErasing")!)).toEqual([
+      { id, cleaned: true },
+    ]);
+    expect(readLocalId()).toBeNull();
   }, 10_000);
 });
 
