@@ -284,24 +284,6 @@
     },
     "%lld saisies pas encore envoyées : elles partiront à ta prochaine connexion sur cet appareil.": {
       "localizations": {
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld saisie pas encore envoyée : elle partira à ta prochaine connexion sur cet appareil."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld saisies pas encore envoyées : elles partiront à ta prochaine connexion sur cet appareil."
-                }
-              }
-            }
-          }
-        },
         "en": {
           "variations": {
             "plural": {
@@ -315,6 +297,24 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld entries not sent yet: they will go at your next sign-in on this device."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saisie pas encore envoyée : elle partira à ta prochaine connexion sur cet appareil."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saisies pas encore envoyées : elles partiront à ta prochaine connexion sur cet appareil."
                 }
               }
             }
@@ -512,16 +512,6 @@
         }
       }
     },
-    "Bientôt disponible": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Coming soon"
-          }
-        }
-      }
-    },
     "Ton accord": {
       "localizations": {
         "en": {
@@ -694,24 +684,6 @@
     },
     "Tant que ton compte existe, puis %lld jours au plus dans les sauvegardes.": {
       "localizations": {
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Tant que ton compte existe, puis %lld jour au plus dans les sauvegardes."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Tant que ton compte existe, puis %lld jours au plus dans les sauvegardes."
-                }
-              }
-            }
-          }
-        },
         "en": {
           "variations": {
             "plural": {
@@ -725,6 +697,24 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "While your account exists, then %lld days at most in the backups."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tant que ton compte existe, puis %lld jour au plus dans les sauvegardes."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tant que ton compte existe, puis %lld jours au plus dans les sauvegardes."
                 }
               }
             }
@@ -942,16 +932,6 @@
         }
       }
     },
-    "L’export n’est pas encore possible sur cet iPhone : il arrive avec une prochaine version. Avec le fichier, tu pourras tout réimporter dans un nouveau compte ou sur une autre instance.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export isn’t available on this iPhone yet: it comes with a future version. With the file, you can import everything again into a new account or on another instance."
-          }
-        }
-      }
-    },
     "Supprimer": {
       "localizations": {
         "en": {
@@ -1088,6 +1068,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Coming to iPhone soon: until then, your data stays here."
+          }
+        }
+      }
+    },
+    "Avec le fichier, tu pourras tout réimporter dans un nouveau compte ou sur une autre instance.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With the file, you can import everything back into a new account or on another instance."
+          }
+        }
+      }
+    },
+    "Exporter d’abord": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export first"
           }
         }
       }

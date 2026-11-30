@@ -22,6 +22,8 @@ struct ReglagesView: View {
     /// « Signaler un problème »'s sheet, presented from the list: a row's own `.sheet` does not
     /// present when the list has not built that row, as at the largest text sizes.
     @State private var reporting = false
+    /// « Exporter d’abord » from the local erase confirmation, presented from the list too.
+    @State private var exportingFirst = false
 
     private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "settings")
 
@@ -65,9 +67,10 @@ struct ReglagesView: View {
                 .listRowBackground(Color.surface)
             }
             ReportProblemSection(asking: $reporting)
+            DataSection(account: account)
             // Local mode sends nothing: no sign-out, no count of what waits; its own Compte instead.
             if account.isLocal {
-                LocalAccountSection(account: account)
+                LocalAccountSection(account: account, exporting: $exportingFirst)
             } else {
                 AccountSection(account: account, pending: pending)
             }
@@ -75,6 +78,7 @@ struct ReglagesView: View {
         .belayList()
         .background { Wall() }
         .sheet(isPresented: $reporting) { ReportSheet(account: account) }
+        .sheet(isPresented: $exportingFirst) { NavigationStack { ExportView(account: account) } }
         .navigationTitle("Réglages")
         .largeTitleOnly()
         .onAppear(perform: readHealth)

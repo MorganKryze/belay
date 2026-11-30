@@ -48,10 +48,13 @@ final class DeleteAccountTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Ce que Belay a écrit dans Santé"].exists, "Santé's part is said to stay")
         let export = element(app, "delete-export")
         XCTAssertTrue(export.exists, "the export comes first")
-        XCTAssertFalse(export.isEnabled, "and is not offered as made")
+        XCTAssertTrue(export.isEnabled, "and is offered")
         XCTAssertTrue(
-            element(app, "delete-export-note").label.contains("pas encore possible sur cet iPhone"),
-            "it says plainly the export is not built here yet")
+            element(app, "delete-export-note").label.contains("tout réimporter"),
+            "it says what the file is for")
+        export.tap()
+        XCTAssertTrue(element(app, "export-share").waitForExistence(timeout: 5), "it opens the export")
+        app.navigationBars.buttons.firstMatch.tap()
 
         let delete = app.buttons["delete-account"]
         XCTAssertTrue(app.swipeUpUntil(delete))

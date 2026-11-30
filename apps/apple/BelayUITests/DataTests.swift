@@ -1,0 +1,76 @@
+import XCTest
+
+/// Réglages › Données › « Exporter mes données »: one file of « tes données Belay », built on the
+/// phone. Signed in with changes still queued, the page says the file holds what this device knows
+/// and offers to sync first; in local mode it says this is the only copy and offers no sync. The
+/// share sheet opens on the file; closing it says nothing was exported.
+@MainActor
+final class DataTests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    private func openExport(_ app: XCUIApplication) {
+        app.openReglages()
+        let row = app.buttons["data-export"]
+        XCTAssertTrue(app.swipeUntilClear(row, up: true), "Données offers the export")
+        XCTAssertTrue(row.label.contains("Exporter mes données"))
+        XCTAssertFalse(row.label.contains("JSON"), "no format is named")
+        row.tap()
+        XCTAssertTrue(element(app, "export-share").waitForExistence(timeout: 5), "the export opens")
+    }
+
+    func testExportSharesOneFileOfferingASyncFirst() {
+        let app = XCUIApplication.fixture("pending1")
+        openExport(app)
+        XCTAssertTrue(
+            element(app, "export-state").label.contains("Ce fichier contient ce que cet appareil connaît au"),
+            "a device behind its account says so")
+        XCTAssertTrue(element(app, "export-state").label.contains("1 saisie attend d’être envoyée"))
+        XCTAssertTrue(element(app, "export-sync-first").exists, "and offers to sync first")
+        XCTAssertTrue(app.staticTexts["Tes données Belay"].exists, "one file, its format unnamed")
+
+        element(app, "export-share").tap()
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the share sheet opens on the file")
+        // Its close button: the sheet closes with nothing shared.
+        app.buttons["header.closeButton"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "the share sheet closes")
+        XCTAssertTrue(
+            element(app, "export-result").waitFor(
+                NSPredicate(format: "label CONTAINS %@", "Rien n’a été exporté"), timeout: 5),
+            "a closed sheet is no export")
+    }
+
+    func testLocalModeExportsWithNoInstance() {
+        let app = XCUIApplication.fixture("local")
+        openExport(app)
+        XCTAssertTrue(element(app, "export-state").label.contains("Tout ce qui est sur cet iPhone"))
+        XCTAssertFalse(element(app, "export-sync-first").exists, "nothing to sync with")
+        element(app, "export-share").tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10), "the file is built offline")
+    }
+
+    func testExportCaptures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["BELAY_CAPTURE"] else {
+            throw XCTSkip("captures only on demand")
+        }
+        for (fixture, state) in [("pending1", "stale"), ("local", "local")] {
+            for (look, appearance, largest) in [
+                ("light", XCUIDevice.Appearance.light, false), ("dark", .dark, false), ("ax3", .light, true),
+            ] {
+                XCUIDevice.shared.appearance = appearance
+                let app = XCUIApplication.fixture(fixture, largestText: largest)
+                openExport(app)
+                let url = URL(fileURLWithPath: folder).appendingPathComponent("d2-export-\(state)-\(look).png")
+                try XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
+                app.terminate()
+            }
+        }
+        XCUIDevice.shared.appearance = .light
+    }
+}

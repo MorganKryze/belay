@@ -1104,24 +1104,6 @@
     },
     "%lld jours marqués": {
       "localizations": {
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld jour marqué"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld jours marqués"
-                }
-              }
-            }
-          }
-        },
         "en": {
           "variations": {
             "plural": {
@@ -1135,6 +1117,24 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld days ticked"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld jour marqué"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld jours marqués"
                 }
               }
             }
@@ -1408,6 +1408,206 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing personal is attached: only Belay's version and “iPhone”."
+          }
+        }
+      }
+    },
+    "%lld saisies attendent d’être envoyées.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld entry waits to be sent."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld entries wait to be sent."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saisie attend d’être envoyée."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saisies attendent d’être envoyées."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Ce fichier contient ce que cet appareil connaît au %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file holds what this device knows as of %@."
+          }
+        }
+      }
+    },
+    "Données": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data"
+          }
+        }
+      }
+    },
+    "Export impossible : cet appareil n’a pas pu écrire le fichier. Réessaie.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export failed: this device could not write the file. Try again."
+          }
+        }
+      }
+    },
+    "Exporter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        }
+      }
+    },
+    "Fichier exporté.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File exported."
+          }
+        }
+      }
+    },
+    "Il contient tes données de santé : garde-le en lieu sûr. Rien ne passe par le serveur, même hors ligne.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It holds your health data: keep it somewhere safe. Nothing goes through the server, even offline."
+          }
+        }
+      }
+    },
+    "Mode local : c’est ta seule copie, avec la sauvegarde de l’iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local mode: this is your only copy, with the iPhone’s backup."
+          }
+        }
+      }
+    },
+    "Rien n’a été exporté : le partage a été fermé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was exported: the share sheet was closed."
+          }
+        }
+      }
+    },
+    "Rien n’est encore synchronisé avec le serveur.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is synced with the server yet."
+          }
+        }
+      }
+    },
+    "Synchroniser d’abord": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync first"
+          }
+        }
+      }
+    },
+    "Synchronisé avec %@ à %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced with %1$@ at %2$@"
+          }
+        }
+      }
+    },
+    "Tes données Belay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Belay data"
+          }
+        }
+      }
+    },
+    "Tout ce qui est sur cet iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything on this iPhone"
+          }
+        }
+      }
+    },
+    "Tout, pour réimporter dans Belay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything, to import back into Belay"
+          }
+        }
+      }
+    },
+    "Un fichier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One file"
+          }
+        }
+      }
+    },
+    "À jour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to date"
           }
         }
       }

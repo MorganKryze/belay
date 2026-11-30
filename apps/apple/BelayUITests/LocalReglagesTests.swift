@@ -66,6 +66,13 @@ final class LocalReglagesTests: XCTestCase {
             alert.staticTexts[
                 "Rien ne pourra être récupéré. Exporte-les d’abord pour les garder. Ce que Belay a écrit dans Santé y reste."
             ].exists, "it says nothing comes back and Santé keeps its part")
+        // « Exporter d’abord » opens the export and erases nothing.
+        alert.buttons["Exporter d’abord"].firstMatch.tap()
+        XCTAssertTrue(element(app, "export-share").waitForExistence(timeout: 5), "the export opens")
+        app.swipeDown(velocity: .fast)
+        XCTAssertNotEqual(files.value as? String, "files·0 id·no")
+        element(app, "local-erase").tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["Annuler"].tap()
         XCTAssertTrue(element(app, "local-erase").waitForExistence(timeout: 5), "Annuler stays in Réglages")
         XCTAssertNotEqual(files.value as? String, "files·0 id·no")

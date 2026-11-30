@@ -324,6 +324,38 @@ final class AccountModel {
         return await loops.fetch(exerciseId, token: account.token, at: account.instance, media: media)
     }
 
+    /// Where an export says its rows come from: the instance and the account, or the local id.
+    var exportSource: ExportFile.Source? {
+        switch state {
+        case .signedIn(let account):
+            var origin = account.instance.origin.absoluteString
+            if origin.hasSuffix("/") { origin.removeLast() }
+            return .instance(origin: origin, account: account.userId)
+        case .local(let local): return .local(id: local.id)
+        case .signedOut, .signingIn: return nil
+        }
+    }
+
+    /// How fresh this phone's copy is, said before an export; nil with no store open.
+    func exportFreshness() throws -> ExportFreshness? {
+        guard let store else { return nil }
+        return try store.exportFreshness(local: isLocal)
+    }
+
+    /// The file of this phone's store, built offline: no request goes out, in local mode none can.
+    func buildExport() throws -> BuiltExport? {
+        guard let store, let source = exportSource else { return nil }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let language = Locale.preferredLanguages.first?.hasPrefix("fr") == false ? "en" : "fr"
+        return try store.buildExport(source: source, appVersion: version, language: language)
+    }
+
+    /// « Synchroniser d’abord »: one sync now, its end awaited.
+    func syncNow() async {
+        guard let engine else { return }
+        await engine.sync()
+    }
+
     /// After a write to the store: the sync follows once writes pause.
     func didWrite() {
         guard let engine else { return }
