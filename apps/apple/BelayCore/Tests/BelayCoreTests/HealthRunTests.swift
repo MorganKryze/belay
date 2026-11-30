@@ -195,6 +195,30 @@ private actor FakeHealth: HealthWriting {
     #expect(await health.saved.first?.syncId == sessionKey(w))
   }
 
+  /// Cancelled while Health saved (the store closed for the attach's finish): the answer is not
+  /// recorded, so the next run, on whichever store, writes it again under the same id.
+  @Test func aRunCancelledDuringASaveRecordsNothing() async throws {
+    let store = try storeOn()
+    try finished(store, w)
+    let health = FakeHealth()
+    await health.during(save: { withUnsafeCurrentTask { $0?.cancel() } })
+
+    await run(store, health)
+
+    #expect(await health.saved.count == 1)
+    #expect(try store.healthWritten()[sessionKey(w)] == nil)
+  }
+
+  @Test func aStoreClosedDuringASaveEndsTheRunQuietly() async throws {
+    let store = try storeOn()
+    try finished(store, w)
+    let health = FakeHealth()
+    await health.during(save: { store.close() })
+
+    #expect(await runHealth(store: store, writer: health, owner: owner, now: now, timeZone: Days.paris) == 0)
+    #expect(await health.saved.count == 1)
+  }
+
   @Test func aSessionEndedBeforeTheSwitchWentOnIsNotWritten() async throws {
     let store = try AccountStore.inMemory(userId: userId)
     try finished(store, w, end: 30)

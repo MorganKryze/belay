@@ -4,7 +4,7 @@ public import GRDB
 /// One account's records on this phone: its sessions, sets and programs, the queue of changes
 /// waiting for the server, and the session open here. One SQLite file per account and instance,
 /// so nothing in it is ever sent under another identity, nor to another server that kept the
-/// same account ids. Closed when the last reference goes.
+/// same account ids. Closed when the last reference goes, or by `close`.
 public final class AccountStore: Sendable {
   let writer: any DatabaseWriter
 
@@ -42,6 +42,14 @@ public final class AccountStore: Sendable {
     let store = try AccountStore(writer: DatabasePool(path: url.path))
     try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: url.path)
     return store
+  }
+
+  /// Closes every connection now, whoever still holds this store: each access after this throws
+  /// SQLite's « connection is closed » error, so a write after the attach's sealed read can never
+  /// land in a file about to be erased. False when SQLite kept it open (a statement unfinished).
+  @discardableResult
+  public func close() -> Bool {
+    (try? writer.close()) != nil
   }
 
   /// Why `open` refused to make a store.

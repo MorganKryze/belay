@@ -224,7 +224,13 @@ final class AccountModel {
 
     private func seal() {
         sealed = true
-        // Closes the connection open now, whichever pass reopened it.
+        // The screens, the lock screen and a Health run all hold this one instance: closing its
+        // connections, not just dropping the reference, makes every write they still try throw
+        // rather than land after the sealed read. The Health run is cancelled first.
+        healthRuns.cancel()
+        if let store, !store.close() {
+            Self.log.error("local store not closed for the attach")
+        }
         closeStore()
     }
 

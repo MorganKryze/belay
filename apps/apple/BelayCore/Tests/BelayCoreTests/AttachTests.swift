@@ -897,6 +897,32 @@ extension AttachTests {
     #expect(finishing.seen.isEmpty)
   }
 
+  @Test func aWriteThroughTheScreensStoreAfterTheSealNeverGetsLost() async throws {
+    try session()
+    let instance = try AttachInstance()
+    let attach = try await sent(instance)
+    // The screens' one store, held across the run: the seal closes it.
+    let kept = try AccountStore.openLocal(id: "local", in: folder)
+    finishing.atSeal.withLock { $0 = { _ in kept.close() } }
+    let wrote = Mutex<Bool?>(nil)
+    finishing.atAdopt.withLock {
+      $0 = {
+        let ok = (try? BodyActions(store: kept, now: { Fixture.t0 }, timeZone: .gmt).weigh(date: "2026-11-05", kg: 70)) != nil
+        wrote.withLock { $0 = ok }
+      }
+    }
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+    let reached = try rows(instance.server).weights.contains { $0.date == "2026-11-05" }
+    #expect(wrote.withLock { $0 } == false || reached)
+  }
+
+  @Test func aClosedStoreRefusesEveryAccess() throws {
+    let kept = try AccountStore.openLocal(id: "local", in: folder)
+    #expect(kept.close())
+    #expect(throws: (any Error).self) { try kept.healthSettings() }
+    #expect(throws: (any Error).self) { try BodyActions(store: kept, now: { Fixture.t0 }, timeZone: .gmt).weigh(date: "2026-11-05", kg: 70) }
+  }
+
   @Test func anEraseLandingDuringARunLeavesNoMark() async throws {
     try session()
     let instance = try AttachInstance(script: { _, changes in

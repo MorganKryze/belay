@@ -187,6 +187,9 @@ private struct HealthRun {
         else { continue }
         outcome = answer
       }
+      // Cancelled while Health answered: the store may be closed or no longer the person's, so
+      // nothing is recorded; the next run writes the object again under the same id.
+      guard !Task.isCancelled else { return written }
       if let kept = afterOutcome(object, outcome, kept: written[key]) {
         if case .workout = kept {
           try store.recordWorkoutWritten(workoutId: id, kept)
@@ -276,6 +279,8 @@ private struct HealthRun {
       let outcome = await writer.relateEffort(
         score: floor * 2, syncId: sessionKey(effort.workoutId),
         effortSyncId: healthEffortSyncId(effort.workoutId))
+      // As for a save: a relate tried again replaces its score.
+      guard !Task.isCancelled else { return }
       if outcome == .written {
         try store.markEffortRelated(workoutId: effort.workoutId, at: Instant.string(now))
       } else if outcome == .denied {
