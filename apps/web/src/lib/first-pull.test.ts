@@ -5,8 +5,8 @@ import { FIRST_PULL_CAP_MS, firstPullPending } from "./first-pull";
 const at = (
   cursor: string | undefined,
   status: SyncStatus,
-  { sawSyncing = false, elapsed = 500 } = {},
-) => firstPullPending({ cursor, status, sawSyncing, elapsed });
+  { sawSyncing = false, elapsed = 500, local = false } = {},
+) => firstPullPending({ cursor, status, sawSyncing, elapsed, local });
 
 describe("firstPullPending", () => {
   it("a cursor not read yet is pending", () => {
@@ -26,6 +26,11 @@ describe("firstPullPending", () => {
 
   it("it settles once that run ends, even with the cursor still at 0 (an empty account)", () => {
     expect(at("0", "idle", { sawSyncing: true })).toBe(false);
+  });
+
+  it("a local account, which has no server to pull from, never waits", () => {
+    expect(at("0", "idle", { local: true })).toBe(false);
+    expect(at(undefined, "idle", { local: true })).toBe(false);
   });
 
   it("offline, expired or failed settles at once", () => {
