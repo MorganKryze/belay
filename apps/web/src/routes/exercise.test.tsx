@@ -80,12 +80,19 @@ describe("an exercise's sheet", () => {
   });
 
   it("a belay: exercise and an instance without loops show no loop and no extra text", async () => {
-    fakeApi({ me: { ...ADA, media: true } });
+    const first = fakeApi({ me: { ...ADA, media: true } });
     writeMedia("on");
     renderRoute("/exercises/belay:barbell-hip-thrust");
     await screen.findByRole("img", { name: /Glutes/ });
     expect(document.querySelector("video, figure[aria-label]")).toBeNull();
     expect(screen.queryByRole("button", { name: /^(Play the demonstration|Pause)$/ })).toBeNull();
+    // Its account's answer lands before the next page: it would turn the loops back on.
+    await waitFor(() =>
+      expect(first.fetchMock.mock.calls.some(([url]) => String(url).includes("/api/me"))).toBe(
+        true,
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
     cleanup();
 
     fakeApi({ me: ADA });

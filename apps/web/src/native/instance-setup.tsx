@@ -11,7 +11,9 @@ import { FieldError } from "@/components/field-error";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { forgetConsent } from "@/lib/consent";
-import { nativeSession, writeInstance } from "@/lib/platform";
+import { markAttachFailed } from "@/lib/attach-marks";
+import { clearAttachSignIn, markAttachSignIn } from "@/lib/local-mode";
+import { forgetInstance, nativeSession, readInstance, writeInstance } from "@/lib/platform";
 import { checkAddress, probeInstance } from "./address";
 
 type Failure =
@@ -35,7 +37,17 @@ const LINES: Record<Failure, string> = {
 // The address as a person types it: a stored origin shows without its https://.
 const typed = (origin: string | undefined) => origin?.replace(/^https:\/\//, "") ?? "";
 
-export function InstanceSetup({ current, onCancel }: { current?: string; onCancel?: () => void }) {
+// `attach`: from local Réglages, the sign-in comes back there to send this phone's records; a
+// sign-in that does not succeed leaves the phone as it was, its earlier address included.
+export function InstanceSetup({
+  current,
+  onCancel,
+  attach = false,
+}: {
+  current?: string;
+  onCancel?: () => void;
+  attach?: boolean;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -78,6 +90,7 @@ export function InstanceSetup({ current, onCancel }: { current?: string; onCance
   }
 
   async function agreed(origin: string) {
+    const before = readInstance();
     writeInstance(origin);
     if (origin !== current) {
       // A token left behind stays bound to its own origin in the Keychain, so the new instance
@@ -91,11 +104,19 @@ export function InstanceSetup({ current, onCancel }: { current?: string; onCance
     let result: Awaited<ReturnType<typeof import("./session").signIn>>;
     try {
       const { signIn } = await import("./session");
-      result = await signIn("/");
+      if (attach) markAttachSignIn(origin, before);
+      result = await signIn(attach ? "/settings" : "/");
     } catch {
       result = "failed";
     }
     forgetConsent(origin);
+    if (attach) {
+      clearAttachSignIn();
+      if (result !== "cancelled") markAttachFailed(result);
+      if (before === null) forgetInstance();
+      else writeInstance(before);
+      return location.replace("/settings");
+    }
     location.replace(result === "cancelled" ? "/" : `/?signin=${result}`);
   }
 

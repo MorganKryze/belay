@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { sessionByCode, starterProgram } from "@belay/shared/training/program";
 import { expectNoAxeViolations, settled } from "./axe";
 import { ADA, fakeServer } from "./fake-server";
-import { asAndroid } from "./native";
+import { asAndroid, savedDocuments } from "./native";
 
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
 
@@ -239,7 +239,7 @@ test("an open session is finished or deleted first", async ({ page }) => {
   await expect(asked.getByRole("button", { name: "Supprimer", exact: true })).toHaveCount(0);
 });
 
-test("on Android the export is not offered yet, and the sheet says so", async ({
+test("on Android the sheet offers the export through the save picker", async ({
   page,
   baseURL,
 }) => {
@@ -247,12 +247,26 @@ test("on Android the export is not offered yet, and the sheet says so", async ({
   await fakeServer(page);
   await page.goto("/settings");
   await deleteRow(page).click();
-  await expect(sheet(page)).toContainText("L’export arrive avec la prochaine mise à jour Android");
-  await expect(sheet(page).getByRole("button", { name: "Exporter d’abord" })).toHaveCount(0);
+  await expect(sheet(page)).toContainText("Exporte d’abord tes données pour les garder");
+  await sheet(page).getByRole("button", { name: "Exporter d’abord" }).click();
+  await expect.poll(async () => (await savedDocuments(page)).length).toBe(1);
+  expect(JSON.parse((await savedDocuments(page))[0]!.text).app.platform).toBe("android");
+});
+
+test("on Android a picker closed from the sheet says nothing was saved", async ({
+  page,
+  baseURL,
+}) => {
+  await asAndroid(page, { instance: baseURL!, token: "a".repeat(43), save: "cancelled" });
+  await fakeServer(page);
+  await page.goto("/settings");
+  await deleteRow(page).click();
+  await sheet(page).getByRole("button", { name: "Exporter d’abord" }).click();
+  await expect(page.getByText("Aucun fichier enregistré.")).toHaveAttribute("role", "status");
 });
 
 for (const how of ["here", "elsewhere"] as const) {
-  test(`on Android a deletion made ${how} lands on the sign-in step and says so`, async ({
+  test(`on Android a deletion made ${how} lands on the first screen, says so and offers local mode`, async ({
     page,
     baseURL,
   }) => {
@@ -268,7 +282,11 @@ for (const how of ["here", "elsewhere"] as const) {
       await page.goto("/");
     }
     await expect(page.getByText(DELETED)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Bienvenue/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Se connecter" })).toHaveCount(0);
+    await page.getByRole("button", { name: /^Utilisation locale/ }).click();
+    await expect(page.getByRole("button", { name: /^Pesée/ })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("belay.instance"))).toBeNull();
   });
 }
 

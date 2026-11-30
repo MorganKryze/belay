@@ -5,6 +5,7 @@
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { Haptics, NotificationType } from "@capacitor/haptics";
 import { setHaptics } from "@/lib/haptic";
+import { clearTokenForget, tokenForgetPending } from "@/lib/local-mode";
 import { safeReturnTo } from "@/lib/return-to";
 import { nativePlatform, readInstance, setNativeSession } from "@/lib/platform";
 import { fireHaptic } from "./haptics";
@@ -80,6 +81,8 @@ export async function signIn(returnTo: string): Promise<SignInResult> {
   const body = (await response.json().catch(() => null)) as { token?: unknown } | null;
   if (typeof body?.token !== "string") return "failed";
   await BelayNative.writeToken({ origin, token: body.token });
+  // The store keeps one token: this one has replaced any a local start asked to drop.
+  clearTokenForget();
   // A fresh start reads the new token before the first request, as at launch. The page is
   // leaving, so this never settles.
   location.replace(safe(returnTo));
@@ -88,7 +91,13 @@ export async function signIn(returnTo: string): Promise<SignInResult> {
 
 export async function install(): Promise<void> {
   const origin = readInstance();
-  const token = origin ? (await BelayNative.readToken({ origin })).token : null;
+  // A token a local start asked to drop is cleared again first, and never handed out meanwhile.
+  const dropping = tokenForgetPending();
+  if (dropping)
+    await BelayNative.clearToken().then(clearTokenForget, (error: unknown) => {
+      console.error("session: token not cleared:", error instanceof Error ? error.name : "unknown");
+    });
+  const token = origin && !dropping ? (await BelayNative.readToken({ origin })).token : null;
   setNativeSession({
     token: (o) => (o === origin ? token : null),
     forget: () => BelayNative.clearToken(),

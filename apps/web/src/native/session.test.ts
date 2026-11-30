@@ -110,6 +110,23 @@ describe("the session kept on the phone", () => {
     expect(nativeSession()?.token("https://other.example.org")).toBeNull();
   });
 
+  it("a token whose forget is pending is cleared at launch, never signed in with", async () => {
+    localStorage.setItem("belay.tokenForget", "1");
+    plugin.clearToken.mockRejectedValueOnce(new Error("keystore busy"));
+    let { install, nativeSession } = await load();
+    await install();
+    expect(nativeSession()?.token(ORIGIN)).toBeNull();
+    expect(localStorage.getItem("belay.tokenForget")).toBe("1");
+    // The next launch tries again, and once it lands the flag goes.
+    vi.resetModules();
+    plugin.clearToken.mockResolvedValueOnce();
+    ({ install, nativeSession } = await load());
+    await install();
+    expect(plugin.clearToken).toHaveBeenCalledTimes(2);
+    expect(nativeSession()?.token(ORIGIN)).toBeNull();
+    expect(localStorage.getItem("belay.tokenForget")).toBeNull();
+  });
+
   it("forget clears the Keychain", async () => {
     const { install, nativeSession } = await load();
     await install();
@@ -164,6 +181,26 @@ describe("signing in through the system sheet", () => {
     expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(await challengeOf(verifier)).toBe(sentChallenge());
     expect(plugin.writeToken).toHaveBeenCalledWith({ origin: ORIGIN, token: TOKEN });
+  });
+
+  it("a sign-in after a pending forget hands out its new token, even when clearing keeps failing", async () => {
+    const NEW = "n".repeat(43);
+    localStorage.setItem("belay.tokenForget", "1");
+    plugin.clearToken.mockRejectedValue(new Error("keystore busy"));
+    plugin.authenticate.mockResolvedValue({ url: "belay://auth?code=one-time" });
+    fetchMock.mockResolvedValue(Response.json({ token: NEW }));
+    // One token per store: the write replaces whatever was kept.
+    plugin.writeToken.mockImplementation(async ({ token }) => {
+      plugin.readToken.mockResolvedValue({ token });
+    });
+    const { signIn } = await load();
+    void signIn("/");
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(localStorage.getItem("belay.tokenForget")).toBeNull();
+    vi.resetModules();
+    const { install, nativeSession } = await load();
+    await install();
+    expect(nativeSession()?.token(ORIGIN)).toBe(NEW);
   });
 
   it("a closed sheet is cancelled, nothing kept", async () => {

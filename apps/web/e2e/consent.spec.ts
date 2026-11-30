@@ -112,6 +112,8 @@ test("the Android app asks after the address, and Refuser goes back to it", asyn
   });
   await asAndroid(page, { instance: null });
   await page.goto("/");
+  // The first screen: a server, not local mode.
+  await page.getByRole("button", { name: /^Connecter à un serveur/ }).click();
   const field = page.getByRole("textbox", { name: "Adresse de l’instance" });
   await field.fill("belay.test");
   await expect(field).toHaveValue("belay.test");
@@ -149,6 +151,8 @@ test("the Android app's first run shows the notice once, from the address to the
   });
   await asAndroid(page, { instance: null });
   await page.goto("/");
+  // The first screen: a server, not local mode.
+  await page.getByRole("button", { name: /^Connecter à un serveur/ }).click();
   await page.getByRole("textbox", { name: "Adresse de l’instance" }).fill("belay.test");
   await page.getByRole("button", { name: "Continuer" }).click();
   await accept(page).click();

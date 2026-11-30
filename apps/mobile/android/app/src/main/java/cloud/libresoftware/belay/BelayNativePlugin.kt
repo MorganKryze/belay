@@ -15,12 +15,15 @@ class BelayNativePlugin : Plugin() {
     private val signIn by lazy { SignIn(this) }
     private val session by lazy { SessionNotifier(context) }
     private val healthBridge by lazy { HealthBridge(this) }
+    private val documentSave by lazy { DocumentSave(this) }
 
     override fun load() {
-        // The sign-in and Health Connect register their activity results here, while the activity
-        // is still being created: Android refuses a registration once it has started.
+        // The sign-in, Health Connect and the save picker register their activity results here,
+        // while the activity is still being created: Android refuses a registration once it has
+        // started.
         signIn.register()
         healthBridge.register()
+        documentSave.register()
         // The page scales its text by the font scale itself (theme-init.js), so the web view's
         // own zoom stays at 100 % and text grows once. Read here, before the bridge loads the page;
         // a change of the font scale restarts the activity, which reads it again.
@@ -60,6 +63,9 @@ class BelayNativePlugin : Plugin() {
 
     @PluginMethod
     fun health(call: PluginCall) = healthBridge.handle(call)
+
+    @PluginMethod
+    fun saveDocument(call: PluginCall) = documentSave.save(call)
 }
 
 // What the page reads as window.BelayText: the font scale and whether contrast is increased,

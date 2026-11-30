@@ -17,7 +17,9 @@ export function firstPullPending(s: {
   status: SyncStatus;
   sawSyncing: boolean; // this engine was seen "syncing" during this visit
   elapsed: number; // performance.now()
+  local?: boolean; // the device's own account: no server, so no first pull to wait for
 }): boolean {
+  if (s.local) return false;
   if (s.cursor === undefined) return true;
   if (s.cursor !== "0" || s.elapsed >= FIRST_PULL_CAP_MS) return false;
   if (s.status === "offline" || s.status === "expired" || s.status === "failed") return false;
@@ -51,6 +53,7 @@ export function useFirstPull(account: OpenAccount): boolean {
     status,
     sawSyncing: sawSyncing.has(engine),
     elapsed: performance.now(),
+    local: account.local === true,
   });
   // One timer re-renders at the cap when it is still ahead.
   useEffect(() => {

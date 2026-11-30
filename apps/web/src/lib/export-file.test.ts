@@ -4,15 +4,12 @@ import { seedId } from "@belay/shared/training/stored-program";
 import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answer } from "@/test/answer";
-import {
-  type AccountDb,
-  applyServer,
-  openAccountDb,
-  readExportRows,
-  readOutbox,
-  recordChanges,
-} from "@/sync/db";
-import { applyImport, buildExport, previewImport } from "./export-file";
+import { type AccountDb, applyServer, openAccountDb, readOutbox, recordChanges } from "@/sync/db";
+import { readExportRows } from "@/sync/db-export";
+import { applyImport, buildExport, previewImport, saveExport } from "./export-file";
+
+const saveDocument = vi.fn();
+vi.mock("@/native/plugin", () => ({ BelayNative: { saveDocument } }));
 
 const ORIGIN = "https://belay.example.org";
 const ME = "0199c3a2-0000-7000-8000-000000000001";
@@ -198,5 +195,35 @@ describe("previewing an import", () => {
     if (!preview.ok) return;
     expect(await applyImport(db, preview.changes)).toBe(1);
     expect((await readExportRows(db)).weights.map((w) => w.date)).toEqual(["2026-11-27"]);
+  });
+});
+
+describe("saving the file on Android", () => {
+  const file = { name: "Belay — tes données — 26 nov. 2026.json", text: "{}" };
+  afterEach(() => saveDocument.mockReset());
+
+  it("hands the picker the plain name and the text, once, and counts it once written", async () => {
+    saveDocument.mockResolvedValue({ saved: true });
+    expect(await saveExport(file, true)).toBe("saved");
+    expect(saveDocument).toHaveBeenCalledExactlyOnceWith({ ...file, mime: "application/json" });
+  });
+
+  it("a picker closed is no file saved", async () => {
+    saveDocument.mockResolvedValue({ saved: false });
+    expect(await saveExport(file, true)).toBe("cancelled");
+  });
+
+  it("a write the system refuses is no file saved and fails", async () => {
+    saveDocument.mockRejectedValue(new Error("write failed"));
+    await expect(saveExport(file, true)).rejects.toThrow("write failed");
+  });
+
+  it("a browser downloads it and never asks the plugin", async () => {
+    URL.createObjectURL = () => "blob:export";
+    URL.revokeObjectURL = () => {};
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    expect(await saveExport(file, false)).toBe("saved");
+    expect(click).toHaveBeenCalledOnce();
+    expect(saveDocument).not.toHaveBeenCalled();
   });
 });

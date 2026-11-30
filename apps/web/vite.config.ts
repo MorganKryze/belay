@@ -91,7 +91,26 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   // Lazy chunks get their own prefix so the bundle budget's index-*.js glob only ever matches
   // the entry: a shared chunk named after some index.js would otherwise be counted as initial.
-  build: { rolldownOptions: { output: { chunkFileNames: "assets/chunk-[name]-[hash].js" } } },
+  build: {
+    rolldownOptions: {
+      output: {
+        chunkFileNames: "assets/chunk-[name]-[hash].js",
+        // The stores' code (and the data file's reading of them), with the API calls and the
+        // consent the attach shares with the first screen, loaded with the startup as one
+        // chunk: imported both by the first screen and by the lazy attach, export and import, it
+        // would otherwise be split in many small startup chunks, each adding to what it loads.
+        codeSplitting: {
+          groups: [
+            {
+              name: "store",
+              test: /src\/(sync\/(db|db-export)|lib\/(api|consent))\.ts$/,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
+  },
   // 127.0.0.1, not localhost: on macOS Vite would bind IPv6 only and IPv4 browsers miss it.
   server: { host: "127.0.0.1", proxy: { "/api": backend, "/auth": backend, "/media": backend } },
   test: {

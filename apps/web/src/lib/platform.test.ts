@@ -4,7 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { postSync } from "@/sync/transport";
 import { fetchMe, logout } from "./api";
 import { checkAddress, probeInstance } from "@/native/address";
-import { apiFetch, isNative, nativePlatform, setNativeSession, writeInstance } from "./platform";
+import {
+  ATTACH_PATHS,
+  apiFetch,
+  attachFetch,
+  isNative,
+  nativePlatform,
+  setNativeSession,
+  writeInstance,
+} from "./platform";
 
 const ORIGIN = "https://belay.example.org";
 const asApp = () => vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
@@ -147,6 +155,74 @@ describe("in the app", () => {
     await expect(logout()).rejects.toThrow();
     expect(forget).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe("a local store", () => {
+  beforeEach(() => {
+    asApp();
+    writeInstance(ORIGIN);
+    localStorage.setItem("belay.localId", "local-1");
+  });
+
+  it("asks no route, an attach's flag passed to the general fetch included", async () => {
+    const loose = apiFetch as (...args: unknown[]) => Promise<Response>;
+    await expect(loose("/api/me", {}, { attaching: true })).rejects.toThrow("local mode");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sends no batch through the general sync while local, whatever option is passed", async () => {
+    const body: SyncRequest = { account: "a", cursor: "0", changes: [] };
+    const loose = postSync as (...args: unknown[]) => Promise<unknown>;
+    expect(await loose(body, { attaching: true })).toEqual({ kind: "offline" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("posts an attach's batch to the sync route only, with the token", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 500 }));
+    const { pullAccount } = await import("@/sync/attach");
+    const db = { get: async () => undefined, close: () => {} } as never;
+    await pullAccount(db, "a").catch(() => {});
+    expect(call().url).toBe(`${ORIGIN}/api/sync`);
+    expect(call().headers.get("Authorization")).toBe("Bearer tok-1");
+  });
+
+  it("lets an attach reach exactly the sync, identity, consent and sign-out routes", () => {
+    expect([...ATTACH_PATHS].sort()).toEqual([
+      "/api/consent",
+      "/api/me",
+      "/api/sync",
+      "/auth/logout",
+    ]);
+  });
+
+  it("ends the instance's session only with a POST", async () => {
+    await expect(attachFetch("/auth/logout", {})).rejects.toThrow("not an attach route");
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValue(Response.json({ redirectTo: "https://idp.example/logout" }));
+    await attachFetch("/auth/logout", { method: "POST" });
+    expect(call().url).toBe(`${ORIGIN}/auth/logout`);
+    expect(call().headers.get("Authorization")).toBe("Bearer tok-1");
+  });
+
+  it("refuses any other route an attach asks for, before any request", async () => {
+    const loose = attachFetch as (path: string, init?: RequestInit) => Promise<Response>;
+    for (const path of ["/api/me/delete", "/api/sync?x=1", "/api/instance", "//evil/api/me"])
+      await expect(loose(path, {})).rejects.toThrow("not an attach route");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("still refuses every route through the general fetch", async () => {
+    for (const path of [...ATTACH_PATHS, "/api/me/delete", "/api/instance"])
+      await expect(apiFetch(path, {})).rejects.toThrow("local mode");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reads the identity through the attach's fetch with the token", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+    await attachFetch("/api/me", {});
+    expect(call().url).toBe(`${ORIGIN}/api/me`);
+    expect(call().headers.get("Authorization")).toBe("Bearer tok-1");
   });
 });
 
