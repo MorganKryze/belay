@@ -13,6 +13,11 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ANNOTATION_LABEL_MAX, isAnnotationLabel } from "../packages/shared/src/body/annotations";
 import {
+  type ExportFile,
+  exportFileName,
+  readExportFile,
+} from "../packages/shared/src/sync/export/format";
+import {
   identifierHref,
   identifierLabel,
   shortAuthors,
@@ -474,7 +479,7 @@ const climbing = (over: Fields = {}) => ({
   cardioType: null,
   climbStyle: "boulder",
   climbRuns: 12,
-  climbGrade: "6a",
+  climbGrade: null,
   climbColor: null,
   at: AT,
   ...over,
@@ -4517,6 +4522,222 @@ function bodyFigure() {
   };
 }
 
+// The export file: files the web writes, every kind with written and unwritten fields, one per
+// source, which the core reads and writes back equal; and the file's name on several days.
+function exportVectors() {
+  const T = (m: number) => new Date(Date.UTC(2026, 10, 20, 7, m)).toISOString();
+  const id = (n: number) => `0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d${String(n).padStart(2, "0")}`;
+  const plan = [...START_A];
+  const full: ExportFile = {
+    format: "belay-export",
+    version: 1,
+    exportedAt: T(50),
+    app: { platform: "web", version: "1.4.0" },
+    source: { kind: "instance", origin: "https://belay.example", account: id(1) },
+    lastSync: T(49),
+    rows: {
+      weights: [
+        { date: "2026-11-19", weightKg: 80.4, at: T(1) },
+        { date: "2026-11-20", weightKg: null, at: T(2) },
+      ],
+      measures: [
+        {
+          date: "2026-11-20",
+          waistCm: 84.5,
+          waistAt: T(3),
+          neckCm: null,
+          neckAt: null,
+          hipCm: null,
+          hipAt: T(4),
+        },
+      ],
+      intake: [{ date: "2026-11-20", kcal: 2400, kcalAt: T(5), proteinG: null, proteinAt: null }],
+      supplements: [
+        {
+          id: id(2),
+          name: "Créatine",
+          nameAt: T(6),
+          kind: "creatine",
+          removed: false,
+          removedAt: null,
+        },
+      ],
+      supplementLogs: [{ supplementId: id(2), date: "2026-11-20", taken: true, at: T(7) }],
+      annotations: [
+        {
+          id: id(3),
+          date: "2026-11-18",
+          type: "deload",
+          label: null,
+          fieldsAt: T(8),
+          removed: true,
+          removedAt: T(9),
+        },
+      ],
+      steps: [{ date: "2026-11-20", steps: 8421, stepsAt: T(10) }],
+      activities: [
+        {
+          id: id(4),
+          date: "2026-11-19",
+          type: "climbing",
+          durationMin: 90,
+          cardioType: null,
+          climbStyle: "boulder",
+          climbRuns: 12,
+          climbGrade: null,
+          climbColor: null,
+          fieldsAt: T(11),
+          removed: false,
+          removedAt: null,
+        },
+      ],
+      workouts: [
+        {
+          id: id(5),
+          sessionCode: "A",
+          sessionId: null,
+          sessionName: "Poussée",
+          plan,
+          planAt: null,
+          startedAt: T(12),
+          startedAtAt: null,
+          endedAt: T(40),
+          endedAtAt: T(40),
+          note: "Bonne séance",
+          noteAt: T(41),
+          exerciseNotes: { "0": "Prise serrée" },
+          exerciseNotesAt: T(42),
+          removed: false,
+          removedAt: null,
+        },
+      ],
+      sets: [
+        {
+          id: id(6),
+          workoutId: id(5),
+          slotIndex: 0,
+          position: 3,
+          exerciseId: plan[0]!.exerciseId,
+          warmup: false,
+          weightKg: 62.5,
+          reps: 8,
+          seconds: null,
+          rir: 2,
+          doneAt: T(15),
+          fieldsAt: T(15),
+          removed: false,
+          removedAt: null,
+        },
+      ],
+      programs: [
+        {
+          id: id(7),
+          name: "Mon programme",
+          nameAt: T(20),
+          schedule: { mode: "fixed", days: [id(8), null, null, null, null, null, null] },
+          scheduleAt: T(21),
+          removed: false,
+          removedAt: null,
+        },
+      ],
+      programSessions: [
+        {
+          id: id(8),
+          name: "Haut",
+          nameAt: T(22),
+          programId: id(7),
+          position: 0,
+          placeAt: T(22),
+          removed: false,
+          removedAt: null,
+        },
+      ],
+      programSlots: [
+        {
+          id: id(9),
+          sessionId: id(8),
+          position: 0,
+          positionAt: null,
+          exerciseId: plan[0]!.exerciseId,
+          measure: null,
+          exerciseAt: T(23),
+          repRange: [6, 8],
+          repsAt: null,
+          sets: 4,
+          setsAt: T(24),
+          rirTarget: [1, 2],
+          rirAt: null,
+          restSec: 150,
+          restAt: null,
+          warmupSets: 2,
+          warmupsAt: null,
+          isMain: true,
+          mainAt: null,
+          groupKey: null,
+          groupAt: null,
+          rule: "no_climbing",
+          ruleAt: T(25),
+          removed: false,
+          removedAt: null,
+        },
+      ],
+      activeProgram: { programId: id(7), at: T(26) },
+      target: { minPct: 0.5, maxPct: 1, at: T(27) },
+      profile: {
+        formula: "male",
+        formulaAt: T(28),
+        birthYear: 1990,
+        birthYearAt: T(28),
+        heightCm: null,
+        heightAt: null,
+      },
+      efforts: [
+        { workoutId: id(5), floor: 4 },
+        { workoutId: id(6), floor: null },
+      ],
+    },
+  };
+  const empty: ExportFile = {
+    ...full,
+    app: { platform: "android", version: "1.4.0" },
+    source: { kind: "local", id: id(10) },
+    lastSync: null,
+    rows: {
+      weights: [],
+      measures: [],
+      intake: [],
+      supplements: [],
+      supplementLogs: [],
+      annotations: [],
+      steps: [],
+      activities: [],
+      workouts: [],
+      sets: [],
+      programs: [],
+      programSessions: [],
+      programSlots: [],
+      activeProgram: null,
+      target: null,
+      profile: null,
+    },
+  };
+  const files = { full, empty };
+  for (const [name, file] of Object.entries(files))
+    if (!readExportFile(JSON.stringify(file), "UTC", new Date(T(50))).ok)
+      throw new Error(
+        `the export vector ${name} is no valid file: ${JSON.stringify(readExportFile(JSON.stringify(file), "UTC", new Date(T(50))))}`,
+      );
+  // Noon in UTC: the same day in every time zone a test machine runs in.
+  const names = ["2026-01-05", "2026-05-14", "2026-06-02", "2026-07-30", "2026-09-09", "2026-11-26"]
+    .flatMap((day) => (["fr", "en"] as const).map((lang) => ({ day, lang })))
+    .map(({ day, lang }) => ({
+      at: `${day}T12:00:00.000Z`,
+      lang,
+      name: exportFileName(new Date(`${day}T12:00:00.000Z`), lang),
+    }));
+  return { files, names };
+}
+
 const rules = rulesVectors();
 const tools = toolVectors();
 const files = [
@@ -4540,6 +4761,7 @@ const files = [
     data: { ...scheduleVectors(), ...readVectors() },
   },
   { path: core("Tests/BelayCoreTests/Vectors/body.json"), data: bodyVectors() },
+  { path: core("Tests/BelayCoreTests/Vectors/export.json"), data: exportVectors() },
   { path: core("Sources/BelayCore/Resources/seed.json"), data: SEED },
   { path: core("Sources/BelayCore/Resources/science.json"), data: scienceCatalogue() },
   { path: core("Sources/BelayCore/Resources/figure.json"), data: bodyFigure() },

@@ -1,0 +1,432 @@
+{
+  "files": {
+    "full": {
+      "format": "belay-export",
+      "version": 1,
+      "exportedAt": "2026-11-20T07:50:00.000Z",
+      "app": {
+        "platform": "web",
+        "version": "1.4.0"
+      },
+      "source": {
+        "kind": "instance",
+        "origin": "https://belay.example",
+        "account": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d01"
+      },
+      "lastSync": "2026-11-20T07:49:00.000Z",
+      "rows": {
+        "weights": [
+          {
+            "date": "2026-11-19",
+            "weightKg": 80.4,
+            "at": "2026-11-20T07:01:00.000Z"
+          },
+          {
+            "date": "2026-11-20",
+            "weightKg": null,
+            "at": "2026-11-20T07:02:00.000Z"
+          }
+        ],
+        "measures": [
+          {
+            "date": "2026-11-20",
+            "waistCm": 84.5,
+            "waistAt": "2026-11-20T07:03:00.000Z",
+            "neckCm": null,
+            "neckAt": null,
+            "hipCm": null,
+            "hipAt": "2026-11-20T07:04:00.000Z"
+          }
+        ],
+        "intake": [
+          {
+            "date": "2026-11-20",
+            "kcal": 2400,
+            "kcalAt": "2026-11-20T07:05:00.000Z",
+            "proteinG": null,
+            "proteinAt": null
+          }
+        ],
+        "supplements": [
+          {
+            "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d02",
+            "name": "Créatine",
+            "nameAt": "2026-11-20T07:06:00.000Z",
+            "kind": "creatine",
+            "removed": false,
+            "removedAt": null
+          }
+        ],
+        "supplementLogs": [
+          {
+            "supplementId": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d02",
+            "date": "2026-11-20",
+            "taken": true,
+            "at": "2026-11-20T07:07:00.000Z"
+          }
+        ],
+        "annotations": [
+          {
+            "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d03",
+            "date": "2026-11-18",
+            "type": "deload",
+            "label": null,
+            "fieldsAt": "2026-11-20T07:08:00.000Z",
+            "removed": true,
+            "removedAt": "2026-11-20T07:09:00.000Z"
+          }
+        ],
+        "steps": [
+          {
+            "date": "2026-11-20",
+            "steps": 8421,
+            "stepsAt": "2026-11-20T07:10:00.000Z"
+          }
+        ],
+        "activities": [
+          {
+            "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d04",
+            "date": "2026-11-19",
+            "type": "climbing",
+            "durationMin": 90,
+            "cardioType": null,
+            "climbStyle": "boulder",
+            "climbRuns": 12,
+            "climbGrade": null,
+            "climbColor": null,
+            "fieldsAt": "2026-11-20T07:11:00.000Z",
+            "removed": false,
+            "removedAt": null
+          }
+        ],
+        "workouts": [
+          {
+            "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d05",
+            "sessionCode": "A",
+            "sessionId": null,
+            "sessionName": "Poussée",
+            "plan": [
+              {
+                "exerciseId": "ds:0025",
+                "sets": 4,
+                "repRange": [
+                  6,
+                  8
+                ],
+                "rirTarget": [
+                  1,
+                  2
+                ],
+                "restSec": 150,
+                "warmupSets": 2,
+                "isMain": true,
+                "groupKey": null
+              },
+              {
+                "exerciseId": "ds:0405",
+                "sets": 3,
+                "repRange": [
+                  8,
+                  10
+                ],
+                "rirTarget": [
+                  1,
+                  2
+                ],
+                "restSec": 120,
+                "warmupSets": 1,
+                "isMain": true,
+                "groupKey": null
+              },
+              {
+                "exerciseId": "ds:0739",
+                "sets": 3,
+                "repRange": [
+                  10,
+                  12
+                ],
+                "rirTarget": [
+                  1,
+                  2
+                ],
+                "restSec": 120,
+                "warmupSets": 2,
+                "isMain": true,
+                "groupKey": null
+              },
+              {
+                "exerciseId": "ds:0334",
+                "sets": 3,
+                "repRange": [
+                  12,
+                  20
+                ],
+                "rirTarget": [
+                  0,
+                  1
+                ],
+                "restSec": 0,
+                "warmupSets": 0,
+                "isMain": false,
+                "groupKey": "4"
+              },
+              {
+                "exerciseId": "ds:0201",
+                "sets": 3,
+                "repRange": [
+                  10,
+                  15
+                ],
+                "rirTarget": [
+                  0,
+                  1
+                ],
+                "restSec": 0,
+                "warmupSets": 0,
+                "isMain": false,
+                "groupKey": "4"
+              },
+              {
+                "exerciseId": "ds:0605",
+                "sets": 3,
+                "repRange": [
+                  10,
+                  15
+                ],
+                "rirTarget": [
+                  0,
+                  1
+                ],
+                "restSec": 75,
+                "warmupSets": 0,
+                "isMain": false,
+                "groupKey": "4"
+              }
+            ],
+            "planAt": null,
+            "startedAt": "2026-11-20T07:12:00.000Z",
+            "startedAtAt": null,
+            "endedAt": "2026-11-20T07:40:00.000Z",
+            "endedAtAt": "2026-11-20T07:40:00.000Z",
+            "note": "Bonne séance",
+            "noteAt": "2026-11-20T07:41:00.000Z",
+            "exerciseNotes": {
+              "0": "Prise serrée"
+            },
+            "exerciseNotesAt": "2026-11-20T07:42:00.000Z",
+            "removed": false,
+            "removedAt": null
+          }
+        ],
+        "sets": [
+          {
+            "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d06",
+            "workoutId": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d05",
+            "slotIndex": 0,
+            "position": 3,
+            "exerciseId": "ds:0025",
+            "warmup": false,
+            "weightKg": 62.5,
+            "reps": 8,
+            "seconds": null,
+            "rir": 2,
+            "doneAt": "2026-11-20T07:15:00.000Z",
+            "fieldsAt": "2026-11-20T07:15:00.000Z",
+            "removed": false,
+            "removedAt": null
+          }
+        ],
+        "programs": [
+          {
+            "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d07",
+            "name": "Mon programme",
+            "nameAt": "2026-11-20T07:20:00.000Z",
+            "schedule": {
+              "mode": "fixed",
+              "days": [
+                "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d08",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ]
+            },
+            "scheduleAt": "2026-11-20T07:21:00.000Z",
+            "removed": false,
+            "removedAt": null
+          }
+        ],
+        "programSessions": [
+          {
+            "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d08",
+            "name": "Haut",
+            "nameAt": "2026-11-20T07:22:00.000Z",
+            "programId": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d07",
+            "position": 0,
+            "placeAt": "2026-11-20T07:22:00.000Z",
+            "removed": false,
+            "removedAt": null
+          }
+        ],
+        "programSlots": [
+          {
+            "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d09",
+            "sessionId": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d08",
+            "position": 0,
+            "positionAt": null,
+            "exerciseId": "ds:0025",
+            "measure": null,
+            "exerciseAt": "2026-11-20T07:23:00.000Z",
+            "repRange": [
+              6,
+              8
+            ],
+            "repsAt": null,
+            "sets": 4,
+            "setsAt": "2026-11-20T07:24:00.000Z",
+            "rirTarget": [
+              1,
+              2
+            ],
+            "rirAt": null,
+            "restSec": 150,
+            "restAt": null,
+            "warmupSets": 2,
+            "warmupsAt": null,
+            "isMain": true,
+            "mainAt": null,
+            "groupKey": null,
+            "groupAt": null,
+            "rule": "no_climbing",
+            "ruleAt": "2026-11-20T07:25:00.000Z",
+            "removed": false,
+            "removedAt": null
+          }
+        ],
+        "activeProgram": {
+          "programId": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d07",
+          "at": "2026-11-20T07:26:00.000Z"
+        },
+        "target": {
+          "minPct": 0.5,
+          "maxPct": 1,
+          "at": "2026-11-20T07:27:00.000Z"
+        },
+        "profile": {
+          "formula": "male",
+          "formulaAt": "2026-11-20T07:28:00.000Z",
+          "birthYear": 1990,
+          "birthYearAt": "2026-11-20T07:28:00.000Z",
+          "heightCm": null,
+          "heightAt": null
+        },
+        "efforts": [
+          {
+            "workoutId": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d05",
+            "floor": 4
+          },
+          {
+            "workoutId": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d06",
+            "floor": null
+          }
+        ]
+      }
+    },
+    "empty": {
+      "format": "belay-export",
+      "version": 1,
+      "exportedAt": "2026-11-20T07:50:00.000Z",
+      "app": {
+        "platform": "android",
+        "version": "1.4.0"
+      },
+      "source": {
+        "kind": "local",
+        "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d10"
+      },
+      "lastSync": null,
+      "rows": {
+        "weights": [],
+        "measures": [],
+        "intake": [],
+        "supplements": [],
+        "supplementLogs": [],
+        "annotations": [],
+        "steps": [],
+        "activities": [],
+        "workouts": [],
+        "sets": [],
+        "programs": [],
+        "programSessions": [],
+        "programSlots": [],
+        "activeProgram": null,
+        "target": null,
+        "profile": null
+      }
+    }
+  },
+  "names": [
+    {
+      "at": "2026-01-05T12:00:00.000Z",
+      "lang": "fr",
+      "name": "Belay — tes données — 5 janv. 2026.json"
+    },
+    {
+      "at": "2026-01-05T12:00:00.000Z",
+      "lang": "en",
+      "name": "Belay — your data — 5 Jan 2026.json"
+    },
+    {
+      "at": "2026-05-14T12:00:00.000Z",
+      "lang": "fr",
+      "name": "Belay — tes données — 14 mai 2026.json"
+    },
+    {
+      "at": "2026-05-14T12:00:00.000Z",
+      "lang": "en",
+      "name": "Belay — your data — 14 May 2026.json"
+    },
+    {
+      "at": "2026-06-02T12:00:00.000Z",
+      "lang": "fr",
+      "name": "Belay — tes données — 2 juin 2026.json"
+    },
+    {
+      "at": "2026-06-02T12:00:00.000Z",
+      "lang": "en",
+      "name": "Belay — your data — 2 Jun 2026.json"
+    },
+    {
+      "at": "2026-07-30T12:00:00.000Z",
+      "lang": "fr",
+      "name": "Belay — tes données — 30 juil. 2026.json"
+    },
+    {
+      "at": "2026-07-30T12:00:00.000Z",
+      "lang": "en",
+      "name": "Belay — your data — 30 Jul 2026.json"
+    },
+    {
+      "at": "2026-09-09T12:00:00.000Z",
+      "lang": "fr",
+      "name": "Belay — tes données — 9 sept. 2026.json"
+    },
+    {
+      "at": "2026-09-09T12:00:00.000Z",
+      "lang": "en",
+      "name": "Belay — your data — 9 Sept 2026.json"
+    },
+    {
+      "at": "2026-11-26T12:00:00.000Z",
+      "lang": "fr",
+      "name": "Belay — tes données — 26 nov. 2026.json"
+    },
+    {
+      "at": "2026-11-26T12:00:00.000Z",
+      "lang": "en",
+      "name": "Belay — your data — 26 Nov 2026.json"
+    }
+  ]
+}

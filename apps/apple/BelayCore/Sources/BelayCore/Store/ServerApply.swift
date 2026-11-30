@@ -23,7 +23,7 @@ extension AccountStore {
   /// takes back what they showed, takes the server's rows, then puts back on top the changes
   /// queued meanwhile unless the server holds a later write, and keeps the cursor. Kinds the
   /// store does not keep are not even read.
-  public func applyServer(sent: [OutboxEntry], response: SyncResponse) throws {
+  public func applyServer(sent: [OutboxEntry], response: SyncResponse, now: Date = Date()) throws {
     try writer.write { db in
       for entry in sent {
         try db.execute(sql: "DELETE FROM outbox WHERE id = ?", arguments: [entry.id])
@@ -86,6 +86,13 @@ extension AccountStore {
       try db.execute(
         sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('cursor', ?)",
         arguments: [response.cursor])
+      // Nothing more to pull and nothing left to send: the store holds what the server holds, as
+      // of now. The export says how fresh it is from this.
+      if !response.hasMore, try Self.queued(db) == 0 {
+        try db.execute(
+          sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('lastSync', ?)",
+          arguments: [ISO8601DateFormatter.withMilliseconds.string(from: now)])
+      }
     }
   }
 
