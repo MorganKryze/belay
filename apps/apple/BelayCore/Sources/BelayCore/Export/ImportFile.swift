@@ -41,10 +41,11 @@ private let rowKinds: [(name: String, single: Bool, fits: @Sendable (JSONValue) 
 
 /// Whether a row's fields hold the forms the schema checks beyond their JSON type, as Zod checks
 /// them, so a field that gives no change is refused here as there: every time written, as UTC
-/// with a `Z`.
-private func isFormatted(_ value: JSONValue) -> Bool {
+/// with a `Z`; every word of a list, one of its words (a word this version reads as `unknown`
+/// is no word of a file's).
+private func isFormatted(_ kind: String, _ value: JSONValue) -> Bool {
   guard case .object(let row) = value else { return false }
-  return row.allSatisfy { key, field in
+  let times = row.allSatisfy { key, field in
     guard key == "at" || key.hasSuffix("At") else { return true }
     switch field {
     case .null: return true
@@ -52,7 +53,33 @@ private func isFormatted(_ value: JSONValue) -> Bool {
     default: return false
     }
   }
+  let words = (rowWords[kind] ?? [:]).allSatisfy { key, list in
+    switch row[key] {
+    case .string(let word)?: return list.contains(word)
+    case .null?: return list.contains(nil)
+    default: return true
+    }
+  }
+  var schedule = true
+  if kind == "programs", case .object(let s)? = row["schedule"],
+    case .string(let mode)? = s["mode"]
+  {
+    schedule = ["rotation", "fixed"].contains(mode)
+  }
+  return times && words && schedule
 }
+
+/// The lists the schema closes, by row kind and key; nil: the key may be null.
+private let rowWords: [String: [String: [String?]]] = [
+  "profile": ["formula": [nil, "female", "male"]],
+  "supplements": ["kind": ["creatine", "other"]],
+  "annotations": ["type": ["deload", "diet_break", "note"]],
+  "activities": [
+    "type": Bounds.activityKinds, "cardioType": [nil] + Bounds.cardioTypes,
+    "climbStyle": [nil] + Bounds.climbStyles, "climbColor": [nil] + Bounds.climbColors,
+  ],
+  "programSlots": ["measure": [nil, "seconds"], "rule": [nil, "no_climbing"]],
+]
 
 /// A day as Zod's `iso.date` takes it: a real calendar day, years 0000 to 9999.
 private let schemaDay =
@@ -109,12 +136,12 @@ extension ExportFile {
       let fitting: Bool
       switch value {
       case .array(let list) where !kind.single:
-        if let row = list.first(where: { !kind.fits($0) || !isFormatted($0) }) {
+        if let row = list.first(where: { !kind.fits($0) || !isFormatted(kind.name, $0) }) {
           return .refused(kind: kind.name, date: dayOf(rows, row, timeZone))
         }
         fitting = true
       case .null: fitting = kind.single && rows[kind.name] != nil
-      default: fitting = kind.single && kind.fits(value) && isFormatted(value)
+      default: fitting = kind.single && kind.fits(value) && isFormatted(kind.name, value)
       }
       if !fitting { return .refused(kind: kind.name, date: dayOf(rows, value, timeZone)) }
     }
@@ -384,7 +411,8 @@ private func changeObjects(_ rows: Object, exportedAt: String) -> [Object] {
       "sessionId", "position", "rule", "exerciseId", "sets", "repRange", "rirTarget", "restSec",
       "warmupSets", "isMain", "groupKey",
     ] { create[key] = v(r, key) }
-    if measure == s("seconds") { create["measure"] = measure }
+    // Any measure written travels, so the contract checks it.
+    if measure != .null { create["measure"] = measure }
     out.append(create)
     func slot(_ name: String, _ time: String, _ rest: Object) {
       field(r[time]) {

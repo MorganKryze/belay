@@ -5406,6 +5406,8 @@ function exportVectors() {
   const [weight] = full.rows.weights;
   const [set] = full.rows.sets;
   const [workout] = full.rows.workouts;
+  const [slot] = full.rows.programSlots;
+  const [supplement] = full.rows.supplements;
   // A key left out, as JSON writes `undefined`.
   const noWeights = { ...full.rows, weights: undefined };
   const noTime = { ...full, exportedAt: undefined };
@@ -5435,6 +5437,14 @@ function exportVectors() {
     "a weight at no time that reads": withRows({ weights: [{ ...weight, at: "zzz" }] }),
     "a weight at a time with an offset": withRows({
       weights: [{ ...weight, at: "2026-11-20T08:30:00+05:00" }],
+    }),
+    "a slot of an unknown measure": withRows({
+      programSlots: [
+        { ...slot, measure: "minutes", exerciseAt: null, repsAt: null, warmupsAt: null },
+      ],
+    }),
+    "a supplement of an unknown kind": withRows({
+      supplements: [{ ...supplement, kind: "potion" }],
     }),
     "a session started at no time": withRows({ workouts: [{ ...workout, startedAt: "garbage" }] }),
   };
