@@ -12,13 +12,7 @@ struct DataSection: View {
     @Binding var picking: Bool
     @Binding var picked: PickedImport?
     @Binding var result: Text?
-    @Binding var reopen: Bool
-    /// Set once the preview sheet has left and the picker should come back.
-    @Binding var again: Bool
     @State private var sessionOpen = false
-    #if DEBUG
-    @State private var givenPicks = 0
-    #endif
 
     var body: some View {
         Section {
@@ -48,31 +42,12 @@ struct DataSection: View {
         .alert(Text("Termine ou supprime ta séance en cours d’abord.", tableName: "Account"), isPresented: $sessionOpen) {
             Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }
         }
-        .onChange(of: again) {
-            if again {
-                again = false
-                choose()
-            }
-        }
     }
 
     /// The document picker, once no séance is open.
     private func choose() {
-        result = nil
         if account.hasOpenSession { return sessionOpen = true }
-        #if DEBUG
-        // A UI test stands a file for what the picker would give; several, comma-separated, one
-        // per pick in order.
-        if let given = UserDefaults.standard.string(forKey: "BelayImport") {
-            let files = given.split(separator: ",")
-            if let file = files.isEmpty ? nil : files[min(givenPicks, files.count - 1)], let data = Data(base64Encoded: String(file)) {
-                givenPicks += 1
-                picked = PickedImport.read(data, name: "belay-2026-11-20.json", account: account)
-                return
-            }
-        }
-        #endif
-        picking = true
+        ImportPick.start(account: account, picking: $picking, picked: $picked, result: $result)
     }
 
     /// What an import wrote: its entries, its efforts, either alone when the other is none.
@@ -284,14 +259,38 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
+/// Starts a pick: the document picker, or in a UI test the next file it stands for.
+@MainActor enum ImportPick {
+    #if DEBUG
+    private static var given = 0
+    #endif
+
+    static func start(account: AccountModel, picking: Binding<Bool>, picked: Binding<PickedImport?>, result: Binding<Text?>) {
+        result.wrappedValue = nil
+        #if DEBUG
+        // A UI test stands a file for what the picker would give; several, comma-separated, one
+        // per pick in order.
+        if let files = UserDefaults.standard.string(forKey: "BelayImport")?.split(separator: ","), !files.isEmpty,
+           let data = Data(base64Encoded: String(files[min(given, files.count - 1)])) {
+            given += 1
+            picked.wrappedValue = PickedImport.read(data, name: "belay-2026-11-20.json", account: account)
+            return
+        }
+        #endif
+        picking.wrappedValue = true
+    }
+}
+
 /// The import's picker and preview sheet, held by the list that holds the Données row.
 private struct DataImportPresenter: ViewModifier {
     let account: AccountModel
     @Binding var picking: Bool
     @Binding var picked: PickedImport?
     @Binding var result: Text?
-    @Binding var reopen: Bool
-    @Binding var again: Bool
+    /// « Choisir un autre fichier » was tapped: the picker comes back once the sheet has left.
+    @State private var reopen = false
+    /// The file is being written: « Importer » takes no second tap.
+    @State private var writing = false
 
     private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "import")
 
@@ -321,12 +320,16 @@ private struct DataImportPresenter: ViewModifier {
                 }
             }
             .sheet(item: $picked, onDismiss: {
-                if reopen {
-                    reopen = false
-                    again = true
+                writing = false
+                guard reopen else { return }
+                reopen = false
+                if account.hasOpenSession {
+                    result = Text("Termine ou supprime ta séance en cours d’abord.", tableName: "Account")
+                } else {
+                    ImportPick.start(account: account, picking: $picking, picked: $picked, result: $result)
                 }
             }) { picked in
-                ImportView(picked: picked, importNow: write) {
+                ImportView(picked: picked, writing: writing, importNow: write) {
                     reopen = true
                     self.picked = nil
                 }
@@ -334,6 +337,8 @@ private struct DataImportPresenter: ViewModifier {
     }
 
     private func write(_ file: ExportFile) {
+        guard !writing else { return }
+        writing = true
         do {
             guard let imported = try account.importFile(file) else {
                 result = Text("Import impossible\u{202F}: rien n’a été écrit. Réessaie.", tableName: "Reglages")
@@ -353,9 +358,8 @@ extension View {
     /// « Importer tes données »'s picker and preview sheet, from the list that holds its row.
     func dataImport(
         account: AccountModel, picking: Binding<Bool>, picked: Binding<PickedImport?>,
-        result: Binding<Text?>, reopen: Binding<Bool>, again: Binding<Bool>
+        result: Binding<Text?>
     ) -> some View {
-        modifier(DataImportPresenter(
-            account: account, picking: picking, picked: picked, result: result, reopen: reopen, again: again))
+        modifier(DataImportPresenter(account: account, picking: picking, picked: picked, result: result))
     }
 }

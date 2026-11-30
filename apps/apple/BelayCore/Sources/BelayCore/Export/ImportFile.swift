@@ -520,19 +520,23 @@ private struct DryRun: Error {}
 
 extension AccountStore {
   /// A read file, written whole or not at all: its changes, then its efforts.
-  public func importFile(_ file: ExportFile, dry: Bool = false) throws -> Imported {
+  public func importFile(
+    _ file: ExportFile, dry: Bool = false, merged: ((Database) throws -> Void)? = nil
+  ) throws -> Imported {
     try importChanges(
       changesFromRows(file.rows, exportedAt: file.exportedAt), efforts: file.rows.efforts ?? [],
-      dry: dry)
+      dry: dry, merged: merged)
   }
 
   /// An import or an attach: changes that carry their own times. In one write, all or none; each
   /// goes through the same merge as a local write, but only where it is later than what this store
   /// holds, so an older file never replaces a later value and a second import queues nothing. A
   /// start keeps the name it was saved with. An effort goes only to a session held here that has
-  /// none, and never replaces one. With `dry`, nothing is kept: the preview's counts.
+  /// none, and never replaces one. With `dry`, nothing is kept: the preview's counts. `merged`
+  /// reads the store as the merge left it, before a dry run rolls it back.
   public func importChanges(
-    _ changes: [Change], efforts: [ExportFile.Effort] = [], dry: Bool = false
+    _ changes: [Change], efforts: [ExportFile.Effort] = [], dry: Bool = false,
+    merged: ((Database) throws -> Void)? = nil
   ) throws -> Imported {
     try Self.checkImport(changes)
     var counts = Imported()
@@ -555,6 +559,7 @@ extension AccountStore {
         }
         counts.entries = entries.count
         counts.efforts = try Self.fillEfforts(db, efforts)
+        try merged?(db)
         if dry { throw DryRun() }
       }
     } catch is DryRun {}

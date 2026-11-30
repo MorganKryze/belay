@@ -118,7 +118,7 @@ struct OverlapList: View {
     /// « Pesée du 18 novembre 2026 » for a value of a day, the kind alone for a row with an id.
     static func name(_ value: ImportOverlap) -> Text {
         let what = kindName(value.kind)
-        guard let day = BodyText.date(value.key) else { return Text(verbatim: what) }
+        guard let day = value.day.flatMap(BodyText.date) else { return Text(verbatim: what) }
         return Text("\(what) du \(ImportView.longDate(day))", tableName: "Reglages")
     }
 

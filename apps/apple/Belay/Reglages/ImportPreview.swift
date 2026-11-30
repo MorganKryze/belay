@@ -18,6 +18,8 @@ struct PickedImport: Identifiable {
 /// would leave out. Nothing is written until « Importer ».
 struct ImportView: View {
     let picked: PickedImport
+    /// The file is being written: the button takes no second tap.
+    let writing: Bool
     let importNow: (ExportFile) -> Void
     let chooseAnother: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -171,6 +173,7 @@ struct ImportView: View {
                 Text("Importer", tableName: "Reglages").frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
+            .disabled(writing)
             .padding()
             .accessibilityIdentifier("import-confirm")
         case .refused:

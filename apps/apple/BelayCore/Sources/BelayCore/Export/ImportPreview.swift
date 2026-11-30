@@ -39,6 +39,11 @@ public struct ImportOverlap: Sendable, Equatable {
   public var field: String
   /// The file's value is the later one and replaces this phone's; otherwise this phone's stays.
   public var keepsFile: Bool
+
+  /// The key when it is a day (`YYYY-MM-DD`) and nothing else: an id is never named as a date.
+  public var day: String? {
+    key.wholeMatch(of: /\d{4}-\d{2}-\d{2}/) == nil ? nil : key
+  }
 }
 
 /// Everything the import screen shows before anything is written.
@@ -57,7 +62,8 @@ extension AccountStore {
   /// The web's `previewImport`: the import run and rolled back, then the file compared with what
   /// this store holds. `here` is where this phone's own export would say it comes from.
   public func previewImport(_ file: ExportFile, here: ExportFile.Source?) throws -> ImportPreview {
-    let imported = try importFile(file, dry: true)
+    var after: ExportFile.Rows?
+    let imported = try importFile(file, dry: true) { after = try Self.exportRows($0) }
     let current = try writer.read(Self.exportRows)
     var other = false
     if case .instance(let origin, let account) = file.source,
@@ -67,7 +73,7 @@ extension AccountStore {
     }
     return ImportPreview(
       counts: ImportCounts(file.rows), held: ImportCounts(Self.present(in: current, file.rows)),
-      overlap: try Self.overlap(current, file.rows), otherAccount: other, imported: imported)
+      overlap: try Self.overlap(current, file.rows, after: after ?? current), otherAccount: other, imported: imported)
   }
 
   /// The file's rows whose key this store already holds, whatever their contents.
@@ -90,14 +96,21 @@ extension AccountStore {
   }
 
   /// The web's `overlapCount`: per kind and key, each value field whose contents differ, a field
-  /// written under no time (null) left out, write times never counted as values.
-  static func overlap(_ here: ExportFile.Rows, _ file: ExportFile.Rows) throws -> [ImportOverlap] {
+  /// written under no time (null) left out, write times never counted as values. Which side is
+  /// kept is read from `after`, the store as the import's merge leaves it, so a value the merge
+  /// refuses however recent (a slot's range for another measure) says this phone's stays.
+  static func overlap(
+    _ here: ExportFile.Rows, _ file: ExportFile.Rows, after: ExportFile.Rows
+  ) throws -> [ImportOverlap] {
     let mine = try Self.object(here)
     let theirs = try Self.object(file)
+    let merged = try Self.object(after)
     var values: [ImportOverlap] = []
     for kind in ExportFile.Rows.kindOrder {
       let ours = Dictionary(
         Self.list(mine[kind]).map { (Self.key(kind, $0), $0) }, uniquingKeysWith: { a, _ in a })
+      let kept = Dictionary(
+        Self.list(merged[kind]).map { (Self.key(kind, $0), $0) }, uniquingKeysWith: { a, _ in a })
       for row in Self.list(theirs[kind]) {
         let key = Self.key(kind, row)
         guard let held = ours[key] else { continue }
@@ -105,10 +118,7 @@ extension AccountStore {
           let time = Self.timeKey(row, field)
           if let time, row[time] is NSNull { continue }
           if try Self.canonical(held[field]) != Self.canonical(row[field]) {
-            // As the merge decides: strictly later wins, a tie keeps what is stored.
-            let theirs = time.flatMap { row[$0] as? String }
-            let ours = time.flatMap { held[$0] as? String }
-            let keepsFile = theirs.map { isNewer($0, ours) } ?? false
+            let keepsFile = try Self.canonical(kept[key]?[field]) == Self.canonical(row[field])
             values.append(ImportOverlap(kind: kind, key: key, field: field, keepsFile: keepsFile))
           }
         }

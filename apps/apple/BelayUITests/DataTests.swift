@@ -144,6 +144,26 @@ final class DataTests: XCTestCase {
         XCTAssertTrue(element(app, "import-choose-another").exists)
     }
 
+    /// « Choisir un autre fichier » brings the picker back, and the next file previews.
+    func testChooseAnotherFileReopensThePicker() {
+        let app = openImport("local", file: Self.file(weights: Self.refusedWeight) + "," + Self.file(weights: Self.twoWeights))
+        let another = element(app, "import-choose-another")
+        XCTAssertTrue(another.waitForExistence(timeout: 5), "a refused file offers another pick")
+        another.tap()
+        XCTAssertTrue(element(app, "import-confirm").waitForExistence(timeout: 5), "the next file is previewed")
+    }
+
+    /// Two quick taps on « Importer » write the file once.
+    func testADoubleTapOnImporterWritesOnce() {
+        let app = openImport("local", file: Self.file(weights: Self.twoWeights))
+        let confirm = element(app, "import-confirm")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.doubleTap()
+        XCTAssertTrue(
+            element(app, "import-result").waitFor(NSPredicate(format: "label CONTAINS %@", "2 saisies importées"), timeout: 5),
+            "the first write is the one reported")
+    }
+
     /// The day a refused row names is the file's day, whatever this phone's zone.
     func testARefusedRowNamesItsDayFarEastOfGreenwich() {
         let app = openImport("local", file: Self.file(weights: Self.refusedWeight), zone: "Pacific/Auckland")

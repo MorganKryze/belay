@@ -26,8 +26,6 @@ struct ReglagesView: View {
     @State private var importPicking = false
     @State private var importPicked: PickedImport?
     @State private var importResult: Text?
-    @State private var importReopen = false
-    @State private var importAgain = false
     /// « Exporter d’abord » from the local erase confirmation, presented from the list too.
     @State private var exportingFirst = false
 
@@ -74,8 +72,7 @@ struct ReglagesView: View {
             }
             ReportProblemSection(asking: $reporting)
             DataSection(
-                account: account, picking: $importPicking, picked: $importPicked, result: $importResult,
-                reopen: $importReopen, again: $importAgain)
+                account: account, picking: $importPicking, picked: $importPicked, result: $importResult)
             // Local mode sends nothing: no sign-out, no count of what waits; its own Compte instead.
             if account.isLocal {
                 LocalAccountSection(account: account, exporting: $exportingFirst)
@@ -87,8 +84,7 @@ struct ReglagesView: View {
         .background { Wall() }
         .sheet(isPresented: $reporting) { ReportSheet(account: account) }
         .dataImport(
-            account: account, picking: $importPicking, picked: $importPicked, result: $importResult,
-            reopen: $importReopen, again: $importAgain)
+            account: account, picking: $importPicking, picked: $importPicked, result: $importResult)
         .sheet(isPresented: $exportingFirst) { NavigationStack { ExportView(account: account) } }
         .navigationTitle("Réglages")
         .largeTitleOnly()

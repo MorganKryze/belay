@@ -62,6 +62,31 @@ private func vectorFile(_ name: String) throws -> ExportFile {
     #expect(earlier?.keepsFile == false)
   }
 
+  @Test func aValueTheMergeRefusesKeepsThisPhones() throws {
+    var file = try vectorFile("full")
+    _ = try store.importFile(file)
+    let timed = try #require(file.rows.programSlots.firstIndex { $0.measure == .seconds })
+    // A later rep range written for counted reps on a slot this phone holds as timed: the merge
+    // refuses it, so this phone's range stays.
+    file.rows.programSlots[timed].measure = nil
+    file.rows.programSlots[timed].repRange = [5, 6]
+    file.rows.programSlots[timed].repsAt = "2099-01-01T00:00:00.000Z"
+    let preview = try store.previewImport(file, here: here)
+    let reps = try #require(preview.overlap.first { $0.kind == "programSlots" && $0.field == "repRange" })
+    #expect(preview.imported.refused == 1)
+    #expect(!reps.keepsFile)
+  }
+
+  @Test func onlyADayKeyNamesADay() {
+    func day(_ key: String) -> String? {
+      ImportOverlap(kind: "weights", key: key, field: "weightKg", keepsFile: false).day
+    }
+    #expect(day("2026-11-18") == "2026-11-18")
+    #expect(day("0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d09") == nil, "an id is never a date")
+    #expect(day("2026-11-18-extra") == nil)
+    #expect(day("0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d09/2026-11-18") == nil)
+  }
+
   @Test func anotherAccountOfThisInstanceIsSaid() throws {
     var file = try vectorFile("full")
     file.source = .instance(origin: "https://belay.example", account: "u2")
