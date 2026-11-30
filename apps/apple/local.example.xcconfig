@@ -1,3 +1,6 @@
 // Copy this file to local.xcconfig (ignored by git) and set your own team.
 // Find the team id in Xcode, Settings, Accounts, or on developer.apple.com.
 DEVELOPMENT_TEAM = ABCDE12345
+// Optional: the address a report by mail goes to in local mode, with no instance to name one.
+// Left unset, « Signaler un problème » offers GitHub only.
+BELAY_SUPPORT_ADDRESS =

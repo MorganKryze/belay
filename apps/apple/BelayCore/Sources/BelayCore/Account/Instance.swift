@@ -191,6 +191,22 @@ public struct Instance: Sendable, Equatable {
     return .success((answer.origin, version))
   }
 
+  /// The privacy notice `instance` asks consent to, read before any sign-in: the answer is public.
+  /// Nil when the instance was not reached or serves no notice.
+  public static func notice(at instance: Instance, using client: HTTPClient) async -> Notice? {
+    var request = URLRequest(url: instance.url("api/instance"))
+    request.timeoutInterval = checkTimeout
+    struct Answer: Decodable {
+      let app: String
+      let consentVersion: Int
+      let privacy: Privacy
+    }
+    guard let (data, response) = try? await client.send(request), response.statusCode == 200,
+      let answer = try? JSONDecoder().decode(Answer.self, from: data), answer.app == "belay"
+    else { return nil }
+    return Notice(version: answer.consentVersion, privacy: answer.privacy)
+  }
+
   /// The errors that mean this phone is offline, rather than the server out of reach.
   private static let offline: Set<URLError.Code> = [
     .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff,

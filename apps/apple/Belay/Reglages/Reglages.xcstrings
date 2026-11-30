@@ -1281,6 +1281,136 @@
           }
         }
       }
+    },
+    "Signaler un problème": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report a problem"
+          }
+        }
+      }
+    },
+    "Aide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help"
+          }
+        }
+      }
+    },
+    "Sur GitHub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On GitHub"
+          }
+        }
+      }
+    },
+    "Par e-mail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By email"
+          }
+        }
+      }
+    },
+    "S’ouvre dans Safari": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens in Safari"
+          }
+        }
+      }
+    },
+    "S’ouvre dans Mail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens in Mail"
+          }
+        }
+      }
+    },
+    "Les coordonnées de l’instance n’ont pas pu être lues. Réessaie dans un instant.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The instance's contacts could not be read. Try again in a moment."
+          }
+        }
+      }
+    },
+    "Cette instance ne donne pas d’adresse e-mail.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This instance gives no email address."
+          }
+        }
+      }
+    },
+    "Cette version de Belay ne donne pas d’adresse e-mail.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This build of Belay gives no email address."
+          }
+        }
+      }
+    },
+    "Problème dans Belay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A problem in Belay"
+          }
+        }
+      }
+    },
+    "Belay %@\niPhone\n\nCe qui s’est passé :\n": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belay %@\niPhone\n\nWhat happened:\n"
+          }
+        }
+      }
+    },
+    "Compte GitHub nécessaire": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub account needed"
+          }
+        }
+      }
+    },
+    "Rien de personnel n’est joint : seulement la version de Belay et « iPhone ».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing personal is attached: only Belay's version and “iPhone”."
+          }
+        }
+      }
     }
   }
 }

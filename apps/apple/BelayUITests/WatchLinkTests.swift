@@ -82,6 +82,10 @@ final class WatchLinkTests: XCTestCase {
         signOut(app)
         XCTAssertTrue(comesToRead(context(app), "signedOut·1"))
         app.buttons["signin-submit"].tap()
+        // Each sign-in asks the instance's notice first.
+        let accept = element(app, "consent-accept")
+        XCTAssertTrue(accept.waitForExistence(timeout: 10), "the notice comes before the sign-in")
+        accept.tap()
         XCTAssertTrue(comesToRead(context(app), "session·2"), "signed in again, the watch is told of a new session")
         XCTAssertTrue(comesToRead(reply(app), "session|belay.example"))
     }

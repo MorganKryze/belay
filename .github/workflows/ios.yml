@@ -38,6 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - run: apps/apple/scripts/check-privacy-manifests.sh apps/apple
       - run: swift test --package-path apps/apple/BelayCore
       # A simulator build needs no signing, so the job reads no secret. No `-sdk`: the embedded
       # watch app takes its own platform, which an iPhone SDK would force on it.
@@ -48,3 +49,9 @@ jobs:
       - run: >-
           apps/apple/scripts/check-watch-privileges.sh
           "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Belay.app"
+      # The manifests checked above must also ship inside each built bundle.
+      - run: |
+          app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Belay.app"
+          for bundle in "$app" "$app"/Watch/*.app "$app"/PlugIns/*.appex; do
+            test -f "$bundle/PrivacyInfo.xcprivacy" || { echo "no privacy manifest in $bundle" >&2; exit 1; }
+          done

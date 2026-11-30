@@ -371,6 +371,726 @@
           }
         }
       }
+    },
+    "Bienvenue dans Belay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome to Belay"
+          }
+        }
+      }
+    },
+    "Où veux-tu garder tes données ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where do you want to keep your data?"
+          }
+        }
+      }
+    },
+    "Utilisation locale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use locally"
+          }
+        }
+      }
+    },
+    "Recommandé": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        }
+      }
+    },
+    "Tes données restent sur cet iPhone, rien n’est envoyé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your data stays on this iPhone, nothing is sent."
+          }
+        }
+      }
+    },
+    "Tu pourras connecter un serveur plus tard sans rien perdre.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can connect a server later without losing anything."
+          }
+        }
+      }
+    },
+    "Connecter à un serveur": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to a server"
+          }
+        }
+      }
+    },
+    "Sur cet iPhone, sans serveur": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this iPhone, no server"
+          }
+        }
+      }
+    },
+    "Confidentialité": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy"
+          }
+        }
+      }
+    },
+    "Effacer les données de cet appareil": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase this device’s data"
+          }
+        }
+      }
+    },
+    "Effacer toutes les données de cet appareil ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase all data on this device?"
+          }
+        }
+      }
+    },
+    "Rien ne pourra être récupéré. Exporte-les d’abord pour les garder. Ce que Belay a écrit dans Santé y reste.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing can be recovered. Export it first to keep it. What Belay wrote to Health stays there."
+          }
+        }
+      }
+    },
+    "Effacer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase"
+          }
+        }
+      }
+    },
+    "Tes données restent sur cet iPhone : rien n’est envoyé. Elles suivent la sauvegarde de ton iPhone (iCloud ou ordinateur).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your data stays on this iPhone: nothing is sent. It follows your iPhone’s backup (iCloud or computer)."
+          }
+        }
+      }
+    },
+    "Bientôt disponible": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coming soon"
+          }
+        }
+      }
+    },
+    "Ton accord": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your consent"
+          }
+        }
+      }
+    },
+    "Pour synchroniser tes appareils, Belay enregistre tes données de santé sur cette instance. Rien n’est envoyé avant ton accord.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To sync your devices, Belay stores your health data on this instance. Nothing is sent before you agree."
+          }
+        }
+      }
+    },
+    "Ce qui est enregistré": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What is stored"
+          }
+        }
+      }
+    },
+    "Qui peut les voir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who can see it"
+          }
+        }
+      }
+    },
+    "Toi. La personne qui gère l’instance peut techniquement les lire et s’engage à ne pas le faire. Aucun tiers, aucune publicité.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You. The person who runs the instance can technically read it and commits not to. No third party, no advertising."
+          }
+        }
+      }
+    },
+    "Où": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where"
+          }
+        }
+      }
+    },
+    "Combien de temps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long"
+          }
+        }
+      }
+    },
+    "Tes droits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your rights"
+          }
+        }
+      }
+    },
+    "Exporter ou supprimer tes données à tout moment dans Réglages. Retirer ton accord, c’est supprimer ton compte.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export or delete your data at any time in Settings. Withdrawing your consent means deleting your account."
+          }
+        }
+      }
+    },
+    "La page complète de cette instance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This instance’s full page"
+          }
+        }
+      }
+    },
+    "Retirer ton accord plus tard, c’est supprimer ton compte.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdrawing your consent later means deleting your account."
+          }
+        }
+      }
+    },
+    "J’accepte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I agree"
+          }
+        }
+      }
+    },
+    "Refuser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decline"
+          }
+        }
+      }
+    },
+    "Un instant…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One moment…"
+          }
+        }
+      }
+    },
+    "Impossible de lire les conditions de cette instance. Vérifie ta connexion et réessaie.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This instance’s terms could not be read. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "Gérée par %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run by %@"
+          }
+        }
+      }
+    },
+    "Tant que ton compte existe, puis le temps des sauvegardes, non renseigné par l’opérateur de cette instance.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While your account exists, then for the backups’ time, not given by this instance’s operator."
+          }
+        }
+      }
+    },
+    "Tant que ton compte existe, puis %lld jours au plus dans les sauvegardes.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tant que ton compte existe, puis %lld jour au plus dans les sauvegardes."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tant que ton compte existe, puis %lld jours au plus dans les sauvegardes."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "While your account exists, then %lld day at most in the backups."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "While your account exists, then %lld days at most in the backups."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Non renseigné par l’opérateur de cette instance.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not given by this instance’s operator."
+          }
+        }
+      }
+    },
+    "La page de cette instance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This instance’s page"
+          }
+        }
+      }
+    },
+    "Ton identifiant et ton nom affiché, ton profil (sexe, année de naissance, taille) et ton objectif, tes pesées, mensurations, apports, séances, séries, activités, pas et compléments, tes programmes et tes notes, ainsi que ton accord.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your identifier and display name, your profile (sex, birth year, height) and your target, your weigh-ins, measurements, intake, sessions, sets, activities, steps and supplements, your programs and your notes, and your consent."
+          }
+        }
+      }
+    },
+    "Ton accord est nécessaire pour synchroniser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your consent is needed to sync"
+          }
+        }
+      }
+    },
+    "Voir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Termine ta séance avant de te déconnecter.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish your session before signing out."
+          }
+        }
+      }
+    },
+    "Retirer ton accord, c’est supprimer ton compte.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdrawing your consent means deleting your account."
+          }
+        }
+      }
+    },
+    "Voir la notice de l’instance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View the instance’s notice"
+          }
+        }
+      }
+    },
+    "Ce compte a été supprimé : ses données ont été effacées de cet appareil.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account was deleted: its data was erased from this device."
+          }
+        }
+      }
+    },
+    "Ce que Belay a écrit dans Santé": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What Belay wrote to Health"
+          }
+        }
+      }
+    },
+    "Ce qui est effacé": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What is erased"
+          }
+        }
+      }
+    },
+    "Ce qui reste": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What stays"
+          }
+        }
+      }
+    },
+    "Compte supprimé": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account deleted"
+          }
+        }
+      }
+    },
+    "D’abord": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First"
+          }
+        }
+      }
+    },
+    "Elles expirent d’elles-mêmes, au plus tard au bout de la durée que dit son avis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They expire on their own, at the latest after the time its notice says"
+          }
+        }
+      }
+    },
+    "Exporter mes données": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export my data"
+          }
+        }
+      }
+    },
+    "Ils sont à toi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They are yours"
+          }
+        }
+      }
+    },
+    "La copie de cet iPhone et de ta montre": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy on this iPhone and your watch"
+          }
+        }
+      }
+    },
+    "Les fichiers que tu as exportés": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The files you exported"
+          }
+        }
+      }
+    },
+    "Les sauvegardes de l’instance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The instance’s backups"
+          }
+        }
+      }
+    },
+    "L’export n’est pas encore possible sur cet iPhone : il arrive avec une prochaine version. Avec le fichier, tu pourras tout réimporter dans un nouveau compte ou sur une autre instance.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export isn’t available on this iPhone yet: it comes with a future version. With the file, you can import everything again into a new account or on another instance."
+          }
+        }
+      }
+    },
+    "Supprimer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        }
+      }
+    },
+    "Supprimer mon compte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete my account"
+          }
+        }
+      }
+    },
+    "Supprimer ton compte sur %@ ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete your account on %@?"
+          }
+        }
+      }
+    },
+    "Termine ou supprime ta séance en cours d’abord.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish or delete your current session first."
+          }
+        }
+      }
+    },
+    "Tes autres appareils effacent la leur à leur prochaine connexion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your other devices erase theirs the next time they connect"
+          }
+        }
+      }
+    },
+    "Tes séances et pesées y restent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your sessions and weigh-ins stay there"
+          }
+        }
+      }
+    },
+    "Ton compte n’a pas pu être supprimé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account couldn’t be deleted."
+          }
+        }
+      }
+    },
+    "Tout ce que tu as enregistré sera effacé du serveur et de cet iPhone, tout de suite et pour de bon. Ce que Belay a écrit dans Santé y reste.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything you recorded will be erased from the server and this iPhone, right away and for good. What Belay wrote to Health stays there."
+          }
+        }
+      }
+    },
+    "Tout ce que tu as enregistré sur %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything you recorded on %@"
+          }
+        }
+      }
+    },
+    "Tout de suite et pour de bon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right away and for good"
+          }
+        }
+      }
+    },
+    "L’instance a répondu pour un autre compte que le tien. Rien n’a été effacé.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The instance answered for another account than yours. Nothing was erased."
+          }
+        }
+      }
+    },
+    "Réessaie quand le serveur répond. Rien n’a été effacé sur cet iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again when the server responds. Nothing was erased on this iPhone."
+          }
+        }
+      }
+    },
+    "Opérateur": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operator"
+          }
+        }
+      }
+    },
+    "Bientôt sur l’iPhone : en attendant, tes données restent ici.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coming to iPhone soon: until then, your data stays here."
+          }
+        }
+      }
     }
   }
 }

@@ -40,6 +40,13 @@ extension XCUIApplication {
     }
 
     /// Accueil's « Voir la séance », then the preview of session `title`.
+    /// Accepts the instance's notice, which each sign-in asks first.
+    func acceptNotice(file: StaticString = #filePath, line: UInt = #line) {
+        let accept = descendants(matching: .any).matching(identifier: "consent-accept").firstMatch
+        XCTAssertTrue(accept.waitForExistence(timeout: 10), "the notice comes before the sign-in", file: file, line: line)
+        accept.tap()
+    }
+
     func openPreview(_ title: String = "Séance A", file: StaticString = #filePath, line: UInt = #line) {
         let open = buttons["Voir la séance"]
         XCTAssertTrue(open.waitForExistence(timeout: 10), "Accueil offers the session", file: file, line: line)

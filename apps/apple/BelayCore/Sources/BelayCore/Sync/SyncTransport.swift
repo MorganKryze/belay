@@ -13,6 +13,10 @@ public enum SyncStatus: Sendable, Equatable {
   case instanceAhead
   /// The instance speaks an earlier contract version: nothing goes out until it is updated.
   case instanceBehind
+  /// The instance holds no consent to its current notice: the queue waits, the token stays.
+  case consentRequired
+  /// The account was deleted on the instance.
+  case accountDeleted
 
   /// What the screen says once this status arrives, `shown` being what it said until now: a run
   /// under way keeps the last line, so each trigger while offline does not hide it and show it
@@ -25,7 +29,7 @@ public enum SyncStatus: Sendable, Equatable {
 /// What one request came back with.
 public enum SendResult: Sendable {
   case ok(SyncResponse)
-  case offline, expired, failed
+  case offline, expired, failed, consentRequired, accountDeleted
 
   /// The status a run ends on after this result; a 200 goes on with the rounds.
   var status: SyncStatus {
@@ -34,6 +38,8 @@ public enum SendResult: Sendable {
     case .offline: .offline
     case .expired: .expired
     case .failed: .failed
+    case .consentRequired: .consentRequired
+    case .accountDeleted: .accountDeleted
     }
   }
 }

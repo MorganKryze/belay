@@ -85,6 +85,25 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: mine.path))
   }
 
+  @Test func aLocalAccountKeepsItsOwnMemoryBesideItsStoreUntilErased() throws {
+    let folder = try Fixture.folder()
+    let mine = ToolMemoryFile.localURL(id: "l1", in: folder)
+    let theirs = ToolMemoryFile.localURL(id: "l2", in: folder)
+    let instance = ToolMemoryFile.url(userId: "l1", origin: origin, in: folder)
+    #expect(mine.lastPathComponent == "belay.l1@local.tools.json")
+    #expect(mine != instance)
+    try ToolMemoryFile.write(typed, to: mine)
+    try ToolMemoryFile.write(typed, to: theirs)
+    try ToolMemoryFile.write(typed, to: instance)
+
+    ToolMemoryFile.removeLocal(id: "l1", in: folder)
+    #expect(!FileManager.default.fileExists(atPath: mine.path))
+    // Another local account's memory, and an instance account's, stay.
+    #expect(ToolMemoryFile.read(theirs) == typed)
+    #expect(ToolMemoryFile.read(instance) == typed)
+    ToolMemoryFile.removeLocal(id: "l1", in: folder)
+  }
+
   @Test func unreadableFileIsEmpty() throws {
     let folder = try Fixture.folder()
     let url = ToolMemoryFile.url(userId: "u1", origin: origin, in: folder)

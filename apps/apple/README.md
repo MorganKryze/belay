@@ -101,6 +101,24 @@ With a free developer account, the profile that signs the app expires after 7 da
 stops opening. Run steps 3 and 4 again; nothing stored on the phone is lost
 by installing over the top. A paid account lasts a year.
 
+## Local mode
+
+On its first screen the app offers to use Belay with no server. In local mode nothing leaves the
+phone: the data lives in the app's container and rides only the iPhone's own backup, and no request
+goes to any instance. **Settings › Account › Erase this device's data** removes all of it from the
+phone after a confirmation, and the app returns to its first screen. What Belay wrote to Apple
+Health stays there. Connecting a local phone to a server is not built yet.
+
+A report by mail needs an address, and in local mode no instance names one. Set it at build time
+in `local.xcconfig`:
+
+```
+BELAY_SUPPORT_ADDRESS = support@example.org
+```
+
+The setting reaches the app through `Info.plist`. Left empty, **Report a problem** offers GitHub
+only.
+
 ## Apple Health
 
 **Settings › Apple Health** in the app writes each session you finish and each weigh-in to Health,
@@ -114,11 +132,27 @@ simulator build above is unsigned, so Health refuses it: to see Health at work, 
 build. iOS keeps the permissions in the Health app: tap your picture, then **Privacy › Apps ›
 Belay**. Turning the setting off, or deleting the account, removes nothing from Health.
 
+## Privacy manifests
+
+The app (`Belay/`), the watch app (`BelayWatch/`) and the Live Activity (`BelayActivity/`) each
+carry a `PrivacyInfo.xcprivacy`. Each one declares no tracking, no tracking domain and no collected
+data type: the project receives nothing, and data goes only to the instance you pick, run by its
+operator. Each one also gives a reason for every required-reason API its target uses: the app's own
+settings (`UserDefaults`, reason `CA92.1`) and the timestamps of files inside the app's container
+(reason `C617.1`), which the shared core reads to keep the newest exercise loops. The Live Activity
+uses neither. GRDB ships its own manifest.
+
+`scripts/check-privacy-manifests.sh .` (from `apps/apple`) checks all three: it searches each
+target's sources and the core it links for those APIs, and fails when a manifest tracks, collects
+or misses a reason. A new use of `UserDefaults`, file timestamps, disk space, boot time or the active keyboards needs its
+reason in the manifest of each target that uses it, and only the reason codes the script allows
+for that category pass.
+
 ## CI
 
 The `ios` workflow (`.github/workflows/ios.yml`) runs one job on a macOS runner with Xcode 27.2: the
 core's tests, then the simulator build above, which builds the iPhone app with its watch app,
-unsigned and with no secret, then a check that the watch app asks for no privilege. It starts only when a
+unsigned and with no secret, then a check that the watch app asks for no privilege and the check of the privacy manifests. It starts only when a
 pull request or a push to `main` changes `apps/apple`, `packages/shared`,
 `scripts/swift-vectors.ts` or the workflow itself. A newer push cancels the older run, and the job
 stops at 30 minutes. The UI tests stay off CI: the suite takes about 85 minutes, so they run on a

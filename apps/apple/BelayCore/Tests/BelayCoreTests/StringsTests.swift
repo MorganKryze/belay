@@ -430,6 +430,18 @@ private func literal(_ code: [Character], from start: Int) -> ([LiteralPart], In
             "2 entries not sent yet: they will go at your next sign-in on this device.",
           ]
         ),
+      "Account.xcstrings: Tant que ton compte existe, puis %lld jours au plus dans les sauvegardes.": (
+        [
+          "Tant que ton compte existe, puis 0 jour au plus dans les sauvegardes.",
+          "Tant que ton compte existe, puis 1 jour au plus dans les sauvegardes.",
+          "Tant que ton compte existe, puis 2 jours au plus dans les sauvegardes.",
+        ],
+        [
+          "While your account exists, then 0 days at most in the backups.",
+          "While your account exists, then 1 day at most in the backups.",
+          "While your account exists, then 2 days at most in the backups.",
+        ]
+      ),
       "Reglages.xcstrings: %lld jours marqués": (
         ["0 jour marqué", "1 jour marqué", "2 jours marqués"], ["0 days ticked", "1 day ticked", "2 days ticked"]
       ),

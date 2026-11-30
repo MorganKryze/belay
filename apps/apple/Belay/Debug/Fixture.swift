@@ -71,12 +71,49 @@ import WebKit
 /// `-BelayApi same|behind|ahead|none` stands an instance on this build's contract version, the one
 /// before, the one after, or one whose version check never answers; with it, the sync lands an empty
 /// answer while the versions match. `signedOut` keeps no session, the instance's address in the field.
+/// `welcome` keeps nothing, no session, no address and no local account, so the first screen
+/// shows; `local` keeps a local account with an empty store. `keep` after local mode stays local.
+/// `localForgotten` holds a session left open 7 hours back, past the limit, with Santé and its
+/// weigh-in import on; `localForgetting` one that passes the limit 40 s after the launch.
+/// `localStaleSession` is local with a server session still kept from before.
+/// The probe `debug-network` counts every request the app sent since the launch,
+/// `debug-health-reads` every read of Santé's weigh-ins, `debug-active-session` says « open » or
+/// « none ».
+///
+/// `demo` is the README's account, « Demo »: `weeks`' sessions and `trend`'s body together, with
+/// a full profile, its supplements named in English, a climb two days back and today's steps, for
+/// the pictures `DemoCaptureTests` takes; `demoFinished` is `finished` for them, started 55 minutes
+/// back so its summary has a duration. Every figure in them is made up. In both the sync lands
+/// with nothing new, so the instance reads as reached and nothing waits to be sent.
 ///
 /// `-BelayWatch installed|none` stands a recording link in for the paired watch, with Belay on it
 /// or not; without it the fixture has no watch. Its probes say what the watch was last told,
 /// « session·<n> » or « signedOut·<n> » with n the session ids published so far, « untold·0 »
 /// before anything was published, and what it would
 /// be handed, « session|<host> » or « signedOut »: never a token, an id or a name.
+///
+/// `-BelayConsent none|kept|outdated` stands an instance that holds no consent for the account, so
+/// each sync meets 403 until one is sent: with nothing kept on the phone, with a tap to its notice
+/// kept, or with a tap to an older notice, which the instance refuses. Without it the instance
+/// holds the account's consent. Its notice is version 1, run by « Club du Rocher ». `failing` holds
+/// none and fails every post; `unreadable` holds none and serves no notice.
+/// `-BelayNoticeContact <contact>` serves it as the privacy contact;
+/// `-BelayNoticeLocation <words>` has the notice say them for where the data is kept;
+/// `-BelayNoticeDelay <s>` delays every `/api/instance` answer; `-BelayReport noMail` serves no
+/// support or operator contact to write to, `failing` serves no notice after the address check,
+/// `slow` serves it 3 s late; `-BelaySupportAddress <address>` stands for the build's own; `-BelaySheet cancelOnce` has the
+/// first sign-in sheet cancelled. `staleId` keeps a token and its owner's id with no address.
+/// `staleUnreachable` keeps a token no owner was named for, with its address, on an instance whose
+/// `/api/me` is never reached, so the launch stays signed out on the sign-in.
+/// The probes `debug-sheet` count the sign-in sheets opened, `debug-consent` say the tap kept and
+/// whether the instance holds a consent, « kept·<version|none> server·<yes|no> », `debug-stale`
+/// what of a server session is kept, « token·<yes|no> address·<yes|no> ».
+///
+/// `-BelayDelete ok|failing|elsewhere` keeps the account's tools' memory and a consent tap beside
+/// its store and stands an instance that deletes the account on `/api/me/delete`, then answers 410
+/// to every call; that fails every deletion; or that deleted the account before the launch, so
+/// `/api/me` and the sync meet 410 at once. `killed` has a deletion recorded and its session still
+/// kept, as a kill between the two leaves them.
 ///
 /// `oldWebData` stands for the launch before the update: `doneToday`'s store, with a cookie, local
 /// storage and a database in the web view's data, and the erase not run, so the next launch, on
@@ -88,15 +125,17 @@ enum Fixture {
     nonisolated static let loopsFolder = URL.cachesDirectory.appending(path: "BelayFixture/Loops", directoryHint: .isDirectory)
 
     /// `queueUnreadable`: Réglages cannot read what waits to be sent, as when the store fails.
+    static var active: Bool { UserDefaults.standard.string(forKey: "BelayFixture") != nil }
     static var queueUnreadable: Bool { UserDefaults.standard.string(forKey: "BelayFixture") == "queueUnreadable" }
 
     static func account() -> AccountModel? {
         guard let mode = UserDefaults.standard.string(forKey: "BelayFixture") else { return nil }
+        let demo = mode.hasPrefix("demo")
         guard let defaults = UserDefaults(suiteName: "belay.fixture"), let url = URL(string: origin) else {
             preconditionFailure("the fixture's defaults do not open")
         }
         let folder = URL.cachesDirectory.appending(path: "BelayFixture", directoryHint: .isDirectory)
-        let secrets = FixtureSecrets()
+        let secrets = Self.secrets
         let session = StoredSession(store: secrets, defaults: defaults)
         // A fixture that cannot set itself up must stop the test run, not pass on another state.
         do {
@@ -129,8 +168,10 @@ enum Fixture {
             if openModes.contains(mode) {
                 // Through the same start and actions a tap makes, so the store holds what the app writes.
                 let store = try AccountStore.open(userId: userId, origin: url, in: folder)
-                // `pausedLong` starts 75 minutes back, so its pause stands past the hour.
-                let startedAt = mode == "pausedLong" ? Date.now.addingTimeInterval(-75 * 60) : Date.now
+                // `pausedLong` starts 75 minutes back, so its pause stands past the hour;
+                // `demoFinished` 55, a session's usual length.
+                let back: Double = mode == "pausedLong" ? 75 : mode == "demoFinished" ? 55 : 0
+                let startedAt = Date.now.addingTimeInterval(-back * 60)
                 let id = try TrainingModel(store: store, didWrite: {}, now: { startedAt }, timeZone: .current).start()
                 let model = TrainingModel(store: store, didWrite: {}, now: Date.init, timeZone: .current)
                 if mode != "running" { try doneYesterday(like: id, in: store) }
@@ -141,11 +182,69 @@ enum Fixture {
                 model.refresh()
                 try prepare(mode, model: model, store: store, workoutId: id)
             }
-            defaults.set(origin, forKey: StoredInstance.key)
-            if mode != "signedOut" {
+            if mode != "keep" {
+                defaults.removeObject(forKey: StoredLocal.key)
+                defaults.removeObject(forKey: consentKey)
+                // A deletion an earlier test left to erase.
+                defaults.removeObject(forKey: "belay.erasing")
+            }
+            if deleteMode != nil, let url = URL(string: origin) {
+                try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.url(userId: userId, origin: url, in: folder))
+                defaults.set("1", forKey: consentKey)
+            }
+            // `killed`: a deletion recorded, then a kill before the session was dropped.
+            if deleteMode == "killed", let url = URL(string: origin) {
+                _ = try AccountStore.open(userId: userId, origin: url, in: folder)
+                DeletedAccountErase.begin(userId: userId, origin: url, defaults: defaults)
+            }
+            if let kept = consentMode.flatMap({ ["kept": 1, "outdated": 0][$0] }), let instance = Instance(storedOrigin: origin) {
+                ConsentKeeper(defaults: defaults).accept(Notice(version: kept, privacy: noticePrivacy), at: instance, on: .now)
+            }
+            if localModes.contains(mode) {
+                let id = LocalAccount.make(now: .now).id
+                defaults.set(id, forKey: StoredLocal.key)
+                if mode == "localForgotten" || mode == "localForgetting" {
+                    try prepareForgotten(mode, store: AccountStore.openLocal(id: id, in: folder))
+                }
+                // What an instance keeps beside the local account: its store, its memory and a
+                // consent, none of which the erase may touch.
+                if mode == "localStaleSession" {
+                    _ = try AccountStore.open(userId: userId, origin: url, in: folder)
+                    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.url(userId: userId, origin: url, in: folder))
+                    defaults.set("1", forKey: consentKey)
+                }
+                // An erase cut short after its marking, and another local account's files, unmarked,
+                // that no launch may remove.
+                if mode == "localOrphans" {
+                    let erased = LocalAccount.make(now: .now.addingTimeInterval(-60)).id
+                    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: erased, in: folder))
+                    _ = try AccountStore.openLocal(id: erased, in: folder)
+                    try AccountStore.markLocalForErase(id: erased, in: folder)
+                    let other = LocalAccount.make(now: .now.addingTimeInterval(-120)).id
+                    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: other, in: folder))
+                }
+                // A tool used once, so the erase has the local account's memory to remove.
+                if mode == "local" {
+                    try ToolMemoryFile.write(ToolMemory(), to: ToolMemoryFile.localURL(id: id, in: folder))
+                }
+            }
+            let local = defaults.string(forKey: StoredLocal.key) != nil
+            let stale = mode == "localStaleSession"
+            if mode == "welcome" || (local && !stale) {
+                defaults.removeObject(forKey: StoredInstance.key)
+            } else {
+                defaults.set(origin, forKey: StoredInstance.key)
+            }
+            if mode == "staleId" {
+                defaults.removeObject(forKey: StoredInstance.key)
                 try session.keep(origin: origin, token: "fixture-token")
-                if mode != "refusedAtOpen" {
-                    session.remember(userId: userId, displayName: "Ada", media: mode != "mediaStale")
+                defaults.set(userId, forKey: "belay.user")
+            }
+            if mode != "signedOut", mode != "welcome", mode != "staleId", !local || stale {
+                try session.keep(origin: origin, token: "fixture-token")
+                if mode != "refusedAtOpen", mode != "staleUnreachable" {
+                    session.remember(
+                        userId: userId, displayName: demo ? "Demo" : "Ada", media: mode != "mediaStale")
                 }
                 // A session from before the instance named its owner: `/api/me` names Ada.
                 if mode == "unnamed" { defaults.removeObject(forKey: "belay.userName") }
@@ -156,7 +255,8 @@ enum Fixture {
         let health = UserDefaults.standard.string(forKey: "BelayHealth")
         let api = apiVersion()
         let client = FixtureClient(
-            refusesSync: mode == "expired", refusesMe: mode == "refusedAtOpen", answersSync: health == "allowed" || api.set, api: api.version,
+            refusesSync: mode == "expired", refusesMe: mode == "refusedAtOpen", meUnreachable: mode == "staleUnreachable",
+            answersSync: health == "allowed" || api.set || demo, api: api.version,
             loops: FixtureLoops(mode: mode))
         let loops = loopsFolder
         let watch: any WatchPublishing = recordedWatch ?? NoWatch()
@@ -215,21 +315,57 @@ enum Fixture {
         }
     }
 
+    private static let localModes: Set = ["local", "localForgotten", "localForgetting", "localStaleSession", "localOrphans"]
+    /// The fixture instance's kept consent, as an instance's sign-in keeps it.
+    nonisolated static let consentKey = "consent.\(origin)"
+    /// The page Safari's sheet last opened, for `debug-page`; empty before any.
+    nonisolated static let shownPage = Mutex("")
+    /// The fixture's Keychain, one per launch, read by the stale session's probe.
+    nonisolated fileprivate static let secrets = FixtureSecrets()
+    /// `-BelayConsent`'s mode; nil for an instance that holds the account's consent.
+    /// `-BelayDelete`'s instance; nil without it.
+    nonisolated fileprivate static var deleteMode: String? { UserDefaults.standard.string(forKey: "BelayDelete") }
+
+    nonisolated fileprivate static var consentMode: String? {
+        guard let mode = UserDefaults.standard.string(forKey: "BelayConsent") else { return nil }
+        guard ["none", "kept", "outdated", "failing", "unreadable"].contains(mode) else { preconditionFailure("-BelayConsent does not read: \(mode)") }
+        return mode
+    }
+    nonisolated fileprivate static var noticePrivacy: Privacy {
+        let noMail = UserDefaults.standard.string(forKey: "BelayReport") == "noMail"
+        return Privacy(
+            operator: noMail ? "Le club, 3 rue du Roc" : "mailto:contact@belay.example",
+            contact: UserDefaults.standard.string(forKey: "BelayNoticeContact") ?? "mailto:privacy@belay.example",
+            support: noMail ? nil : "https://belay.example/aide",
+            location: UserDefaults.standard.string(forKey: "BelayNoticeLocation") ?? "France", backupDays: 30,
+            operatorName: "Club du Rocher")
+    }
+
+    /// A session started and left open, past the limit or 40 s short of it, with the weigh-in
+    /// import on, so a closing and an import can each be seen.
+    private static func prepareForgotten(_ mode: String, store: AccountStore) throws {
+        let limit = Double(forgottenMs) / 1_000
+        let startedAt = Date.now.addingTimeInterval(mode == "localForgotten" ? -(limit + 3_600) : -(limit - 40))
+        _ = try TrainingModel(store: store, didWrite: {}, now: { startedAt }, timeZone: .current).start()
+        try store.setHealthOn(true, now: .now)
+        try store.setHealthImportOn(true)
+    }
+
     private static let openModes: Set = [
         "running", "history", "finished", "warmups", "timed", "group", "lastSet", "twoLeft", "exerciseEnd", "paused",
-        "pausedLong", "lockLogged", "restEnding", "workSet", "full",
+        "pausedLong", "lockLogged", "restEnding", "workSet", "full", "demoFinished",
     ]
 
     private static let dayModes: Set = [
         "doneToday", "fixedWeek", "restDay", "doneEarly", "noProgram", "firstLaunch", "weeks", "pastSession",
-        "oldWebData",
+        "oldWebData", "demo",
     ]
 
     private static let bodyModes: Set = [
         "bodyUsual", "bodyOutOfRange", "bodyEarly", "bodyFirst", "healthCard", "weighedFromHealth", "measures", "intake",
         "supplements", "trend", "tools", "toolsEmpty", "profileEmpty", "supplementsEmpty", "refused", "pending0",
         "pending1", "pending2", "queueUnreadable", "activityNone", "activityOne", "activityMany", "stepsOff",
-        "stepsNone", "stepsActivity",
+        "stepsNone", "stepsActivity", "demo",
     ]
 
     /// The clock `-BelayNow` sets: that local time at launch, running on from there.
@@ -274,7 +410,7 @@ enum Fixture {
             if mode == "noProgram" {
                 _ = try kept(seed[0], startedAt: now.addingTimeInterval(-3 * 86_400), in: store)
             }
-        case "weeks":
+        case "weeks", "demo":
             var calendar = Calendar.current
             calendar.timeZone = .current
             let shift = TimeZone.current.nextDaylightSavingTimeTransition(after: now.addingTimeInterval(-84 * 86_400))
@@ -345,7 +481,7 @@ enum Fixture {
         let tenth = { (kg: Double) in (kg * 10).rounded() / 10 }
         if mode != "healthCard" { try store.setHealthImportOffered() }
         switch mode {
-        case "bodyUsual", "measures", "intake", "supplements", "trend":
+        case "bodyUsual", "measures", "intake", "supplements", "trend", "demo":
             // Seven-day ripples that cancel out, so each 7-day average stays on the line.
             let ripple = [0, 0.2, -0.1, 0.1, -0.2, 0, 0]
             for back in 0..<35 {
@@ -353,16 +489,18 @@ enum Fixture {
             }
             try actions.measure(date: addDays(today, -3), waist: .set(84.5), neck: .clear, hip: .clear)
             try actions.intake(date: today, kcal: .set(1850), protein: .set(128))
+            // The README's pictures are in English, the other modes in French.
+            let english = mode == "demo"
             let supplements: [[String: Any]] = [
-                ["id": creatineId, "name": "Créatine", "nameAt": "2026-01-01T00:00:00.000Z", "kind": "creatine", "removed": false],
+                ["id": creatineId, "name": english ? "Creatine" : "Créatine", "nameAt": "2026-01-01T00:00:00.000Z", "kind": "creatine", "removed": false],
                 [
-                    "id": "00000000-0000-7000-8000-0000000000d2", "name": "Vitamine D", "nameAt": "2026-01-01T00:00:00.000Z",
+                    "id": "00000000-0000-7000-8000-0000000000d2", "name": english ? "Vitamin D" : "Vitamine D", "nameAt": "2026-01-01T00:00:00.000Z",
                     "kind": "other", "removed": false,
                 ],
             ]
             var answer = emptyAnswer
             answer["supplements"] = supplements
-            if mode == "intake" {
+            if mode == "intake" || mode == "demo" {
                 answer["profile"] = [
                     "formula": "male", "formulaAt": "2026-01-01T00:00:00.000Z", "birthYear": 1990,
                     "birthYearAt": "2026-01-01T00:00:00.000Z", "heightCm": 180, "heightAt": "2026-01-01T00:00:00.000Z",
@@ -370,12 +508,19 @@ enum Fixture {
             }
             try serve(answer, to: store, active: true)
             try actions.take(supplementId: creatineId, date: today, taken: true)
-            if mode == "supplements" || mode == "trend" {
+            if mode == "supplements" || mode == "trend" || mode == "demo" {
                 // Ta tendance's band needs a course begun before it, Compléments one still in its
                 // first 14 days, which « depuis n jours » counts.
-                for back in 1..<(mode == "trend" ? 23 : 9) {
+                for back in 1..<(mode == "supplements" ? 9 : 23) {
                     try actions.take(supplementId: creatineId, date: addDays(today, -back), taken: true)
                 }
+            }
+            if mode == "demo" {
+                try actions.logActivity(
+                    ActivityInput(
+                        id: "00000000-0000-7000-8000-0000000000f2", date: addDays(today, -2),
+                        fields: ActivityFields(type: "climbing", durationMin: 90, climbStyle: "boulder")))
+                try actions.writeSteps(date: today, value: 8_437, own: true)
             }
             if mode == "trend" {
                 try actions.annotate(AnnotationInput(id: deloadId, date: addDays(today, -19), type: .deload, label: nil))
@@ -527,7 +672,7 @@ enum Fixture {
     /// The open session brought to the mode's state, through the session's actions.
     private static func prepare(_ mode: String, model: TrainingModel, store: AccountStore, workoutId: String) throws {
         switch mode {
-        case "finished":
+        case "finished", "demoFinished":
             try passWarmups(model)
             var logged: SetChange?
             try model.act {
@@ -723,6 +868,142 @@ enum Fixture {
                     .accessibilityIdentifier("debug-api-checks")
                     .accessibilityValue(String(FixtureClient.versionChecks.withLock { $0 }))
             }
+        }
+    }
+
+    /// Whether the store holds a session in progress, « open » or « none », for a test to read.
+    struct ActiveSessionProbe: View {
+        let store: AccountStore
+
+        var body: some View {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-active-session")
+                    .accessibilityValue((try? store.activeSession()) == nil ? "none" : "open")
+            }
+        }
+    }
+
+    /// How many times Santé's weigh-ins were read since the launch, for a test to read.
+    struct HealthReadsProbe: View {
+        var body: some View {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-health-reads")
+                    .accessibilityValue(String(FixtureHealth.reads.withLock { $0 }))
+            }
+        }
+    }
+
+    /// The local account's files in the fixture's folder and whether its id is kept, as
+    /// « files·<n> id·yes|no », for a test to read.
+    struct LocalFilesProbe: View {
+        var body: some View {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-local-files")
+                    .accessibilityValue(Self.read())
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-local-orphans")
+                    .accessibilityValue(Self.orphans())
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-instance-files")
+                    .accessibilityValue(Self.instance())
+            }
+        }
+
+        private static var folder: URL { URL.cachesDirectory.appending(path: "BelayFixture", directoryHint: .isDirectory) }
+        private static var defaults: UserDefaults? { UserDefaults(suiteName: "belay.fixture") }
+
+        /// « marked·<n> other·<n> »: files an erase marked, and local files of no kept account.
+        private static func orphans() -> String {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            let kept = defaults?.string(forKey: StoredLocal.key).map { "belay.\($0)@local." }
+            let marked = names.filter { $0.hasPrefix("erasing.") }.count
+            let other = names.filter { name in
+                name.hasPrefix("belay.") && name.contains("@local.") && !(kept.map(name.hasPrefix) ?? false)
+            }.count
+            return "marked·\(marked) other·\(other)"
+        }
+
+        /// « store·yes tools·yes address·yes consent·yes » for what the fixture instance keeps.
+        private static func instance() -> String {
+            guard let url = URL(string: origin) else { return "" }
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            let store = names.contains { $0.hasSuffix(".sqlite") && !$0.contains("@local.") }
+            let tools = FileManager.default.fileExists(atPath: ToolMemoryFile.url(userId: userId, origin: url, in: folder).path)
+            let address = defaults?.string(forKey: StoredInstance.key) != nil
+            let consent = defaults?.string(forKey: consentKey) != nil
+            func yes(_ b: Bool) -> String { b ? "yes" : "no" }
+            return "store·\(yes(store)) tools·\(yes(tools)) address·\(yes(address)) consent·\(yes(consent))"
+        }
+
+        private static func read() -> String {
+            let folder = URL.cachesDirectory.appending(path: "BelayFixture", directoryHint: .isDirectory)
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            let files = names.filter { $0.contains("@local.") }.count
+            let kept = UserDefaults(suiteName: "belay.fixture")?.string(forKey: StoredLocal.key) != nil
+            return "files·\(files) id·\(kept ? "yes" : "no")"
+        }
+    }
+
+    /// How many requests the app sent since the launch, to any host, for a test to read.
+    struct NetworkProbe: View {
+        var body: some View {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-network")
+                    .accessibilityValue(String(FixtureClient.requests.withLock { $0 }))
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-sheet")
+                    .accessibilityValue(String(FixtureSheet.opened.withLock { $0 }))
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-consent")
+                    .accessibilityValue(Self.consent())
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-stale")
+                    .accessibilityValue(Self.stale())
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug-page")
+                    .accessibilityValue(shownPage.withLock { $0 })
+            }
+        }
+
+        private static var defaults: UserDefaults? { UserDefaults(suiteName: "belay.fixture") }
+
+        private static func consent() -> String {
+            let kept = defaults.flatMap { defaults in
+                Instance(storedOrigin: origin).flatMap { ConsentKeeper(defaults: defaults).kept(for: $0) }
+            }
+            let server = FixtureClient.consentHeld.withLock { $0 } ?? (consentMode == nil)
+            return "kept·\(kept.map { String($0.version) } ?? "none") server·\(server ? "yes" : "no")"
+        }
+
+        private static func stale() -> String {
+            let token = secrets.read(origin: origin) != nil
+            let address = defaults?.string(forKey: StoredInstance.key) != nil
+            let id = defaults?.string(forKey: "belay.user") != nil
+            return "token·\(token ? "yes" : "no") id·\(id ? "yes" : "no") address·\(address ? "yes" : "no")"
         }
     }
 
@@ -1121,13 +1402,22 @@ private nonisolated final class FixtureSecrets: SecretStore {
 private nonisolated struct FixtureClient: HTTPClient {
     /// Read by the probe: a test counts the version checks.
     static let versionChecks = Mutex(0)
+    /// Read by the probe: every request sent, to any host, for local mode's count of none.
+    static let requests = Mutex(0)
+    /// Whether the instance holds the account's consent; nil until a consent is sent, read then from
+    /// `-BelayConsent`.
+    static let consentHeld = Mutex<Bool?>(nil)
+    /// Whether the instance deleted the account: every call with its token then meets 410.
+    static let deleted = Mutex(Fixture.deleteMode == "elsewhere")
     let refusesSync: Bool
     let refusesMe: Bool
+    let meUnreachable: Bool
     let answersSync: Bool
     let api: Int?
     let loops: FixtureLoops
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        Self.requests.withLock { $0 += 1 }
         if let url = request.url, url.path().hasPrefix("/media/exercises/") {
             let (data, status) = try await loops.answer(url.path())
             // As the instance types it: only an mp4 is kept.
@@ -1139,7 +1429,45 @@ private nonisolated struct FixtureClient: HTTPClient {
         let answer: String
         var status = 200
         if request.url?.path() == "/api/instance" { Self.versionChecks.withLock { $0 += 1 } }
+        let held = Self.consentHeld.withLock { $0 } ?? (Fixture.consentMode == nil)
+        let gone = Self.deleted.withLock { $0 }
         switch request.url?.path() {
+        // A `where` binds only the last of several patterns: one pattern, so it holds for each path.
+        case let path? where gone && ["/api/me", "/api/sync", "/api/consent", "/api/me/delete"].contains(path):
+            answer = #"{"error":"account_deleted"}"#
+            status = 410
+        case "/api/me/delete" where Fixture.deleteMode == "failing":
+            answer = "{}"
+            status = 500
+        case "/api/me/delete":
+            // The server's cross-site guard refuses a post that is not JSON.
+            guard request.value(forHTTPHeaderField: "Content-Type") == "application/json" else {
+                answer = "{}"
+                status = 403
+                break
+            }
+            let named = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+            guard named?["account"] == Fixture.userId else {
+                answer = #"{"error":"wrong_account"}"#
+                status = 409
+                break
+            }
+            Self.deleted.withLock { $0 = true }
+            answer = ""
+            status = 204
+        case "/api/sync" where !held:
+            answer = #"{"error":"consent_required"}"#
+            status = 403
+        case "/api/consent" where Fixture.consentMode == "failing":
+            answer = "{}"
+            status = 500
+        case "/api/consent" where Fixture.consentMode == "outdated" && !held:
+            answer = #"{"error":"consent_version"}"#
+            status = 409
+        case "/api/consent":
+            Self.consentHeld.withLock { $0 = true }
+            answer = ""
+            status = 204
         case "/api/sync" where refusesSync:
             answer = "{}"
             status = 401
@@ -1147,12 +1475,31 @@ private nonisolated struct FixtureClient: HTTPClient {
             answer = #"{"cursor":"fixture","workouts":[],"sets":[],"activities":[],"rejected":[],"hasMore":false}"#
         case "/api/instance":
             guard let api else { throw URLError(.timedOut) }
-            answer = #"{"app":"belay","api":\#(api),"origin":"\#(Fixture.origin)"}"#
+            // The notice read for a report, after the address check: unread, or read slowly.
+            if Self.versionChecks.withLock({ $0 }) > 1 {
+                switch UserDefaults.standard.string(forKey: "BelayReport") {
+                case "failing": throw URLError(.timedOut)
+                case "slow": try await Task.sleep(for: .seconds(3))
+                default: break
+                }
+            }
+            let privacy = String(decoding: try JSONEncoder().encode(Fixture.noticePrivacy), as: UTF8.self)
+            // The address check answers at once; the notice read after it waits.
+            if Self.versionChecks.withLock({ $0 }) > 1,
+               let delay = UserDefaults.standard.string(forKey: "BelayNoticeDelay").flatMap(Double.init) {
+                try await Task.sleep(for: .seconds(delay))
+            }
+            answer = Fixture.consentMode == "unreadable"
+                ? #"{"app":"belay","api":\#(api),"origin":"\#(Fixture.origin)"}"#
+                : #"{"app":"belay","api":\#(api),"origin":"\#(Fixture.origin)","consentVersion":1,"privacy":\#(privacy)}"#
         case "/auth/native/token": answer = #"{"token":"fixture-token"}"#
+        case "/api/me" where meUnreachable: throw URLError(.notConnectedToInternet)
         case "/api/me" where refusesMe:
             answer = "{}"
             status = 401
-        case "/api/me": answer = #"{"id":"\#(Fixture.userId)","displayName":"Ada","media":true}"#
+        case "/api/me":
+            let name = UserDefaults.standard.string(forKey: "BelayFixture")?.hasPrefix("demo") == true ? "Demo" : "Ada"
+            answer = #"{"id":"\#(Fixture.userId)","displayName":"\#(name)","media":true}"#
         case "/auth/logout": answer = "{}"
         default: throw URLError(.notConnectedToInternet)
         }
@@ -1227,6 +1574,8 @@ nonisolated final class FixtureLoops: Sendable {
 /// from a scale, this morning at 79,9 kg; refused, it lets Belay write nothing and reads as empty,
 /// as iOS answers a refused read.
 private nonisolated struct FixtureHealth: HealthWriting {
+    /// Read by the probe: a test sees the weigh-in import run.
+    static let reads = Mutex(0)
     let allowed: Bool
 
     func access() async -> HealthAccess {
@@ -1253,6 +1602,7 @@ private nonisolated struct FixtureHealth: HealthWriting {
     func deleteWeighIn(syncId: String) async -> HealthOutcome { allowed ? .removed : .denied }
 
     func readWeighIns(anchor: String?, since: Int64) async -> (samples: [HealthSample], anchor: String)? {
+        Self.reads.withLock { $0 += 1 }
         let now = Fixture.now
         let morning = Calendar.current.startOfDay(for: now).addingTimeInterval(7 * 3_600)
         let sample = HealthSample(startedAt: Int64(min(morning, now).timeIntervalSince1970 * 1_000), kg: 79.9)
@@ -1269,7 +1619,12 @@ private nonisolated struct FixtureHealth: HealthWriting {
 
 /// The sign-in sheet, answered at once with a code the fixture's instance takes.
 private struct FixtureSheet: SignInSheet {
+    /// Read by the probe: a test sees no sheet opened before the notice is accepted.
+    static let opened = Mutex(0)
+
     func open(_ url: URL) async -> Result<URL, SignInFailure> {
+        let count = Self.opened.withLock { $0 += 1; return $0 }
+        if count == 1, UserDefaults.standard.string(forKey: "BelaySheet") == "cancelOnce" { return .failure(.cancelled) }
         guard let callback = URL(string: "\(SignInFlow.callbackScheme)://signin?code=fixture") else {
             return .failure(.failed)
         }

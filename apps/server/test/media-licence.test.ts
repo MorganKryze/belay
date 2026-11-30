@@ -12,8 +12,14 @@ describe("exercise loops stay out of the repository and the image", () => {
     expect(lines).toContain("**/*.mp4");
   });
 
-  it("the only tracked mp4 is the synthetic e2e fixture", () => {
+  // The README's two clips are recordings of Belay's own screens with demo data, showing no
+  // exercise loop; nothing else may be tracked.
+  it("the only tracked mp4s are the synthetic e2e fixture and the README's two clips", () => {
     const tracked = execFileSync("git", ["ls-files", "*.mp4"], { cwd: root, encoding: "utf8" });
-    expect(tracked.trim().split("\n")).toEqual(["apps/web/e2e/fixtures/loop.mp4"]);
+    expect(tracked.trim().split("\n").sort()).toEqual([
+      "apps/web/e2e/fixtures/loop.mp4",
+      "docs/media/iphone-clip.mp4",
+      "docs/media/web-clip.mp4",
+    ]);
   });
 });

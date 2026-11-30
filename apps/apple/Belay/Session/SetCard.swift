@@ -83,13 +83,14 @@ struct SetCard: View {
     private func workLoad(_ workKg: Double) -> some View {
         Button { choosingWork = true } label: {
             HStack(spacing: 6) {
+                // Not capped: the audit reads a capped line as fixed at every size.
                 Text("Travail\u{202F}: \(SetText.weight(workKg))\u{202F}\(SetText.symbol)", tableName: "Session")
+                    .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                 Image(systemName: "chevron.up.chevron.down").font(.footnote).accessibilityHidden(true)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
-            .font(.subheadline.weight(.semibold))
             .foregroundStyle(.muted)
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .frame(minHeight: 44)
             .contentShape(.rect)
         }

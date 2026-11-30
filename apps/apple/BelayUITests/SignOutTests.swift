@@ -55,6 +55,10 @@ final class SignOutTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5), "signed out, the sign-in screen shows")
         XCTAssertEqual(field.value as? String, "belay.example", "with the instance kept")
         app.buttons["signin-submit"].tap()
+        // Each sign-in asks the instance's notice first.
+        let accept = element(app, "consent-accept")
+        XCTAssertTrue(accept.waitForExistence(timeout: 10), "the notice comes before the sign-in")
+        accept.tap()
 
         openCover(app)
         let row = element(app, "done-0-0")
