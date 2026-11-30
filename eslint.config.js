@@ -2,6 +2,19 @@ import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
+// Every way a module names the platform, shared by each block that guards attachFetch.
+const PLATFORM = [
+  "@/lib/platform",
+  "@/lib/platform.js",
+  "@/lib/platform.ts",
+  "**/lib/platform",
+  "**/lib/platform.js",
+  "**/lib/platform.ts",
+  "./platform",
+  "./platform.js",
+  "./platform.ts",
+];
+
 export default defineConfig(
   {
     ignores: [
@@ -52,17 +65,7 @@ export default defineConfig(
           paths: [{ name: "cn", message: "use cn from @/lib/utils" }],
           patterns: [
             {
-              group: [
-                "@/lib/platform",
-                "@/lib/platform.js",
-                "@/lib/platform.ts",
-                "**/lib/platform",
-                "**/lib/platform.js",
-                "**/lib/platform.ts",
-                "./platform",
-                "./platform.js",
-                "./platform.ts",
-              ],
+              group: PLATFORM,
               importNames: ["attachFetch"],
               message: "attachFetch is the attach's own: sync/attach.ts only",
             },
@@ -80,7 +83,7 @@ export default defineConfig(
         {
           patterns: [
             {
-              group: ["@/lib/platform", "@/lib/platform.*", "./platform", "./platform.*"],
+              group: PLATFORM,
               importNames: ["attachFetch"],
               message: "attachFetch is the attach's own: sync/attach.ts only",
             },
@@ -100,10 +103,15 @@ export default defineConfig(
           selector: "ImportExpression[source.value=/(^|\\/)(lib\\/)?platform(\\.(js|ts))?$/]",
           message: "import the platform statically: attachFetch is the attach's own",
         },
-        // The same path written as a template literal, with or without a placeholder in it.
+        // A template literal with a placeholder names its module only at run time, so it is
+        // refused whatever it builds; one with none is a fixed path, checked for the platform.
+        {
+          selector: "ImportExpression > TemplateLiteral[expressions.length>0]",
+          message: "import a module by a fixed path: attachFetch is the attach's own",
+        },
         {
           selector:
-            "ImportExpression > TemplateLiteral[quasis.length>0]:has(TemplateElement[value.raw=/platform/])",
+            "ImportExpression > TemplateLiteral[expressions.length=0]:has(TemplateElement[value.raw=/(^|\\/)(lib\\/)?platform(\\.(js|ts))?$/])",
           message: "import the platform statically: attachFetch is the attach's own",
         },
       ],
