@@ -976,6 +976,32 @@ extension AttachTests {
     #expect(localExists)
   }
 
+  @Test func aRunWithNoConsentEndsTheSession() async throws {
+    try session()
+    let instance = try AttachInstance()
+    let attach = try await sent(instance)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: nil, finish: finish) == .stopped(.consent))
+    #expect(token.value.withLock { $0 } == nil)
+    #expect(instance.events.contains("/auth/logout"))
+  }
+
+  @Test func aRunWhoseLocalStoreIsGoneEndsTheSession() async throws {
+    let instance = try AttachInstance()
+    let attach = try await sent(instance)
+    try AccountStore.removeLocal(id: "local", in: folder)
+    #expect(await attach.abandonRefused(localId: "local", userId: "u1", finish: finish) == .stopped(.failed))
+    #expect(token.value.withLock { $0 } == nil)
+  }
+
+  @Test func theFinishSweepsTheLocalStoresExport() async throws {
+    try session()
+    let export = ExportFolder(holder: "local")
+    let file = try export.write(BuiltExport(name: "left.json", data: Data("{}".utf8), behind: false, lastSync: nil))
+    let attach = try await sent(try AttachInstance())
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+  }
+
   @Test func aWeighInMovedWithTheHealthStateStaysOneInSante() async throws {
     let day = toISODate(Fixture.t0, timeZone: .gmt)
     let now = Fixture.t0.addingTimeInterval(86_400)

@@ -209,13 +209,15 @@ final class AccountModel {
         resuming = Task.detached { [weak self] in
             let result = await attach.resume(localId: local.id, finish: finish)
             guard result == .done else { return }
-            await self?.attached(userId: mark.account, at: instance)
+            await self?.attached(userId: mark.account, at: instance, from: local)
         }
     }
 
-    /// The local store is gone into the account: the app opens it.
-    private func attached(userId: String, at instance: Instance) {
+    /// The local store is gone into the account: the app opens it, unless the phone left that
+    /// local account meanwhile (an erase): it stays where it is.
+    private func attached(userId: String, at instance: Instance, from local: LocalAccount) {
         sealed = false
+        guard case .local(let now) = state, now == local else { return }
         guard let token = session.token(origin: instance.origin.absoluteString) else {
             state = .signedOut(nil)
             return

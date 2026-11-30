@@ -457,12 +457,15 @@ public struct Attach: Sendable {
       state: .sending, run: UUIDv7.make(at: Date()), consent: consent ?? same?.consent,
       pulled: same?.pulled ?? false, refused: left, local: localId, abandoned: left.isEmpty ? nil : true)
     // The local store went (an erase): no mark is left for it.
+    // Either ends the attach: the session it opened ends too.
     guard FileManager.default.fileExists(atPath: AccountStore.localFileURL(id: localId, in: folder).path) else {
       if let same { drop(same) }
+      await endSession()
       return .stopped(.failed)
     }
     guard mark.consent != nil else {
       if let same { drop(same) }
+      await endSession()
       return .stopped(.consent)
     }
     // Written only over the mark read above: an erase that cleared it meanwhile wins.
@@ -575,6 +578,8 @@ public struct Attach: Sendable {
     try AccountStore.markLocalErased(id: localId, in: folder)
     finish.forgetLocal()
     AccountStore.removeMarkedForErase(in: folder)
+    // An export file a share sheet left for the local store goes with it.
+    ExportFolder(holder: localId).sweep()
     return .erased
   }
 
