@@ -195,9 +195,9 @@ private actor FakeHealth: HealthWriting {
     #expect(await health.saved.first?.syncId == sessionKey(w))
   }
 
-  /// Cancelled while Health saved (the store closed for the attach's finish): the answer is not
-  /// recorded, so the next run, on whichever store, writes it again under the same id.
-  @Test func aRunCancelledDuringASaveRecordsNothing() async throws {
+  /// Cancelled while Health saved (the attach's seal): what Health saved is recorded before the
+  /// run stops, so it moves with the store and is never written twice.
+  @Test func aRunCancelledDuringASaveRecordsWhatHealthSaved() async throws {
     let store = try storeOn()
     try finished(store, w)
     let health = FakeHealth()
@@ -206,7 +206,7 @@ private actor FakeHealth: HealthWriting {
     await run(store, health)
 
     #expect(await health.saved.count == 1)
-    #expect(try store.healthWritten()[sessionKey(w)] == nil)
+    #expect(try store.healthWritten()[sessionKey(w)] != nil)
   }
 
   @Test func aStoreClosedDuringASaveEndsTheRunQuietly() async throws {

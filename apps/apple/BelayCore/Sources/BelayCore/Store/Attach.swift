@@ -218,15 +218,15 @@ public struct AttachPlan: Sendable, Equatable {
 /// What the app does around the finish.
 public struct AttachFinish: Sendable {
   /// Closes the connection the screens hold on the local store now, so nothing is written there
-  /// until the erase; returns the unseal that gives them a store again.
-  let seal: @Sendable () async -> @Sendable () async -> Void
+  /// until the erase; returns whether it closed, and the unseal that gives them a store again.
+  let seal: @Sendable () async -> (closed: Bool, unseal: @Sendable () async -> Void)
   /// Writes `userId` as the last user, with the instance, the token and the consent kept.
   let adopt: @Sendable (_ userId: String) -> Void
   /// Drops the local id: the erase's middle step.
   let forgetLocal: @Sendable () -> Void
 
   public init(
-    seal: @escaping @Sendable () async -> @Sendable () async -> Void,
+    seal: @escaping @Sendable () async -> (closed: Bool, unseal: @Sendable () async -> Void),
     adopt: @escaping @Sendable (String) -> Void, forgetLocal: @escaping @Sendable () -> Void
   ) {
     self.seal = seal
@@ -511,7 +511,12 @@ public struct Attach: Sendable {
       }
       // Sealed: the screens hold no connection to the local store, so the rows read here, with
       // the séance in the same read, are the last ones until the erase.
-      let unseal = await finish.seal()
+      let (closed, unseal) = await finish.seal()
+      // A connection still open could write after the sealed read: nothing moves, nothing goes.
+      guard closed else {
+        await unseal()
+        return await stop(.failed)
+      }
       let outcome: Sealed
       do { outcome = try sealed(localId: localId, userId: userId, sent: rows, mark: &mark, finish: finish) } catch {
         outcome = .failed

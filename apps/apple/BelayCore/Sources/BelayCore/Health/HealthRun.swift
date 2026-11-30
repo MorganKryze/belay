@@ -181,8 +181,9 @@ private struct HealthRun {
     var refused = false
     var refusedWeighIns = false
     for object in plan {
-      // Turned off meanwhile, or off and on again, or the account signed out: nothing more of
-      // this plan goes.
+      // Turned off meanwhile, or off and on again, or the account signed out (the attach's seal
+      // waits for this): nothing more of this plan goes. Checked here only, so what Health
+      // already answered is always recorded before the run stops.
       guard !Task.isCancelled, try store.healthSettings().writes == settings.writes else {
         return written
       }
@@ -205,9 +206,6 @@ private struct HealthRun {
         else { continue }
         outcome = answer
       }
-      // Cancelled while Health answered: the store may be closed or no longer the person's, so
-      // nothing is recorded; the next run writes the object again under the same id.
-      guard !Task.isCancelled else { return written }
       if let kept = afterOutcome(object, outcome, kept: written[key]) {
         if case .workout = kept {
           try store.recordWorkoutWritten(workoutId: id, kept)
@@ -297,8 +295,6 @@ private struct HealthRun {
       let outcome = await writer.relateEffort(
         score: floor * 2, syncId: sessionKey(effort.workoutId),
         effortSyncId: healthEffortSyncId(effort.workoutId))
-      // As for a save: a relate tried again replaces its score.
-      guard !Task.isCancelled else { return }
       if outcome == .written {
         try store.markEffortRelated(workoutId: effort.workoutId, at: Instant.string(now))
       } else if outcome == .denied {

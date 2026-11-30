@@ -195,8 +195,8 @@ final class AccountModel {
                 forget: { try? StoredSession(store: secrets, defaults: defaults).drop() }))
         let finish = AttachFinish(
             seal: { [weak self] in
-                await self?.seal()
-                return { [weak self] in await self?.unseal() }
+                let closed = await self?.seal() ?? true
+                return (closed: closed, unseal: { [weak self] in await self?.unseal() })
             },
             adopt: { userId in
                 // The account's instance and token stay; offline, the next launch opens it.
@@ -225,16 +225,22 @@ final class AccountModel {
         state = .signedIn(Account(userId: userId, instance: instance, token: token))
     }
 
-    private func seal() {
+    /// Whether the store's connections closed: when not, the attach moves and erases nothing.
+    private func seal() async -> Bool {
         sealed = true
         // The screens, the lock screen and a Health run all hold this one instance: closing its
         // connections, not just dropping the reference, makes every write they still try throw
-        // rather than land after the sealed read. The Health run is cancelled first.
+        // rather than land after the sealed read. The Health run stops first, a save Health has
+        // already answered recorded, so it moves with the store.
         healthRuns.cancel()
+        await healthRuns.idle()
+        var closed = true
         if let store, !store.close() {
             Self.log.error("local store not closed for the attach")
+            closed = false
         }
         closeStore()
+        return closed
     }
 
     private func unseal() {

@@ -109,7 +109,7 @@ final class Finishing: Sendable {
       seal: {
         let pass = self.events.withLock { $0.append("seal"); return $0.count { $0 == "seal" } }
         try? self.atSeal.withLock { $0 }(pass)
-        return { self.note("unseal") }
+        return (closed: true, unseal: { self.note("unseal") })
       },
       adopt: {
         self.note("adopt \($0)")
@@ -121,6 +121,17 @@ final class Finishing: Sendable {
 /// Santé's weigh-ins by sync id, as the run writes and deletes them.
 actor Sante: HealthWriting {
   private(set) var weighIns: [String: Double] = [:]
+  /// Holds each weigh-in save until `release`.
+  private var held: CheckedContinuation<Void, Never>?
+  private var holding = false
+  private(set) var saving = false
+
+  func hold() { holding = true }
+  func release() {
+    holding = false
+    held?.resume()
+    held = nil
+  }
 
   func access() async -> HealthAccess {
     HealthAccess(available: true, workouts: .allowed, effort: .allowed, weighIns: .allowed)
@@ -131,6 +142,8 @@ actor Sante: HealthWriting {
   func overlaps(startedAt: Int64, endedAt: Int64) async -> Bool { false }
   func relateEffort(score: Int, syncId: String, effortSyncId: String) async -> HealthOutcome { .written }
   func saveWeighIn(kg: Double, at: Int64, syncId: String, version: Int64) async -> HealthOutcome {
+    saving = true
+    if holding { await withCheckedContinuation { held = $0 } }
     weighIns[syncId] = kg
     return .written
   }
@@ -1042,6 +1055,48 @@ extension AttachTests {
     let held = await sante.weighIns
     #expect(held.count == 1)
     #expect(held[weighingSyncId(owner: ownerOf("u1"), date: day)] == 71.5)
+  }
+
+  /// A weigh-in save under way when the seal cancels the local store's Health run: Santé answers
+  /// after the cancel, the run records it before it stops, and the account's runs replace it.
+  @Test func aWeighInSavedAsTheSealCancelsTheRunStaysOneInSante() async throws {
+    let day = toISODate(Fixture.t0, timeZone: .gmt)
+    let now = Fixture.t0.addingTimeInterval(86_400)
+    try local.setHealthOn(true, now: Fixture.t0.addingTimeInterval(-86_400))
+    try weigh(day, 72)
+    let sante = Sante()
+    await sante.hold()
+    let kept = try AccountStore.openLocal(id: "local", in: folder)
+    let runs = await HealthRuns(writer: sante, now: { now })
+    await runs.trigger(store: kept, owner: ownerOf("local"))
+    while !(await sante.saving) { await Task.yield() }
+    let attach = try await sent(try AttachInstance())
+    let finish = AttachFinish(
+      seal: {
+        await runs.cancel()
+        await sante.release()
+        await runs.idle()
+        return (closed: kept.close(), unseal: {})
+      }, adopt: { _ in }, forgetLocal: {})
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+
+    _ = await runHealth(store: try account(), writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+    _ = await runHealth(store: try account(), writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+    #expect(await sante.weighIns.count == 1)
+  }
+
+  @Test func aSealThatCannotCloseTheStoreNeverErases() async throws {
+    try session()
+    let attach = try await sent(try AttachInstance())
+    let finishing = finishing
+    let finish = AttachFinish(
+      seal: { (closed: false, unseal: { finishing.note("unseal") }) },
+      adopt: { _ in finishing.note("adopt") }, forgetLocal: { finishing.note("forgetLocal") })
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.failed))
+    #expect(localExists)
+    #expect(finishing.seen == ["unseal"])
+    #expect(marks.read()?.state == .failed)
+    #expect(try account().efforts().isEmpty)
   }
 
   @Test func aWriteThroughTheScreensStoreAfterTheSealNeverGetsLost() async throws {
