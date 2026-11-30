@@ -17,7 +17,8 @@ final class DataTests: XCTestCase {
     private func openExport(_ app: XCUIApplication) {
         app.openReglages()
         let row = app.buttons["data-export"]
-        XCTAssertTrue(app.swipeUntilClear(row, up: true), "Données offers the export")
+        // At the largest sizes the row may stay partly under the bars: reached is enough to tap it.
+        XCTAssertTrue(app.swipeUntilClear(row, up: true) || row.isHittable, "Données offers the export")
         XCTAssertTrue(row.label.contains("Exporter mes données"))
         XCTAssertFalse(row.label.contains("JSON"), "no format is named")
         row.tap()
@@ -66,11 +67,39 @@ final class DataTests: XCTestCase {
                 XCUIDevice.shared.appearance = appearance
                 let app = XCUIApplication.fixture(fixture, largestText: largest)
                 openExport(app)
-                let url = URL(fileURLWithPath: folder).appendingPathComponent("d2-export-\(state)-\(look).png")
-                try XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
+                try shot(folder, "d2-export-\(state)-\(look)")
+                if state == "stale" {
+                    element(app, "export-share").tap()
+                    XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10))
+                    try shot(folder, "d2-export-sheet-\(look)")
+                    app.buttons["header.closeButton"].tap()
+                    try shot(folder, "d2-export-cancelled-\(look)")
+                    // The deletion page, its export first.
+                    app.navigationBars.buttons["BackButton"].firstMatch.tap()
+                    let delete = app.buttons["account-delete"]
+                    // Under the bars at the largest sizes: that picture is left out, said by its absence.
+                    if app.swipeUntilClear(delete, up: true) || delete.isHittable {
+                        delete.tap()
+                        XCTAssertTrue(element(app, "delete-export").waitForExistence(timeout: 5))
+                        try shot(folder, "d2-delete-\(look)")
+                    }
+                } else {
+                    app.navigationBars.buttons["BackButton"].firstMatch.tap()
+                    let erase = element(app, "local-erase")
+                    if app.swipeUntilClear(erase, up: true) || erase.isHittable {
+                        erase.tap()
+                        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+                        try shot(folder, "d2-local-erase-\(look)")
+                    }
+                }
                 app.terminate()
             }
         }
         XCUIDevice.shared.appearance = .light
+    }
+
+    private func shot(_ folder: String, _ name: String) throws {
+        let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
+        try XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
     }
 }
