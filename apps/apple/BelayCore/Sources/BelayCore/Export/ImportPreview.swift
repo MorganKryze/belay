@@ -37,6 +37,8 @@ public struct ImportOverlap: Sendable, Equatable {
   /// The row's id, its day, or its supplement and day.
   public var key: String
   public var field: String
+  /// The file's value is the later one and replaces this phone's; otherwise this phone's stays.
+  public var keepsFile: Bool
 }
 
 /// Everything the import screen shows before anything is written.
@@ -100,9 +102,14 @@ extension AccountStore {
         let key = Self.key(kind, row)
         guard let held = ours[key] else { continue }
         for field in Set(held.keys).union(row.keys).sorted() where !Self.isTime(field) {
-          if let time = Self.timeKey(row, field), row[time] is NSNull { continue }
+          let time = Self.timeKey(row, field)
+          if let time, row[time] is NSNull { continue }
           if try Self.canonical(held[field]) != Self.canonical(row[field]) {
-            values.append(ImportOverlap(kind: kind, key: key, field: field))
+            // As the merge decides: strictly later wins, a tie keeps what is stored.
+            let theirs = time.flatMap { row[$0] as? String }
+            let ours = time.flatMap { held[$0] as? String }
+            let keepsFile = theirs.map { isNewer($0, ours) } ?? false
+            values.append(ImportOverlap(kind: kind, key: key, field: field, keepsFile: keepsFile))
           }
         }
       }

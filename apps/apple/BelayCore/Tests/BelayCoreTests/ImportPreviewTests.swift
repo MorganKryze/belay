@@ -50,6 +50,18 @@ private func vectorFile(_ name: String) throws -> ExportFile {
     #expect(preview.overlap.allSatisfy { !$0.field.hasSuffix("At") || $0.field == "startedAt" })
   }
 
+  @Test func eachValueOnBothSidesSaysWhichOneIsKept() throws {
+    var file = try vectorFile("full")
+    _ = try store.importFile(file)
+    file.rows.weights[0].weightKg = (file.rows.weights[0].weightKg ?? 0) + 1
+    file.rows.weights[0].at = "2099-01-01T00:00:00.000Z"
+    let later = try store.previewImport(file, here: here).overlap.first { $0.field == "weightKg" }
+    #expect(later?.keepsFile == true)
+    file.rows.weights[0].at = "2000-01-01T00:00:00.000Z"
+    let earlier = try store.previewImport(file, here: here).overlap.first { $0.field == "weightKg" }
+    #expect(earlier?.keepsFile == false)
+  }
+
   @Test func anotherAccountOfThisInstanceIsSaid() throws {
     var file = try vectorFile("full")
     file.source = .instance(origin: "https://belay.example", account: "u2")
