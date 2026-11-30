@@ -442,6 +442,13 @@ private func literal(_ code: [Character], from start: Int) -> ([LiteralPart], In
           "While your account exists, then 2 days at most in the backups.",
         ]
       ),
+      "Reglages.xcstrings: %lld saisies attendent d’être envoyées.": (
+        [
+          "0 saisie attend d’être envoyée.", "1 saisie attend d’être envoyée.",
+          "2 saisies attendent d’être envoyées.",
+        ],
+        ["0 entries wait to be sent.", "1 entry waits to be sent.", "2 entries wait to be sent."]
+      ),
       "Reglages.xcstrings: %lld jours marqués": (
         ["0 jour marqué", "1 jour marqué", "2 jours marqués"], ["0 days ticked", "1 day ticked", "2 days ticked"]
       ),
