@@ -44,6 +44,7 @@ import {
   startWorkout,
 } from "./db";
 import { contractCheck, forgetInstance, nativeSession, offersLocalMode } from "@/lib/platform";
+import { quietHealthRun } from "@/native/health-seal";
 import { createSyncEngine, type SyncEngine } from "./engine";
 import { clearLastUser, type LastUser, readLastUser, writeLastUser } from "./last-user";
 import { LOCAL_ERASING_KEY, readAttach, readLocalId } from "@/lib/local-mode";
@@ -214,6 +215,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // pass or waits for a séance.
   const seal = useCallback(async () => {
     sealed.current = true;
+    // A Health run on the local store finishes recording what Health answered before it closes.
+    await quietHealthRun();
     closeLive.current();
     setOpened(null);
     setFinishing(true);

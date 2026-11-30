@@ -21,6 +21,7 @@ import {
   type HealthProgress,
   type HealthRequest,
   type HealthStatus,
+  HEALTH_OFF as HEALTH_ON,
   healthProgress,
   HISTORY_SINCE,
   readHealth,
@@ -30,8 +31,9 @@ import {
 } from "./health";
 import { importWeighings } from "./health-import";
 import { ownerOf, weighingKey } from "./health-plan";
-import { createHealthRunner, type HealthRunner } from "./health-run";
+import { createHealthRunner, type HealthRunner, MOVED_REMOVAL_TRIES } from "./health-run";
 import { moveHealthState } from "@/sync/attach";
+import { quietHealthRun, setHealthQuiet } from "./health-seal";
 
 // The phone's local time: the setting went on on the 1st of January at 07:00.
 const ON = new Date(2026, 0, 1, 7).getTime();
@@ -497,7 +499,104 @@ describe("after an attach from local mode", () => {
     r.request();
     await ran(changed, 2);
     expect(daysHeld(held)).toEqual([]);
-    expect((await readHealth(db)).written).toEqual({});
+    expect((await readHealth(db)).written).toEqual({
+      [weighingKey(D)]: { state: "removed", version: 1 },
+    });
+  });
+
+  it("a save in flight at the seal is recorded before the store closes, so one sample stays", async () => {
+    const held = recordingHealth();
+    const record = native.health.getMockImplementation()!;
+    let answer!: () => void;
+    const local = await openAccountDb(LOCAL_ID);
+    await local.put("weights", { date: D, weightKg: 79, at: "2026-10-01T06:00:00.000Z" });
+    await setHealthOn(local, true, ON);
+    native.health.mockImplementation(async (r: HealthRequest) =>
+      r.op === "apply" ? new Promise((done) => (answer = () => done(record(r)))) : record(r),
+    );
+    const localRun = createHealthRunner(local, LOCAL_ID, vi.fn(), () => NOW);
+    runners.push(localRun);
+    localRun.request();
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    // The seal: the run stops, the save Health answers lands, and only then the store closes.
+    localRun.stop();
+    const idle = localRun.idle();
+    answer();
+    await idle;
+    local.close();
+    native.health.mockImplementation(record);
+    const again = await openAccountDb(LOCAL_ID);
+    await setHealthOn(db, true, ON);
+    await db.put("weights", { date: D, weightKg: 81, at: "2026-10-01T06:00:00.000Z" });
+    await moveHealthState(again, db, LOCAL_ID);
+    again.close();
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    r.request();
+    await ran(changed, 2);
+    expect(daysHeld(held)).toEqual([`${ownerOf("user-a")}-${D}`]);
+  });
+
+  it("a seal waits for the open account's run through the registered quiet", async () => {
+    let done!: () => void;
+    const stop = vi.fn(() => new Promise<void>((r) => (done = r)));
+    setHealthQuiet(stop);
+    let quiet = false;
+    const sealed = quietHealthRun().then(() => (quiet = true));
+    await settle();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(quiet).toBe(false);
+    done();
+    await sealed;
+    setHealthQuiet(null);
+    await expect(quietHealthRun()).resolves.toBeUndefined();
+  });
+
+  it("a removed sample goes back under the account even before the account's own turn-on", async () => {
+    const held = recordingHealth();
+    const local = await openAccountDb(LOCAL_ID);
+    await local.put(
+      "meta",
+      { [weighingKey(D)]: { state: "weighing", version: 1, kg: 79 } },
+      "health.written",
+    );
+    held.set(`${ownerOf(LOCAL_ID)}-${D}`, 79);
+    await db.put(
+      "meta",
+      { ...HEALTH_ON, on: true, turnedOnAt: new Date(2026, 0, 5).getTime(), history: "no" },
+      "health.settings",
+    );
+    await db.put("weights", { date: D, weightKg: 79, at: "2026-10-01T06:00:00.000Z" });
+    await moveHealthState(local, db, LOCAL_ID);
+    local.close();
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    r.request();
+    await ran(changed, 2);
+    expect(daysHeld(held)).toEqual([`${ownerOf("user-a")}-${D}`]);
+  });
+
+  it("a removal Health keeps refusing gives the day back to the account's plan after a few runs", async () => {
+    const held = recordingHealth();
+    await attached(held, 82);
+    const record = native.health.getMockImplementation()!;
+    native.health.mockImplementation(async (r: HealthRequest) =>
+      r.op === "apply" &&
+      r.objects.every((o) => o.kind === "weighingRemoved" && o.owner === ownerOf(LOCAL_ID))
+        ? { outcomes: r.objects.map(() => "failed") }
+        : record(r),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { r, changed } = runner();
+    for (let n = 1; n <= MOVED_REMOVAL_TRIES; n++) {
+      r.request();
+      await ran(changed, n);
+    }
+    expect(held.get(`${ownerOf("user-a")}-${D}`)).toBe(82);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("a deletion of a day the account wrote too removes both owners' samples", async () => {

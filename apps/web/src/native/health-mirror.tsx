@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { type OpenAccount, useHistory, useWeighings } from "@/sync/account";
 import { setHealthRunner } from "./health";
 import { importAfterSync } from "./health-import";
+import { setHealthQuiet } from "./health-seal";
 import { createHealthRunner, type HealthRunner } from "./health-run";
 
 export function HealthMirror({ account }: { account: OpenAccount }): null {
@@ -25,6 +26,10 @@ export function HealthMirror({ account }: { account: OpenAccount }): null {
     );
     runner.current = run;
     setHealthRunner(run.request);
+    setHealthQuiet(() => {
+      run.stop();
+      return run.idle();
+    });
     // Back from the background: an access changed in iOS Settings is read again.
     const visible = () => {
       if (document.visibilityState === "visible") run.foreground();
@@ -40,6 +45,7 @@ export function HealthMirror({ account }: { account: OpenAccount }): null {
       run.stop();
       runner.current = null;
       setHealthRunner(null);
+      setHealthQuiet(null);
       document.removeEventListener("visibilitychange", visible);
       unlisten();
     };
