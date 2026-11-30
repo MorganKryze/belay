@@ -828,6 +828,25 @@ extension AttachTests {
     #expect(finishing.seen == ["seal", "unseal", "seal", "unseal", "seal", "adopt u1", "forgetLocal"])
   }
 
+  @Test func aSeanceOpenedAtTheLastPasssSealStopsTheRunAsBusy() async throws {
+    try session()
+    let attach = try await sent(try AttachInstance())
+    let local: @Sendable () throws -> AccountStore = { [folder] in try AccountStore.openLocal(id: "local", in: folder) }
+    finishing.atSeal.withLock {
+      $0 = { pass in
+        if pass < 5 {
+          try BodyActions(store: local(), now: { Fixture.t0 }, timeZone: .gmt).weigh(date: "2026-11-0\(pass)", kg: 70)
+        } else {
+          _ = try local().startWorkout(Fixture.start(Fixture.id(9000), at: 9000), now: Fixture.t0.addingTimeInterval(9000 * 60))
+        }
+      }
+    }
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .busy)
+    #expect(marks.read()?.state == .offline)
+    #expect(finishing.seen.count { $0 == "seal" } == 5)
+    #expect(localExists)
+  }
+
   @Test func aSeanceOpenedDuringTheRunStopsItAsBusy() async throws {
     try session()
     let attach = try await sent(try AttachInstance())
