@@ -69,6 +69,24 @@ private struct Vectors: Decodable {
     let sessions: JSONValue
     let slots: JSONValue
   }
+  /// Changes recorded on an empty store: `refused`, the whole batch refused and nothing kept.
+  struct ProgramRecordCase: Decodable {
+    let name: String
+    let changes: [String]
+    let refused: Bool
+    let programs: JSONValue
+    let sessions: JSONValue
+    let slots: JSONValue
+  }
+  /// Changes recorded, then a server answer, the queue replayed over its rows.
+  struct ProgramReplayCase: Decodable {
+    let name: String
+    let changes: [String]
+    let answer: String
+    let programs: JSONValue
+    let sessions: JSONValue
+    let slots: JSONValue
+  }
   /// One step of the shared slot merge: the row, `"kept"`, or null when refused.
   enum SlotStep: Decodable {
     case kept
@@ -171,6 +189,8 @@ private struct Vectors: Decodable {
   let changes: [ChangeCase]
   let mergeBody: [MergeCase]
   let programMerges: [ProgramMergeCase]
+  let programRecords: [ProgramRecordCase]
+  let programReplays: [ProgramReplayCase]
   let slotBatches: [SlotBatchCase]
   let bodyAnswer: String
   let isNewer: [NewerCase]
@@ -379,6 +399,49 @@ struct ContractVectorTests {
       #expect(
         try json(JSONEncoder().encode(rows.2)) == withoutNulls(vector.slots), "\(vector.name)")
     }
+  }
+
+  /// A recording writes with no time check, and a refusal keeps none of the batch, as on the web.
+  @Test func programRecordingsAsTheWebDoes() throws {
+    let records = try Vectors.load().programRecords
+    try #require(records.count >= 2)
+    for vector in records {
+      let store = try AccountStore.inMemory(userId: "u1")
+      let changes = try vector.changes.map { try ChangeJSON.decode(Data($0.utf8)) }
+      let refused = (try? store.recordChanges(changes, active: .keep)) == nil
+      #expect(refused == vector.refused, "\(vector.name)")
+      try Self.expectRows(store, vector.name, vector.programs, vector.sessions, vector.slots)
+    }
+  }
+
+  /// The queue put back over the server's rows gives the web's rows.
+  @Test func programReplaysAsTheWebDoes() throws {
+    let replays = try Vectors.load().programReplays
+    try #require(replays.count >= 3)
+    for vector in replays {
+      let store = try AccountStore.inMemory(userId: "u1")
+      let changes = try vector.changes.map { try ChangeJSON.decode(Data($0.utf8)) }
+      try store.recordChanges(changes, active: .keep)
+      let answer = try JSONDecoder().decode(SyncResponse.self, from: Data(vector.answer.utf8))
+      try store.applyServer(sent: [], response: answer)
+      try Self.expectRows(store, vector.name, vector.programs, vector.sessions, vector.slots)
+    }
+  }
+
+  private static func expectRows(
+    _ store: AccountStore, _ name: String, _ programs: JSONValue, _ sessions: JSONValue,
+    _ slots: JSONValue
+  ) throws {
+    let rows = try store.writer.read { db in
+      (
+        try Rows.all(ProgramRow.self, db, "programs").sorted { $0.id < $1.id },
+        try Rows.all(ProgramSessionRow.self, db, "programSessions").sorted { $0.id < $1.id },
+        try Rows.all(ProgramSlotRow.self, db, "programSlots").sorted { $0.id < $1.id }
+      )
+    }
+    #expect(try json(JSONEncoder().encode(rows.0)) == withoutNulls(programs), "\(name)")
+    #expect(try json(JSONEncoder().encode(rows.1)) == withoutNulls(sessions), "\(name)")
+    #expect(try json(JSONEncoder().encode(rows.2)) == withoutNulls(slots), "\(name)")
   }
 
   @Test func slotMergesAsTheSharedMergeDoes() throws {

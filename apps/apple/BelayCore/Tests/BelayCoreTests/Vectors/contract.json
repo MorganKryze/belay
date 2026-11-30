@@ -4250,6 +4250,189 @@
       ]
     }
   ],
+  "programRecords": [
+    {
+      "name": "a refused slot change refuses the whole batch",
+      "changes": [
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"warmups\",\"value\":1,\"at\":\"2026-11-06T09:32:00.123Z\",\"measure\":\"seconds\"}"
+      ],
+      "refused": true,
+      "programs": [],
+      "sessions": [],
+      "slots": []
+    },
+    {
+      "name": "a recording checks no time",
+      "changes": [
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:33:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"Ancien\",\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSession\",\"id\":\"00000000-0000-7000-8000-000000000001\",\"field\":\"name\",\"value\":\"Haut\",\"at\":\"2026-11-06T09:31:00.123Z\"}"
+      ],
+      "refused": false,
+      "programs": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "name": "Ancien",
+          "schedule": {
+            "mode": "rotation",
+            "days": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "nameAt": "2026-11-06T09:32:00.123Z",
+          "scheduleAt": null,
+          "removedAt": null
+        }
+      ],
+      "sessions": [
+        {
+          "removed": false,
+          "id": "00000000-0000-7000-8000-000000000001",
+          "name": "Haut",
+          "programId": "00000000-0000-7000-8000-000000000010",
+          "position": 0,
+          "nameAt": "2026-11-06T09:31:00.123Z",
+          "placeAt": null,
+          "removedAt": null
+        }
+      ],
+      "slots": []
+    }
+  ],
+  "programReplays": [
+    {
+      "name": "a queued rename stays over an older server row",
+      "changes": [
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"Neuf\",\"at\":\"2026-11-06T09:33:00.123Z\"}"
+      ],
+      "answer": "{\"cursor\":\"1\",\"workouts\":[],\"sets\":[],\"activities\":[],\"rejected\":[],\"hasMore\":false,\"programs\":[{\"removed\":false,\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"nameAt\":\"2026-11-06T09:32:00.123Z\",\"scheduleAt\":null,\"removedAt\":null}],\"programSessions\":[],\"programSlots\":[]}",
+      "programs": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "name": "Neuf",
+          "schedule": {
+            "mode": "rotation",
+            "days": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "nameAt": "2026-11-06T09:33:00.123Z",
+          "scheduleAt": null,
+          "removedAt": null
+        }
+      ],
+      "sessions": [],
+      "slots": []
+    },
+    {
+      "name": "a later server write wins over the queue",
+      "changes": [
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"Neuf\",\"at\":\"2026-11-06T09:33:00.123Z\"}"
+      ],
+      "answer": "{\"cursor\":\"1\",\"workouts\":[],\"sets\":[],\"activities\":[],\"rejected\":[],\"hasMore\":false,\"programs\":[{\"removed\":false,\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"name\":\"Serveur\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"nameAt\":\"2026-11-06T09:34:00.123Z\",\"scheduleAt\":null,\"removedAt\":null}],\"programSessions\":[],\"programSlots\":[]}",
+      "programs": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "name": "Serveur",
+          "schedule": {
+            "mode": "rotation",
+            "days": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "nameAt": "2026-11-06T09:34:00.123Z",
+          "scheduleAt": null,
+          "removedAt": null
+        }
+      ],
+      "sessions": [],
+      "slots": []
+    },
+    {
+      "name": "a queued slot change replays through the slot merge alone",
+      "changes": [
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"sets\",\"value\":4,\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rest\",\"value\":60,\"at\":\"2026-11-06T09:35:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[6,10],\"at\":\"2026-11-06T09:32:00.123Z\",\"measure\":null}"
+      ],
+      "answer": "{\"cursor\":\"1\",\"workouts\":[],\"sets\":[],\"activities\":[],\"rejected\":[],\"hasMore\":false,\"programs\":[],\"programSessions\":[],\"programSlots\":[{\"removed\":false,\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:dead-hang\",\"sets\":5,\"repRange\":[20,60],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":0,\"isMain\":true,\"groupKey\":null,\"measure\":\"seconds\",\"setsAt\":\"2026-11-06T09:33:00.123Z\",\"exerciseAt\":\"2026-11-06T09:33:00.123Z\",\"repsAt\":null,\"rirAt\":null,\"restAt\":null,\"warmupsAt\":null,\"mainAt\":null,\"groupAt\":null,\"ruleAt\":null,\"positionAt\":null,\"removedAt\":null}]}",
+      "programs": [],
+      "sessions": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "name": null,
+          "programId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "position": 0,
+          "nameAt": null,
+          "placeAt": null,
+          "removedAt": null
+        }
+      ],
+      "slots": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:dead-hang",
+          "sets": 5,
+          "repRange": [
+            20,
+            60
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 60,
+          "warmupSets": 0,
+          "isMain": true,
+          "groupKey": null,
+          "measure": "seconds",
+          "setsAt": "2026-11-06T09:33:00.123Z",
+          "exerciseAt": "2026-11-06T09:33:00.123Z",
+          "repsAt": null,
+          "rirAt": null,
+          "restAt": "2026-11-06T09:35:00.123Z",
+          "warmupsAt": null,
+          "mainAt": null,
+          "groupAt": null,
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null
+        }
+      ]
+    }
+  ],
   "slotBatches": [
     {
       "name": "a tie inside the batch goes to the later change",

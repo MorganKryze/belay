@@ -149,6 +149,14 @@ import {
   type ProgramSlotRow,
   SyncResponseSchema,
 } from "../packages/shared/src/sync/schema";
+import {
+  type AnyProgramChange,
+  createdProgramRow,
+  mergeProgramRow,
+  programFieldAt,
+  type ProgramKind,
+  seedProgramRow,
+} from "../packages/shared/src/sync/program-merge";
 import { isRecordable, isValidChange } from "../packages/shared/src/sync/valid";
 import { stepsToWrite } from "../packages/shared/src/training/steps-import";
 import {
@@ -283,7 +291,6 @@ import {
   SEED,
   seedId,
   SESSION_NAME_MAX,
-  SLOT_FIELDS,
   type StoredPrograms,
   withSeed,
 } from "../packages/shared/src/training/stored-program";
@@ -1567,88 +1574,99 @@ const cases = Object.entries(changes).map(([name, change]) => {
   return { name, valid, json };
 });
 
-// The program merge an import runs on the web (importChanges over applyProgram, apps/web
-// sync/db.ts), from an empty store over the starting program: a change lands only where it is
-// later than the field it writes, a creation once, a slot change through the shared slot merge.
-// Rows come out by id, as the store holds them; `refused` counts the slot changes the merge
-// refuses.
-type ProgramKind = "program" | "programSession" | "programSlot";
-const PROGRAM_FIELDS: Record<ProgramKind, string[]> = {
-  program: ["name", "schedule"],
-  programSession: ["name", "place"],
-  programSlot: [...Object.keys(SLOT_FIELDS), "exercise", "rule", "position"],
-};
-const unwritten = (kind: ProgramKind) =>
-  Object.fromEntries([...PROGRAM_FIELDS[kind], "removed"].map((f) => [`${f}At`, null]));
-const createdRow = (kind: ProgramKind, record: Fields) => ({
-  removed: false,
-  ...record,
-  ...unwritten(kind),
-  ...(kind === "programSlot" && { measure: record.measure ?? null }),
-});
+// The program merge the web runs (packages/shared sync/program-merge, over apps/web sync/db.ts's
+// store), from an empty store over the starting program. Three paths: an import's, where a change
+// lands only where it is later than the field it writes; a recording's, with no time check and a
+// refusal refusing the whole batch; a replay's, the queue put back over the server's rows, a slot
+// change through the slot merge alone, any other only where it is later. Rows come out by id, as
+// the store holds them.
+type ProgramStores = Record<ProgramKind, Map<string, Fields>>;
 const at = (minutes: number) => iso(T0 + minutes * 60_000);
-function programMerge(name: string, changes: Fields[]) {
-  const stores: Record<ProgramKind, Map<string, Fields>> = {
-    program: new Map(),
-    programSession: new Map(),
-    programSlot: new Map(),
-  };
-  const seed: Record<ProgramKind, readonly Fields[]> = {
-    program: SEED.programs as unknown as Fields[],
-    programSession: SEED.sessions as unknown as Fields[],
-    programSlot: SEED.slots as unknown as Fields[],
-  };
-  const rowOf = (kind: ProgramKind, id: string) => {
-    const record = seed[kind].find((r) => r.id === id);
-    return stores[kind].get(id) ?? (record && createdRow(kind, record));
-  };
-  const batch = new Set<string>();
-  let refused = 0;
-  for (const change of changes) {
-    if (!isRecordable(change as Change, TODAY))
-      throw new Error(`a program merge case the phone would not record: ${name}`);
-    const {
-      kind,
-      field,
-      at: time,
-      ...values
-    } = change as Fields & {
-      kind: ProgramKind;
-      field: string;
-      at: string;
-    };
-    const row = rowOf(kind, values.id as string);
-    const held =
-      field === "create" ? (row ? time : null) : ((row?.[`${field}At`] as string | null) ?? null);
-    if (!isNewer(time, held)) continue;
-    let next: Fields | null | undefined;
-    if (field === "create") next = row ?? createdRow(kind, values);
-    else if (kind === "programSlot")
-      next =
-        row &&
-        (mergeSlotInBatch(
-          row as unknown as ProgramSlotRow,
-          change as unknown as ProgramSlotChange,
-          batch,
-        ) as unknown as Fields | null);
-    else
-      next = row && {
-        ...row,
-        ...("value" in values ? { [field]: values.value } : values),
-        [`${field}At`]: time,
-      };
-    if (next === null) refused++;
-    if (next && next !== row) stores[kind].set(values.id as string, next);
-  }
+const programStores = (): ProgramStores => ({
+  program: new Map(),
+  programSession: new Map(),
+  programSlot: new Map(),
+});
+const rowIn = (stores: ProgramStores, kind: ProgramKind, id: string) =>
+  stores[kind].get(id) ?? seedProgramRow(kind, id);
+// One change through the shared merge into `stores`; `gated`: only where later than the row.
+function mergeInto(stores: ProgramStores, change: Fields, batch: Set<string>, gated: boolean) {
+  const typed = change as unknown as AnyProgramChange;
+  const row = rowIn(stores, typed.kind, typed.id);
+  if (gated && !isNewer(typed.at, programFieldAt(row, typed))) return "kept";
+  const next = mergeProgramRow(row, typed, batch);
+  if (next && next !== "kept") stores[typed.kind].set(typed.id, next);
+  return next;
+}
+const recordable = (name: string, changes: Fields[]) => {
+  if (!changes.every((c) => isRecordable(c as Change, TODAY)))
+    throw new Error(`a program merge case the phone would not record: ${name}`);
+};
+const heldRows = (stores: ProgramStores) => {
   const rows = (kind: ProgramKind) =>
     [...stores[kind].values()].sort((a, b) => ((a.id as string) < (b.id as string) ? -1 : 1));
   return {
-    name,
-    changes: changes.map((c) => JSON.stringify(c)),
-    refused,
     programs: rows("program"),
     sessions: rows("programSession"),
     slots: rows("programSlot"),
+  };
+};
+// `refused` counts the changes the merge refuses.
+function programMerge(name: string, changes: Fields[]) {
+  recordable(name, changes);
+  const stores = programStores();
+  const batch = new Set<string>();
+  const refused = changes.filter((c) => mergeInto(stores, c, batch, true) === null).length;
+  return { name, changes: changes.map((c) => JSON.stringify(c)), refused, ...heldRows(stores) };
+}
+// As recordChanges writes them: `refused`, the whole batch refused and nothing kept.
+function recorded(changes: Fields[]) {
+  const stores = programStores();
+  const batch = new Set<string>();
+  const refused = changes.some((c) => mergeInto(stores, c, batch, false) === null);
+  return { refused, stores: refused ? programStores() : stores };
+}
+function programRecord(name: string, changes: Fields[]) {
+  recordable(name, changes);
+  const { refused, stores } = recorded(changes);
+  return { name, changes: changes.map((c) => JSON.stringify(c)), refused, ...heldRows(stores) };
+}
+// The changes recorded, then an answer carrying `server`'s rows, each a creation's row with the
+// fields given; the queue is replayed over them.
+function programReplay(
+  name: string,
+  changes: Fields[],
+  server: { kind: ProgramKind; row: Fields }[],
+) {
+  recordable(name, changes);
+  const { refused, stores } = recorded(changes);
+  if (refused) throw new Error(`a replay case the phone would not record: ${name}`);
+  const answer: Record<string, Fields[]> = { programs: [], programSessions: [], programSlots: [] };
+  const store = {
+    program: "programs",
+    programSession: "programSessions",
+    programSlot: "programSlots",
+  };
+  for (const { kind, row } of server) {
+    const full = { ...createdProgramRow(kind, row as { id: string }), ...row };
+    answer[store[kind]]!.push(full);
+    stores[kind].set(full.id as string, full);
+  }
+  const batch = new Set<string>();
+  for (const change of changes) mergeInto(stores, change, batch, change.kind !== "programSlot");
+  return {
+    name,
+    changes: changes.map((c) => JSON.stringify(c)),
+    answer: JSON.stringify({
+      cursor: "1",
+      workouts: [],
+      sets: [],
+      activities: [],
+      rejected: [],
+      hasMore: false,
+      ...answer,
+    }),
+    ...heldRows(stores),
   };
 }
 const programMerges = [
@@ -1699,10 +1717,63 @@ const programMerges = [
     slotField("removed", false, { at: at(6) }),
   ]),
 ];
+const programRecords = [
+  programRecord("a refused slot change refuses the whole batch", [
+    programSession({ at: at(1) }),
+    programSlot({ at: at(1) }),
+    slotField("warmups", 1, { measure: "seconds", at: at(2) }),
+  ]),
+  programRecord("a recording checks no time", [
+    program({ at: at(3) }),
+    field("program", PROGRAM, "name", "Ancien", { at: at(2) }),
+    field("programSession", seedId(1), "name", "Haut", { at: at(1) }),
+  ]),
+];
+const serverProgram = {
+  kind: "program" as const,
+  row: { id: PROGRAM, name: "Force", schedule: rotation },
+};
+const serverSlot = (over: Fields) => ({
+  kind: "programSlot" as const,
+  row: { id: PSLOT, sessionId: PSESSION, position: 0, rule: null, ...slot, measure: null, ...over },
+});
+const programReplays = [
+  programReplay(
+    "a queued rename stays over an older server row",
+    [program({ at: at(1) }), field("program", PROGRAM, "name", "Neuf", { at: at(3) })],
+    [{ ...serverProgram, row: { ...serverProgram.row, nameAt: at(2) } }],
+  ),
+  programReplay(
+    "a later server write wins over the queue",
+    [program({ at: at(1) }), field("program", PROGRAM, "name", "Neuf", { at: at(3) })],
+    [{ ...serverProgram, row: { ...serverProgram.row, name: "Serveur", nameAt: at(4) } }],
+  ),
+  programReplay(
+    "a queued slot change replays through the slot merge alone",
+    [
+      programSession({ at: at(1) }),
+      programSlot({ at: at(1) }),
+      slotField("sets", 4, { at: at(2) }),
+      slotField("rest", 60, { at: at(5) }),
+      slotField("reps", [6, 10], { measure: null, at: at(2) }),
+    ],
+    [
+      serverSlot({
+        exerciseId: TIMED,
+        measure: "seconds",
+        repRange: [20, 60],
+        warmupSets: 0,
+        sets: 5,
+        setsAt: at(3),
+        exerciseAt: at(3),
+      }),
+    ],
+  ),
+];
 // The shared slot merge alone, one batch with no time check before it, as a queue replayed over
 // the server's rows: each step gives the row, "kept", or null when refused.
 function slotBatch(name: string, changes: Fields[]) {
-  let row = createdRow("programSlot", {
+  let row = createdProgramRow("programSlot", {
     id: PSLOT,
     sessionId: PSESSION,
     position: 0,
@@ -1784,6 +1855,8 @@ const vectors = {
   ...merge,
   mergeBody,
   programMerges,
+  programRecords,
+  programReplays,
   slotBatches,
   bodyAnswer: JSON.stringify(bodyAnswer),
   ids,
