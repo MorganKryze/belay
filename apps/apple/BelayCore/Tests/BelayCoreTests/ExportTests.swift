@@ -25,7 +25,7 @@ private let vectors: ExportVectors = {
 private func json(_ data: Data) throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: data) }
 
 @Suite struct ExportTests {
-  @Test(arguments: ["full", "empty"])
+  @Test(arguments: ["full", "opposite", "empty"])
   func aFileWrittenByTheWebIsReadAndWrittenBackEqual(name: String) throws {
     let written = try #require(vectors.files[name])
     let file = try JSONDecoder().decode(ExportFile.self, from: JSONEncoder().encode(written))
