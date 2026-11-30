@@ -566,7 +566,8 @@ extension AccountStore {
     for effort in efforts {
       guard let floor = effort.floor, SessionEffort.floors.contains(floor),
         try Rows.get(WorkoutRow.self, db, "workouts", id: effort.workoutId) != nil,
-        try Self.effort(db, workoutId: effort.workoutId)?.floor == nil
+        // Any effort held, even one left with no floor, is the person's: never replaced.
+        try Self.effort(db, workoutId: effort.workoutId) == nil
       else { continue }
       // A past session's effort, given on its summary long ago: final.
       let row = SessionEffort(

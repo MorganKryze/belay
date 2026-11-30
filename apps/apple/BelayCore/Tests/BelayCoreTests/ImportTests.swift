@@ -183,4 +183,23 @@ private func file(_ name: String) throws -> ExportFile {
     _ = try store.importFile(file)
     #expect(try store.effort(workoutId: given.workoutId)?.floor == given.floor)
   }
+
+  @Test func anEffortLeftWithNoFloorIsNeverFilled() throws {
+    let file = try file("full")
+    let given = try #require(file.rows.efforts?.first { $0.floor != nil })
+    let start = try #require(
+      changesFromRows(file.rows, exportedAt: file.exportedAt).first {
+        if case .workout(let w) = $0, w.id == given.workoutId, case .start = w.edit {
+          true
+        } else {
+          false
+        }
+      })
+    _ = try store.importChanges([start])
+    try store.giveEffort(workoutId: given.workoutId, floor: nil)
+    try store.settleEffort(workoutId: given.workoutId)
+    let imported = try store.importFile(file)
+    #expect(try store.effort(workoutId: given.workoutId)?.floor == nil)
+    #expect(imported.efforts == 0)
+  }
 }
