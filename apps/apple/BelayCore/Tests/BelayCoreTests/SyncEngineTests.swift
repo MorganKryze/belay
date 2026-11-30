@@ -272,6 +272,31 @@ extension Fixture {
     try await eventually { await engine.status == .idle }
   }
 
+  @Test(arguments: [
+    (SendResult.consentRequired, SyncStatus.consentRequired), (.expired, .expired),
+    (.accountDeleted, .accountDeleted),
+  ])
+  func aRefusalOnTheSecondBatchKeepsItQueuedAndTheFirstGone(
+    result: SendResult, status: SyncStatus
+  ) async throws {
+    try store.recordChanges(
+      (1..<600).map { Fixture.note(w, "n\($0)", at: Double($0) / 60) }, active: .keep)
+    let queued = try store.outbox(limit: nil)
+    let transport = ScriptedTransport { _, i in i == 0 ? Fixture.ok(cursor: "c1") : result }
+    let engine = engine(transport)
+    await engine.sync()
+
+    #expect(await transport.requests.count == 2)
+    #expect(await engine.status == status)
+    #expect(try store.outbox(limit: nil) == Array(queued.dropFirst(500)))
+
+    let later = ScriptedTransport { _, _ in Fixture.ok(cursor: "c2") }
+    await self.engine(later).sync()
+    #expect(
+      await later.requests.first?.changes
+        == queued.dropFirst(500).map { RawChange(bytes: $0.bytes) })
+  }
+
   @Test func aSyncAskedDuringARunRunsOnceMoreNeverTwoAtOnce() async throws {
     let transport = ScriptedTransport { _, i in Fixture.ok(cursor: "c\(i + 1)") }
     let engine = engine(transport)
