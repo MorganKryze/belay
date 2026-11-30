@@ -236,4 +236,28 @@ private func file(_ name: String) throws -> ExportFile {
     let onDisk = String(decoding: try JSONEncoder().encode(written.plan), as: UTF8.self)
     #expect(onDisk.contains(#""extra":2"#))
   }
+
+  /// A session another account of the instance still holds: the server skips its start and
+  /// answers its edits as unknown. Those come back as refusals, and the session stays here.
+  @Test func anotherAccountsSessionIsKeptAndItsEditsComeBackRefused() throws {
+    let file = try file("full")
+    _ = try store.importFile(file)
+    let sent = try store.outbox(limit: nil)
+    var edits: [Int] = []
+    for (index, entry) in sent.enumerated() {
+      if case .workout(let change) = entry.change, case .start = change.edit { continue }
+      if case .workout = entry.change { edits.append(index) }
+    }
+    try #require(!edits.isEmpty)
+    let started = Set(file.rows.workouts.map(\.id))
+
+    try store.applyServer(
+      sent: sent,
+      response: Fixture.response(rejected: edits.map { Rejected(index: $0, reason: "unknown") }))
+
+    let refused = try store.rejected()
+    #expect(refused.map(\.change) == edits.map { sent[$0].change })
+    #expect(refused.allSatisfy { $0.reason == "unknown" })
+    #expect(Set(try rows().workouts.map(\.id)) == started)
+  }
 }
