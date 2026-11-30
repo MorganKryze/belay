@@ -243,6 +243,31 @@ describe("the export file", () => {
     expect(readExportFile(text, "UTC")).toMatchObject({ date: "2026-11-20" });
   });
 
+  it("refuses a session started at no time, with no day to name", () => {
+    const f = file();
+    f.rows.workouts.push({
+      id: W,
+      sessionCode: "A",
+      plan: [],
+      planAt: null,
+      startedAt: "garbage",
+      startedAtAt: null,
+      endedAt: null,
+      endedAtAt: null,
+      note: null,
+      noteAt: null,
+      exerciseNotes: {},
+      exerciseNotesAt: null,
+      removed: false,
+      removedAt: null,
+    });
+    expect(readExportFile(JSON.stringify(f), "UTC")).toEqual({
+      ok: false,
+      reason: "refused",
+      kind: "workouts",
+    });
+  });
+
   it("names the file in plain words in each language", () => {
     const day = new Date(Date.UTC(2026, 10, 26, 12));
     expect(exportFileName(day, "fr")).toBe("Belay — tes données — 26 nov. 2026.json");

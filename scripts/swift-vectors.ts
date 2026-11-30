@@ -5432,6 +5432,7 @@ function exportVectors() {
     "a session with no removal": withRows({ workouts: [{ ...workout, removed: null }] }),
     "an effort with no session": withRows({ efforts: [{ workoutId: "x", floor: 3 }] }),
     "an active program with no time": withRows({ activeProgram: { programId: id(7) } }),
+    "a session started at no time": withRows({ workouts: [{ ...workout, startedAt: "garbage" }] }),
   };
   const reads = Object.entries(texts).map(([name, text]) => {
     const read = readExportFile(text, "Europe/Paris", new Date(T(50)));

@@ -74,14 +74,16 @@ export type ReadExport =
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-// The day a time falls on in a time zone, as "YYYY-MM-DD".
+// The day a time falls on in a time zone, as "YYYY-MM-DD"; none for a time that reads as none.
 const dayIn = (time: string, timeZone: string) =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(time));
+  Number.isNaN(Date.parse(time))
+    ? undefined
+    : new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date(time));
 
 // The day a row belongs to, as the person reads it: its own, or its session's for a set.
 function dayOf(rows: Record<string, unknown>, row: unknown, timeZone: string): string | undefined {
