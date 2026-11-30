@@ -40,7 +40,7 @@ struct ConsentView: View {
     private func answers(_ privacy: Privacy) -> some View {
         List {
             Section {
-                ConsentRow(symbol: "server.rack", title: Text(verbatim: host), detail: operatorLine(privacy), ink: true)
+                ConsentRow(symbol: "server.rack", title: Text(verbatim: Contact.breakable(host)).accessibilityLabel(Text(verbatim: host)), detail: operatorLine(privacy), ink: true)
                     .accessibilityIdentifier("consent-instance")
                 // How to reach the operator, then the privacy contact, each on its own line.
                 if let reach = privacy.operator {
@@ -184,14 +184,16 @@ struct ConsentView: View {
 
     /// How to reach the operator, on its own row: a link for an e-mail or an https page, words
     /// otherwise, never cut by a hyphen.
-    /// A contact under its small heading, read together; the address never breaks mid-word.
+    /// A contact under its small heading, read together; the address breaks only at its separators.
     @ViewBuilder private func contactRow(_ heading: Text, _ contact: Contact) -> some View {
         let words = VStack(alignment: .leading, spacing: 2) {
             heading.font(.footnote).foregroundStyle(.muted)
-            Text(verbatim: contact.shown)
+            // Breaks only after @ . / -, never mid-word nor cut short; read as served.
+            Text(verbatim: contact.wrapped)
                 .font(.subheadline)
                 .foregroundStyle(contact.link == nil ? Color.ink : Color.mark)
-                .unbroken()
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(Text(verbatim: contact.shown))
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

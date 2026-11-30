@@ -274,11 +274,3 @@ extension Double {
     /// range's bound read alike.
     var upToHundredths: String { formatted(.number.precision(.fractionLength(0...2))) }
 }
-
-extension View {
-    /// A word or an address that must never break mid-word (SwiftUI hyphenates a word wider than
-    /// its line, and has no public switch for it): one line, scaled down at the largest sizes.
-    func unbroken() -> some View {
-        lineLimit(1).minimumScaleFactor(0.5).allowsTightening(true)
-    }
-}

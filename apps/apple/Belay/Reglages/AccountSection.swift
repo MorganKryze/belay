@@ -32,17 +32,7 @@ struct AccountSection: View {
             .accessibilityIdentifier("account-line")
             if let page = account.privacyPage {
                 Button { privacy = true } label: {
-                    HStack(spacing: 12) {
-                        Label { Text("Confidentialité", tableName: "Account") } icon: { Image(systemName: "hand.raised") }
-                            .foregroundStyle(.ink)
-                        Spacer(minLength: 8)
-                        Image(systemName: "arrow.up.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.muted)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(.rect)
+                    LinkRow(title: "Confidentialité", symbol: "hand.raised", trailing: "arrow.up.right")
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(Text("La page de cette instance", tableName: "Account"))
@@ -361,18 +351,50 @@ struct LocalAccountSection: View {
 
     /// A row's label; `trailing` names its end symbol, none for a row that leads nowhere yet.
     private func row(_ title: LocalizedStringKey, symbol: String, trailing: String?) -> some View {
-        HStack(spacing: 12) {
-            Label { Text(title, tableName: "Account").unbroken() } icon: { Image(systemName: symbol) }
-                .foregroundStyle(.ink)
-            Spacer(minLength: 8)
-            if let trailing {
-                Image(systemName: trailing)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.muted)
-                    .accessibilityHidden(true)
+        LinkRow(title: title, symbol: symbol, trailing: trailing)
+    }
+}
+
+/// A row of Compte that opens something: its symbol, its title, the way it opens. At accessibility
+/// sizes the title goes under the symbol and takes the row's whole width, so a long word such as
+/// « Confidentialité » fits whole rather than break or end in « … ».
+struct LinkRow: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let trailing: String?
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        Group {
+            if size.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Image(systemName: symbol)
+                        Spacer(minLength: 8)
+                        arrow
+                    }
+                    Text(title, tableName: "Account").fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 6)
+            } else {
+                HStack(spacing: 12) {
+                    Label { Text(title, tableName: "Account") } icon: { Image(systemName: symbol) }
+                    Spacer(minLength: 8)
+                    arrow
+                }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 44)
+        .foregroundStyle(.ink)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(.rect)
+    }
+
+    @ViewBuilder private var arrow: some View {
+        if let trailing {
+            Image(systemName: trailing)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.muted)
+                .accessibilityHidden(true)
+        }
     }
 }

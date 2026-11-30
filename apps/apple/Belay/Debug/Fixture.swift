@@ -97,6 +97,7 @@ import WebKit
 /// kept, or with a tap to an older notice, which the instance refuses. Without it the instance
 /// holds the account's consent. Its notice is version 1, run by « Club du Rocher ». `failing` holds
 /// none and fails every post; `unreadable` holds none and serves no notice.
+/// `-BelayNoticeContact <contact>` serves it as the privacy contact;
 /// `-BelayNoticeLocation <words>` has the notice say them for where the data is kept;
 /// `-BelayNoticeDelay <s>` delays every `/api/instance` answer; `-BelayReport noMail` serves no
 /// support or operator contact to write to, `failing` serves no notice after the address check,
@@ -334,7 +335,7 @@ enum Fixture {
         let noMail = UserDefaults.standard.string(forKey: "BelayReport") == "noMail"
         return Privacy(
             operator: noMail ? "Le club, 3 rue du Roc" : "mailto:contact@belay.example",
-            contact: "mailto:privacy@belay.example",
+            contact: UserDefaults.standard.string(forKey: "BelayNoticeContact") ?? "mailto:privacy@belay.example",
             support: noMail ? nil : "https://belay.example/aide",
             location: UserDefaults.standard.string(forKey: "BelayNoticeLocation") ?? "France", backupDays: 30,
             operatorName: "Club du Rocher")

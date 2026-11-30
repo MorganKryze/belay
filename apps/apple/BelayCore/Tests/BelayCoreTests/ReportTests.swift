@@ -113,4 +113,13 @@ import Testing
     #expect(Contact("first.last+tag@mail.sub.example.co.uk").link == URL(string: "mailto:first.last%2Btag@mail.sub.example.co.uk"))
     #expect(Contact("mailto:first.last%2Btag@mail.sub.example.co.uk").shown == "first.last+tag@mail.sub.example.co.uk")
   }
+
+  @Test func anAddressBreaksOnlyAfterItsSeparators() {
+    let z = "\u{200B}"
+    #expect(Contact("mailto:privacy@belay-club.example").wrapped == "privacy@\(z)belay-\(z)club.\(z)example")
+    #expect(Contact("https://belay.example/aide").wrapped == "https:/\(z)/\(z)belay.\(z)example/\(z)aide")
+    #expect(Contact.breakable("be-lay.example") == "be-\(z)lay.\(z)example")
+    // Plain words are no address: they wrap as words do.
+    #expect(Contact("Le club, 3 rue du Roc").wrapped == "Le club, 3 rue du Roc")
+  }
 }

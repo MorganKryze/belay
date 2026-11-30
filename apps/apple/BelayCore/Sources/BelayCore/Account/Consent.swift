@@ -60,6 +60,20 @@ public struct Contact: Sendable, Equatable {
   /// The one plain address a mail link writes to; nil for a page or plain words.
   public let address: String?
 
+  /// `shown` with a zero-width space after each @ . / -: an address or a link wraps at those
+  /// points only, never mid-word nor cut short. Plain words stay as served.
+  public var wrapped: String {
+    link != nil ? Self.breakable(shown) : shown
+  }
+
+  /// An address or a host with a zero-width space after each @ . / -, its only break points.
+  public static func breakable(_ text: String) -> String {
+    text.reduce(into: "") { out, c in
+      out.append(c)
+      if "@./-".contains(c) { out.append("\u{200B}") }
+    }
+  }
+
   public init(_ served: String) {
     let value = served.trimmingCharacters(in: .whitespacesAndNewlines)
     var address: String?
