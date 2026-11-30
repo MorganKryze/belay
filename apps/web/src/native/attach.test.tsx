@@ -149,7 +149,7 @@ describe("the attach's preview", () => {
     expect(list).toMatch(/Pesée du mercredi 18 novembre/);
     expect(list).toMatch(/Gardé : 80,6 kg, de ce téléphone, saisi le 19 novembre/);
     expect(list).toMatch(/Remplacé : 80,4 kg, de ton compte, saisi le 18 novembre/);
-    // Each row as the board draws it: ✓ for the kept value, ↺ for the replaced one.
+    // Each row: ✓ for the kept value, ↺ for the replaced one.
     const first = screen.getByRole("list", { name: "Des deux côtés" }).querySelector("li")!;
     expect(first.querySelectorAll("svg")).toHaveLength(2);
     expect(

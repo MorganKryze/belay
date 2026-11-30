@@ -87,7 +87,7 @@ const ICONS: Record<keyof Counts, [Domain, LucideIcon]> = {
   supplements: ["intake", Pill],
   programs: ["session", CalendarDays],
 };
-// Counted in days, as the board writes them: « Apports 12 jours ».
+// Counted in days: « Apports 12 jours ».
 const IN_DAYS: readonly string[] = ["measures", "intake", "steps"];
 // A value's unit, by the field that holds it.
 const UNITS: Record<string, string> = {
