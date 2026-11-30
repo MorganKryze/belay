@@ -111,6 +111,9 @@ public enum AttachResult: Sendable, Equatable {
   case stopped(AttachStop)
   /// The server refused these changes: the mark keeps them, the local store stays.
   case refused([AttachRefusal])
+  /// A séance is open on this phone: nothing was sent, and the mark waits `offline`, so a launch
+  /// after the séance goes on (« Termine ta séance avant de connecter un serveur. »).
+  case busy
 }
 
 /// What the preview shows: the local records as a person counts them, what the account already
@@ -300,6 +303,8 @@ public struct Attach: Sendable {
     let kept = marks.read()
     if let continuing, kept?.run != continuing { return nil }
     let same = kept.flatMap { $0.account == userId && $0.origin == origin ? $0 : nil }
+    // Another account's or instance's attach goes first, with the store it pulled.
+    if let kept, same == nil { drop(kept) }
     var mark = AttachMark(
       account: userId, origin: origin, batchSize: same?.batchSize ?? Bounds.maxChanges,
       state: .sending, run: UUIDv7.make(at: Date()), consent: consent ?? same?.consent,
@@ -307,6 +312,12 @@ public struct Attach: Sendable {
     guard mark.consent != nil else {
       if let same { drop(same) }
       return .stopped(.consent)
+    }
+    // Before the first batch, as the web's: the séance's rows are still moving.
+    guard (try? await local.writer.read(AccountStore.activeSession)) == nil else {
+      mark.state = .offline
+      marks.write(mark)
+      return .busy
     }
     marks.write(mark)
     let sent = await send(local: local, userId: userId, rounds: rounds, mark: &mark)
@@ -324,6 +335,8 @@ public struct Attach: Sendable {
     case .sent:
       // The finish, which re-reads the rows sealed and erases the local store, follows; until it
       // runs, the mark stays `sending`, so a launch sends again, which the merge makes a no-op.
+      break
+    case .busy:
       break
     }
     return sent

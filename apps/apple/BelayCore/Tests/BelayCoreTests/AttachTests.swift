@@ -113,15 +113,17 @@ final class AttachToken: Sendable {
   var marks: AttachMarks { AttachMarks(defaults: defaults) }
   let consent = AttachConsent(version: 1, at: "2026-11-06T08:00:00.000Z")
 
-  /// One session with two sets, written on this phone; one started two days later closes it.
+  /// One session with two sets, written on this phone and finished, unless `open`; one started two
+  /// days later closes it.
   @discardableResult
-  func session(at minutes: Double = 0) throws -> String {
+  func session(at minutes: Double = 0, open: Bool = false) throws -> String {
     let id = Fixture.id(minutes)
     let w = try local.startWorkout(
       Fixture.start(id, at: minutes), now: Fixture.t0.addingTimeInterval(minutes * 60))
     let active = Fixture.active(w)
     _ = try local.recordSet(Fixture.set(w, position: 3, at: minutes + 1), at: Fixture.time(minutes + 1), active: active)
     _ = try local.recordSet(Fixture.set(w, position: 4, at: minutes + 2), at: Fixture.time(minutes + 2), active: active)
+    if !open { try local.writer.write { try Rows.clearSingle($0, "activeSession") } }
     return w
   }
 
@@ -289,6 +291,32 @@ final class AttachToken: Sendable {
     // Eleven changes: refused whole, then the first half goes out.
     #expect(marks.read()?.batchSize == 5)
     #expect(instance.syncs.filter { $0.changes > 0 }.map(\.changes) == [11, 5])
+  }
+
+  @Test func aRunRefusesWhileASeanceIsOpenAndResumesAfter() async throws {
+    try session(open: true)
+    let instance = try AttachInstance()
+    let attach = attach(instance)
+    _ = await attach.openPreview(userId: "u1")
+    #expect(await attach.run(local: local, userId: "u1", consent: consent) == .busy)
+    #expect(marks.read()?.state == .offline)
+    #expect(marks.read()?.consent == consent)
+    #expect(instance.syncs.allSatisfy { $0.changes == 0 })
+
+    try await local.writer.write { try Rows.clearSingle($0, "activeSession") }
+    #expect(await attach.resume(local: local) == .sent)
+    #expect(try rows(account()).sets.count == 2)
+  }
+
+  @Test func aRunOverAnotherAccountsMarkDropsTheStoreItPulled() async throws {
+    try session()
+    let instance = try AttachInstance()
+    _ = await attach(instance).openPreview(userId: "u2")
+    let other = AccountStore.fileURL(userId: "u2", origin: origin, in: folder)
+    #expect(FileManager.default.fileExists(atPath: other.path))
+    #expect(await attach(instance).run(local: local, userId: "u1", consent: consent) == .sent)
+    #expect(!FileManager.default.fileExists(atPath: other.path))
+    #expect(marks.read()?.account == "u1")
   }
 
   @Test func aRunWithNoRecordedConsentSendsNothing() async throws {
