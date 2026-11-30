@@ -498,6 +498,38 @@ final class AttachToken: Sendable {
     #expect(storeExists)
   }
 
+  // Two steps at once.
+
+  @Test func aResumeAndACancelTogetherEndAsOneOrderOrTheOther() async throws {
+    try session()
+    // Each send of changes is slow, so a step that does not wait for the other runs inside it.
+    let instance = try AttachInstance(script: { _, changes in
+      if changes > 0 { Thread.sleep(forTimeInterval: 0.3) }
+      return nil
+    })
+    let attach = attach(instance)
+    _ = await attach.openPreview(userId: "u1")
+    var mark = try #require(marks.read())
+    mark.state = .sending
+    mark.consent = consent
+    mark.local = "local"
+    marks.write(mark)
+
+    let local = local
+    async let resumed = attach.resume(local: local, localId: "local")
+    async let cancelled: Void = {
+      try? await Task.sleep(for: .milliseconds(100))
+      await attach.cancel(userId: "u1")
+    }()
+    let result = await resumed
+    await cancelled
+
+    let held = try rows(instance.server).sets.count
+    // Resume first: everything sent. Cancel first: nothing sent.
+    #expect((result == .sent && held == 2) || (result == nil && held == 0))
+    #expect(marks.read() == nil)
+  }
+
   // What a stop drops.
 
   @Test func aPulledStoreHoldingAnEffortOfItsOwnStays() async throws {
