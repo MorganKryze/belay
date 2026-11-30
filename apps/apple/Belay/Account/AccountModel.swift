@@ -42,6 +42,8 @@ final class AccountModel {
             case reconnect
             /// An account signed in before consent was asked, which the instance now holds back.
             case record
+            /// « Connecter à un serveur » in local mode: the sign-in that attaches this iPhone's data.
+            case attach
         }
 
         let instance: Instance
@@ -104,7 +106,17 @@ final class AccountModel {
     /// An attach a stop cut short, going on beside the launch; an erase cancels it and waits for it.
     private var resuming: Task<Void, Never>?
     /// The attach's finish holds the local store: no screen opens it until the unseal.
-    private var sealed = false
+    private(set) var sealed = false
+    /// « Connecter à un serveur » under way in local mode: its screen covers the app while non-nil.
+    private(set) var attach: AttachFlow?
+    /// An attach resumed at the launch is running beside the screens.
+    private(set) var resumingAttach = false
+
+    /// The notice the app's own sheets show: the attach's is shown in its own screen.
+    var appConsent: ConsentAsk? { consentAsk?.next == .attach ? nil : consentAsk }
+
+    /// An attach is under way, from its screen or resumed at launch: no séance starts meanwhile.
+    var attaching: Bool { (attach?.running ?? false) || resumingAttach || sealed }
     /// The consents tapped on this phone, kept until each instance records them.
     private let consent: ConsentKeeper
     private let http: HTTPClient
@@ -183,17 +195,39 @@ final class AccountModel {
     private func resumeAttach() {
         guard case .local(let local) = state, let mark = AttachMarks(defaults: defaults).read(),
               let instance = Instance(storedOrigin: mark.origin) else { return }
+        let attach = makeAttach(at: instance)
+        let finish = attachFinish(at: instance, from: local)
+        resumingAttach = true
+        resuming = Task.detached { [weak self] in
+            let result = await attach.resume(localId: local.id, finish: finish)
+            await self?.resumeEnded()
+            guard result == .done else { return }
+            await self?.attached(userId: mark.account, at: instance, from: local)
+        }
+    }
+
+    private func resumeEnded() { resumingAttach = false }
+
+    /// The attach's steps on `instance`, with the keychain's token for it alone.
+    func makeAttach(at instance: Instance) -> Attach {
         let (secrets, folder) = (secrets, storeFolder)
-        let (instanceKey, localKey) = (StoredInstance.key, StoredLocal.key)
         // UserDefaults is documented thread-safe.
         nonisolated(unsafe) let defaults = defaults
-        let attach = Attach(
+        return Attach(
             marks: AttachMarks(defaults: defaults), folder: folder,
             session: AttachSession(
                 instance: instance, client: http,
                 token: { StoredSession(store: secrets, defaults: defaults).token(origin: $0.absoluteString) },
                 forget: { try? StoredSession(store: secrets, defaults: defaults).drop() }))
-        let finish = AttachFinish(
+    }
+
+    /// What the app does around the attach's sealed finish.
+    func attachFinish(at instance: Instance, from local: LocalAccount) -> AttachFinish {
+        let secrets = secrets
+        let (instanceKey, localKey) = (StoredInstance.key, StoredLocal.key)
+        // UserDefaults is documented thread-safe.
+        nonisolated(unsafe) let defaults = defaults
+        return AttachFinish(
             seal: { [weak self] in
                 let closed = await self?.seal() ?? true
                 return (closed: closed, unseal: { [weak self] in await self?.unseal() })
@@ -206,11 +240,69 @@ final class AccountModel {
             },
             // Only while it is still this store's: a local account started meanwhile keeps its id.
             forgetLocal: { if defaults.string(forKey: localKey) == local.id { defaults.removeObject(forKey: localKey) } })
-        resuming = Task.detached { [weak self] in
-            let result = await attach.resume(localId: local.id, finish: finish)
-            guard result == .done else { return }
-            await self?.attached(userId: mark.account, at: instance, from: local)
+    }
+
+    /// « Connecter à un serveur »: the attach's screen, which says at once when a séance is open.
+    func beginAttach() {
+        guard case .local(let local) = state, attach == nil, !sealed, !resumingAttach else { return }
+        let open = ((try? store?.activeSession()) ?? nil) != nil
+        attach = AttachFlow(account: self, local: local, busy: open)
+    }
+
+    /// The attach's screen goes; whatever it left to end, it ended first.
+    func closeAttach() {
+        consentAsk = nil
+        attach = nil
+    }
+
+    /// The address checked, its notice read for the attach's sign-in.
+    func askAttachConsent(at instance: Instance) async {
+        readingNotice = true
+        await askConsent(at: instance, then: .attach)
+        readingNotice = false
+    }
+
+    func checkAddress(_ address: String) async -> Result<Instance, InstanceError> {
+        await Instance.check(address, using: http)
+    }
+
+    /// The attach's sign-in, local mode kept: the token is kept for the instance, nothing else.
+    func authorizeAttach(at instance: Instance) async -> Result<String, SignInFailure> {
+        switch await SignInFlow.authorize(at: instance, using: http, open: openSheet) {
+        case .failure(let failure):
+            consent.forget(at: instance)
+            return .failure(failure)
+        case .success(let token):
+            do {
+                try session.keep(origin: instance.origin.absoluteString, token: token)
+            } catch {
+                await logout(token: token, at: instance, using: http)
+                consent.forget(at: instance)
+                return .failure(.failed)
+            }
+            return .success(token)
         }
+    }
+
+    /// The name the instance gives, kept so the finish adopts it; the screens stay local's.
+    func rememberForAttach(_ me: Me) {
+        session.remember(userId: me.id, displayName: me.displayName, media: me.media)
+    }
+
+    var consentKeeper: ConsentKeeper { consent }
+
+    /// The attach's run, the screens' local store and its finish.
+    func runAttach(
+        _ attach: Attach, at instance: Instance, userId: String, consent: AttachConsent?, abandoning: Bool,
+        progress: @escaping @Sendable (Int, Int) -> Void
+    ) async -> AttachResult {
+        guard case .local(let local) = state else { return .stopped(.failed) }
+        let finish = attachFinish(at: instance, from: local)
+        let result = abandoning
+            ? await attach.abandonRefused(localId: local.id, userId: userId, finish: finish, progress: progress)
+            : await attach.run(localId: local.id, userId: userId, consent: consent, finish: finish, progress: progress)
+        if result == .done { attached(userId: userId, at: instance, from: local) }
+        return result
     }
 
     /// The local store is gone into the account: the app opens it, unless the phone left that
@@ -222,6 +314,8 @@ final class AccountModel {
             state = .signedOut(nil)
             return
         }
+        displayName = session.displayName
+        media = session.media
         state = .signedIn(Account(userId: userId, instance: instance, token: token))
     }
 
@@ -777,6 +871,7 @@ final class AccountModel {
         let notice = await Instance.notice(at: instance, using: http)
         switch (next, state) {
         case (.signIn, .signedOut): break
+        case (.attach, .local): break
         case (.reconnect, .signedIn(let account)), (.record, .signedIn(let account)):
             guard account.instance == instance else { return }
         default: return
@@ -815,6 +910,7 @@ final class AccountModel {
         consentAsk = nil
         consent.forget(at: ask.instance)
         if ask.next == .record { await signOut() }
+        if ask.next == .attach { attach?.refused() }
     }
 
     /// The instance did not serve its notice: asked again.
@@ -832,6 +928,7 @@ final class AccountModel {
         case .reconnect: await renew()
         // The engine sends the kept tap before its run, then the queue goes.
         case .record: if let engine { await engine.sync() }
+        case .attach: await attach?.signIn(at: instance)
         }
     }
 

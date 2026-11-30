@@ -10,6 +10,8 @@ struct SessionPreview: View {
     let openCover: (String) -> Void
     @State private var startFailed = false
     @Environment(\.zoomSpace) private var space
+    /// An attach is sending this iPhone's data: no séance starts until it ends.
+    @Environment(\.attaching) private var attaching
 
     private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "preview")
 
@@ -89,6 +91,7 @@ struct SessionPreview: View {
                         .zoomSource(Morph.start, in: space, radius: 30)
                 } else {
                     PrimaryButton(title: "Commencer la séance", place: .foot, action: start)
+                        .disabled(attaching)
                         .zoomSource(Morph.start, in: space, radius: 30)
                 }
             }
@@ -96,6 +99,7 @@ struct SessionPreview: View {
     }
 
     private func start() {
+        guard !attaching else { return }
         do {
             _ = try training.start(sessionId: sessionId)
             openCover(Morph.start)

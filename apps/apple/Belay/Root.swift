@@ -164,6 +164,7 @@ struct RootView: View {
         }
         .environment(\.zoomSpace, space)
         .environment(\.loops, LoopSource(kept: account.keptLoop, fetch: account.loop))
+        .environment(\.attaching, account.attaching)
         .environment(\.push, PushAction { [model] route in model[path: model.tab].append(route) })
         .tint(.ink)
         .fullScreenCover(isPresented: $model.coverOpen) {
@@ -178,10 +179,10 @@ struct RootView: View {
             .tint(.ink)
             // The app's own sheet cannot show over a cover: the notice the bar opens is shown here.
             .sheet(isPresented: Binding(
-                get: { account.consentAsk != nil },
+                get: { account.appConsent != nil },
                 set: { shown in if !shown { account.dismissConsent() } }
             )) {
-                if let ask = account.consentAsk {
+                if let ask = account.appConsent {
                     NavigationStack { ConsentView(account: account, ask: ask) }
                 }
             }

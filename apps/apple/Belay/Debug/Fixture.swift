@@ -115,6 +115,10 @@ import WebKit
 /// `/api/me` and the sync meet 410 at once. `killed` has a deletion recorded and its session still
 /// kept, as a kill between the two leaves them.
 ///
+/// `localAttach` is local with three weigh-ins, the last today, on an instance whose sync lands
+/// with nothing new, for « Connecter à un serveur »; `localAttachBusy` has a séance open too.
+/// `-BelayAttach offline` has every sync carrying changes meet no network.
+///
 /// `oldWebData` stands for the launch before the update: `doneToday`'s store, with a cookie, local
 /// storage and a database in the web view's data, and the erase not run, so the next launch, on
 /// `keep`, is the first after the update.
@@ -203,6 +207,16 @@ enum Fixture {
             if localModes.contains(mode) {
                 let id = LocalAccount.make(now: .now).id
                 defaults.set(id, forKey: StoredLocal.key)
+                // Three weigh-ins to send, and for `localAttachBusy` a séance open.
+                if mode == "localAttach" || mode == "localAttachBusy" {
+                    let store = try AccountStore.openLocal(id: id, in: folder)
+                    let today = toISODate(Self.now, timeZone: .current)
+                    let actions = BodyActions(store: store, now: { Self.now }, timeZone: .current)
+                    for back in 0..<3 { try actions.weigh(date: addDays(today, -back), kg: 80 - Double(back) / 10) }
+                    if mode == "localAttachBusy" {
+                        _ = try TrainingModel(store: store, didWrite: {}, now: Date.init, timeZone: .current).start()
+                    }
+                }
                 if mode == "localForgotten" || mode == "localForgetting" {
                     try prepareForgotten(mode, store: AccountStore.openLocal(id: id, in: folder))
                 }
@@ -256,7 +270,7 @@ enum Fixture {
         let api = apiVersion()
         let client = FixtureClient(
             refusesSync: mode == "expired", refusesMe: mode == "refusedAtOpen", meUnreachable: mode == "staleUnreachable",
-            answersSync: health == "allowed" || api.set || demo, api: api.version,
+            answersSync: health == "allowed" || api.set || demo || mode.hasPrefix("localAttach"), api: api.version,
             loops: FixtureLoops(mode: mode))
         let loops = loopsFolder
         let watch: any WatchPublishing = recordedWatch ?? NoWatch()
@@ -315,7 +329,9 @@ enum Fixture {
         }
     }
 
-    private static let localModes: Set = ["local", "localForgotten", "localForgetting", "localStaleSession", "localOrphans"]
+    private static let localModes: Set = [
+        "local", "localForgotten", "localForgetting", "localStaleSession", "localOrphans", "localAttach", "localAttachBusy",
+    ]
     /// The fixture instance's kept consent, as an instance's sign-in keeps it.
     nonisolated static let consentKey = "consent.\(origin)"
     /// The page Safari's sheet last opened, for `debug-page`; empty before any.
@@ -1477,6 +1493,10 @@ private nonisolated struct FixtureClient: HTTPClient {
         case "/api/sync" where refusesSync:
             answer = "{}"
             status = 401
+        // `-BelayAttach offline`: a sync carrying changes meets no network; a pull goes through.
+        case "/api/sync" where answersSync && UserDefaults.standard.string(forKey: "BelayAttach") == "offline"
+            && !(request.httpBody.map { String(decoding: $0, as: UTF8.self).contains(#""changes":[]"#) } ?? true):
+            throw URLError(.notConnectedToInternet)
         case "/api/sync" where answersSync:
             answer = #"{"cursor":"fixture","workouts":[],"sets":[],"activities":[],"rejected":[],"hasMore":false}"#
         case "/api/instance":

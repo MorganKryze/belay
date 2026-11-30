@@ -269,8 +269,8 @@ struct DeleteAccountView: View {
 
 /// Réglages' Compte in local mode: « Utilisation locale », the notice that the data stays on this
 /// iPhone and rides its backup, the project's privacy text, and « Effacer les données de cet
-/// appareil », which asks first. « Connecter à un serveur » shows the way to come, dimmed, with its
-/// reason under it: attaching this iPhone's data to an account is not built yet.
+/// appareil », which asks first. « Connecter à un serveur » opens the attach: this iPhone's data
+/// sent to an account, once the person has seen what goes.
 struct LocalAccountSection: View {
     let account: AccountModel
     @State private var erasing = false
@@ -297,25 +297,11 @@ struct LocalAccountSection: View {
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("local-line")
-            // Off until this iPhone's data can join an account: the reason is shown, not only spoken.
-            Button {} label: {
-                Label {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Connecter à un serveur", tableName: "Account").foregroundStyle(.ink)
-                        Text("Bientôt sur l’iPhone\u{202F}: en attendant, tes données restent ici.", tableName: "Account")
-                            .font(.subheadline)
-                            .foregroundStyle(.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                } icon: {
-                    Image(systemName: "server.rack").foregroundStyle(.ink)
-                }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(.rect)
+            // Opens the attach, which covers the app from the root.
+            Button { account.beginAttach() } label: {
+                row("Connecter à un serveur", symbol: "server.rack", trailing: "chevron.right")
             }
             .buttonStyle(.plain)
-            .disabled(true)
-            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("local-connect")
             Button { privacy = true } label: {
                 row("Confidentialité", symbol: "hand.raised", trailing: "arrow.up.right")

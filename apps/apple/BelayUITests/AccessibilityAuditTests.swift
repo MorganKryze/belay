@@ -252,6 +252,29 @@ final class AccessibilityAuditTests: XCTestCase {
         }
     }
 
+    /// « Avant d'envoyer », the attach's preview over the whole app.
+    func testAttachSheetPassesTheAudit() {
+        eachConfiguration("localAttach") { app, place in
+            let settings = app.buttons["settings"]
+            XCTAssertTrue(settings.waitForExistence(timeout: 10))
+            settings.tap()
+            let row = element(app, "local-connect")
+            // At the largest sizes Compte sits far down, its rows built only once near.
+            for _ in 0..<30 where !row.isHittable { app.swipeUp() }
+            row.tap()
+            let field = app.textFields["attach-address"]
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            field.tap()
+            field.typeText("belay.example")
+            element(app, "attach-submit").tap()
+            let accept = element(app, "consent-accept")
+            XCTAssertTrue(accept.waitForExistence(timeout: 10))
+            accept.tap()
+            XCTAssertTrue(element(app, "attach-question").waitForExistence(timeout: 15), "the preview shows")
+            check(app, "attach preview", at: place)
+        }
+    }
+
     func testAccueilPassesTheAudit() {
         eachConfiguration("past") { app, place in
             XCTAssertTrue(app.navigationBars["Bonjour Ada"].waitForExistence(timeout: 10), "Accueil shows")

@@ -1062,16 +1062,6 @@
         }
       }
     },
-    "Bientôt sur l’iPhone : en attendant, tes données restent ici.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Coming to iPhone soon: until then, your data stays here."
-          }
-        }
-      }
-    },
     "Avec le fichier, tu pourras tout réimporter dans un nouveau compte ou sur une autre instance.": {
       "localizations": {
         "en": {
@@ -1098,6 +1088,336 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import your data"
+          }
+        }
+      }
+    },
+    "Termine ta séance d’abord": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish your session first"
+          }
+        }
+      }
+    },
+    "Tes données pourront partir vers un serveur une fois ta séance terminée.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your data can go to a server once your session is over."
+          }
+        }
+      }
+    },
+    "Lecture de ton compte…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading your account…"
+          }
+        }
+      }
+    },
+    "Termine ta séance d’abord : l’envoi reprendra": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish your session first: sending will resume"
+          }
+        }
+      }
+    },
+    "Rien n’a été envoyé : tes données restent sur ce téléphone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was sent: your data stays on this phone"
+          }
+        }
+      }
+    },
+    "Tes données sont sur %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your data is on %@"
+          }
+        }
+      }
+    },
+    "Tes données de cet iPhone iront vers ton compte sur ce serveur. Rien ne part avant que tu le confirmes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iPhone’s data will go to your account on this server. Nothing leaves before you confirm."
+          }
+        }
+      }
+    },
+    "Continuer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        }
+      }
+    },
+    "Envoyer tes données vers %@ ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send your data to %@?"
+          }
+        }
+      }
+    },
+    "Part de cet iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From this iPhone"
+          }
+        }
+      }
+    },
+    "Rien ne sera en double : ce que ton compte a déjà reste tel quel.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing will be doubled: what your account already has stays as it is."
+          }
+        }
+      }
+    },
+    "celle de cet iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this iPhone’s"
+          }
+        }
+      }
+    },
+    "celle de ton compte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your account’s"
+          }
+        }
+      }
+    },
+    "Avant d’envoyer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before sending"
+          }
+        }
+      }
+    },
+    "Envoyer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        }
+      }
+    },
+    "Pas maintenant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        }
+      }
+    },
+    "Envoi de tes données…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending your data…"
+          }
+        }
+      }
+    },
+    "%lld sur %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Le serveur a refusé ces saisies": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused these entries"
+          }
+        }
+      }
+    },
+    "Le reste n’est pas encore effacé de cet iPhone : rien n’est perdu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rest is not erased from this iPhone yet: nothing is lost."
+          }
+        }
+      }
+    },
+    "Saisies refusées": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refused entries"
+          }
+        }
+      }
+    },
+    "Les garder sur ce téléphone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep them on this phone"
+          }
+        }
+      }
+    },
+    "Exporter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        }
+      }
+    },
+    "Abandonner ces saisies": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop these entries"
+          }
+        }
+      }
+    },
+    "Abandonner ces saisies ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop these entries?"
+          }
+        }
+      }
+    },
+    "Abandonner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop"
+          }
+        }
+      }
+    },
+    "Elles ne seront ni envoyées ni gardées sur cet iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They will be neither sent nor kept on this iPhone."
+          }
+        }
+      }
+    },
+    "L’envoi reprendra à la prochaine ouverture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending will resume the next time you open Belay"
+          }
+        }
+      }
+    },
+    "Tes données restent sur ce téléphone en attendant.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your data stays on this phone until then."
+          }
+        }
+      }
+    },
+    "Réessayer maintenant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again now"
+          }
+        }
+      }
+    },
+    "Plus tard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Later"
+          }
+        }
+      }
+    },
+    "Fermer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "Finalisation…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finishing…"
           }
         }
       }

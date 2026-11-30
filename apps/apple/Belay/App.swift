@@ -49,7 +49,10 @@ struct BelayApp: App {
         WindowGroup {
             Group {
                 if account.opensTheApp {
-                    if let store = account.store {
+                    if account.sealed {
+                        // The attach's finish holds the local store: no screen opens it meanwhile.
+                        AttachFinishing()
+                    } else if let store = account.store {
                         // Another account's store is another shell: nothing of the last one stays.
                         RootView(store: store, account: account).id(ObjectIdentifier(store))
                     } else {
@@ -87,13 +90,21 @@ struct BelayApp: App {
                 .environment(\.contrastIncreased, Fixture.contrastIncreased)
             #endif
             .task { await account.finishSignIn() }
+            // The attach covers the whole app, presented from here: the shell under it goes while
+            // the finish holds the store, and nothing behind it is reachable.
+            .fullScreenCover(isPresented: Binding(
+                get: { account.attach != nil },
+                set: { shown in if !shown { account.attach?.leave() } }
+            )) {
+                if let flow = account.attach { AttachView(account: account, flow: flow) }
+            }
             // An account already in the app whose instance asks consent, from the banner's action: a
             // sheet over whatever screen is open. Pulled down, it decides nothing.
             .sheet(isPresented: Binding(
-                get: { account.opensTheApp && account.consentAsk != nil },
+                get: { account.opensTheApp && account.appConsent != nil },
                 set: { shown in if !shown { account.dismissConsent() } }
             )) {
-                if let ask = account.consentAsk {
+                if let ask = account.appConsent {
                     NavigationStack { ConsentView(account: account, ask: ask) }
                 }
             }
