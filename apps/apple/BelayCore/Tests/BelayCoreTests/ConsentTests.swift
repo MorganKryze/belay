@@ -183,6 +183,31 @@ private func notice(_ version: Int) -> Notice {
     #expect(await keeper.post(userId: "u1", token: "t1", at: instance, using: server) == .accountDeleted)
   }
 
+  // A 410 counts only with the deleted account's code: a proxy's bare 410 says nothing of the
+  // account, so it must never erase the phone's store.
+  static let bare410Bodies = ["{}", "", #"{"error":"gone"}"#, "<html>Gone</html>"]
+
+  @Test(arguments: bare410Bodies)
+  func aSyncAnsweredABare410IsNotADeletedAccount(body: String) async throws {
+    let server = PathServer(["/api/sync": { _ in (410, body) }])
+    let request = SyncRequest(account: "u1", cursor: "0", changes: [])
+    #expect(await HTTPTransport(instance: instance, token: "t1", client: server).send(request).status == .failed)
+  }
+
+  @Test(arguments: bare410Bodies)
+  func aMeAnsweredABare410IsNotADeletedAccount(body: String) async throws {
+    let server = PathServer(["/api/me": { _ in (410, body) }])
+    #expect(await me(token: "t1", at: instance, using: server) == .failure(.unavailable))
+  }
+
+  @Test(arguments: bare410Bodies)
+  func aConsentAnsweredABare410IsNotADeletedAccount(body: String) async throws {
+    let server = PathServer(["/api/consent": { _ in (410, body) }])
+    let keeper = keeper()
+    keeper.accept(notice(1), at: instance, on: tapped)
+    #expect(await keeper.post(userId: "u1", token: "t1", at: instance, using: server) == .failed)
+  }
+
   @Test func anotherNoticeVersionAsksAgain() async throws {
     let keeper = keeper()
     #expect(keeper.asks(notice(1), at: instance))
