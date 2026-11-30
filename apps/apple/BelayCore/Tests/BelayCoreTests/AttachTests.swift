@@ -33,6 +33,9 @@ final class AttachInstance: HTTPClient, Sendable {
     self.script = script
   }
 
+  /// Every sync answers `hasMore` while set: a server that never reaches the end.
+  let endless = Mutex(false)
+
   var seen: [Seen] { log.withLock { $0.seen } }
   var syncs: [Seen] { seen.filter { $0.path == "/api/sync" } }
   var events: [String] { log.withLock { $0.events } }
@@ -72,7 +75,9 @@ final class AttachInstance: HTTPClient, Sendable {
     _ = try server.importChanges(taken)
     let rows = try JSONSerialization.jsonObject(
       with: JSONEncoder().encode(await server.writer.read(AccountStore.exportRows))) as? [String: Any] ?? [:]
-    var out: [String: Any] = ["cursor": "1", "rejected": rejected, "hasMore": false]
+    var out: [String: Any] = [
+      "cursor": "1", "rejected": rejected, "hasMore": endless.withLock { $0 },
+    ]
     for key in ["workouts", "sets", "activities", "weights"] { out[key] = rows[key] ?? [] }
     return answer(200, String(decoding: try JSONSerialization.data(withJSONObject: out), as: UTF8.self), request)
   }
@@ -496,6 +501,53 @@ final class AttachToken: Sendable {
     try BodyActions(store: account(), now: { Fixture.t0 }, timeZone: .gmt).weigh(date: "2026-11-05", kg: 70)
     await attach.cancel(userId: "u1")
     #expect(storeExists)
+  }
+
+  @Test func aRunSendsInTheBatchSizeTheMarkKept() async throws {
+    try session()
+    try session(at: 3000)
+    let instance = try AttachInstance()
+    let attach = attach(instance)
+    _ = await attach.openPreview(userId: "u1")
+    var mark = try #require(marks.read())
+    mark.batchSize = 3
+    marks.write(mark)
+    #expect(await attach.run(local: local, localId: "local", userId: "u1", consent: consent) == .sent)
+    let sent = instance.syncs.map(\.changes).filter { $0 > 0 }
+    #expect(sent == [3, 3, 3, 2])
+  }
+
+  @Test func aResumeAtLaunchPullsABoundedNumberOfRounds() async throws {
+    try session()
+    // The first batch meets no network; then the server never reaches the end of its rows.
+    let instance = try AttachInstance(script: { sync, changes in changes > 0 && sync == 1 ? 0 : nil })
+    let attach = attach(instance)
+    _ = await attach.openPreview(userId: "u1")
+    _ = await attach.run(local: local, localId: "local", userId: "u1", consent: consent)
+    instance.endless.withLock { $0 = true }
+    let before = instance.syncs.count
+
+    #expect(await attach.resume(local: local, localId: "local") == .stopped(.failed))
+    // One batch, then the launch's rounds.
+    #expect(instance.syncs.count == before + 1 + Attach.launchRounds)
+  }
+
+  @Test func everyStopAndTheResumeReachOnlyTheAttachRoutes() async throws {
+    try session()
+    var reached: Set<String> = []
+    let instances = try [0, 403, 409, 410, 500].map { status in
+      try AttachInstance(script: { sync, changes in changes > 0 && sync < 3 ? status : nil })
+    } + [AttachInstance(refusing: "set")]
+    for instance in instances {
+      token.value.withLock { $0 = "token" }
+      let attach = attach(instance)
+      _ = await attach.openPreview(userId: "u1")
+      _ = await attach.run(local: local, localId: "local", userId: "u1", consent: consent)
+      _ = await attach.resume(local: local, localId: "local")
+      await attach.cancel(userId: "u1")
+      reached.formUnion(instance.seen.map(\.path))
+    }
+    #expect(reached == ["/api/sync", "/auth/logout"])
   }
 
   // Two steps at once.
