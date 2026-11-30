@@ -102,6 +102,9 @@ const UNITS: Record<string, string> = {
 const FOCUSABLE = "button:not([disabled]), [href], input, select, textarea, [tabindex='0']";
 const root = () => document.getElementById("root");
 
+// A label that does not fit wraps and the button grows: at the largest text it is never clipped.
+const WRAPS = "h-auto min-h-11 w-full py-2 text-center whitespace-normal";
+
 export function AttachFlow({ onClose }: { onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const today = useToday();
@@ -570,7 +573,7 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
             <>
               <Button
                 type="button"
-                className="mt-2"
+                className={`mt-2 ${WRAPS}`}
                 onClick={() => setView({ ...view, kept: true })}
               >
                 {t("native.attach.keep")}
@@ -578,6 +581,7 @@ export function AttachFlow({ onClose }: { onClose: () => void }) {
               <Button
                 type="button"
                 variant="destructive"
+                className={WRAPS}
                 onClick={() => setView({ ...view, asking: true })}
               >
                 {t("native.attach.abandon")}

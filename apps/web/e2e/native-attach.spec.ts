@@ -224,6 +224,37 @@ test("abandoning refused entries asks first, then finishes the send", async ({ p
   expect(await page.evaluate(() => localStorage.getItem("belay.localId"))).toBeNull();
 });
 
+test("at 360 px with the largest text the refused buttons wrap and the abandon sheet fits", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await localPhone(page, 2);
+  await connect(page);
+  await expect(preview(page)).toBeVisible();
+  await refuseChanges(page);
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Le serveur a refusé ces saisies" });
+  await expect(dialog).toBeVisible();
+  const handle = await dialog.elementHandle();
+  const fits = () => handle!.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  expect(await fits()).toBe(true);
+  for (const name of ["Les garder sur ce téléphone", "Abandonner ces saisies"]) {
+    const button = page.getByRole("button", { name });
+    await button.scrollIntoViewIfNeeded();
+    const box = (await button.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(360);
+    expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await page.screenshot({ path: "test-results/fix-refused-360-largest.png" });
+  await page.getByRole("button", { name: "Abandonner ces saisies" }).click();
+  const sheet = page.getByRole("dialog", { name: /^Abandonner ces saisies/ });
+  await expect(sheet).toBeVisible();
+  expect(await fits()).toBe(true);
+  expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: "test-results/fix-abandon-360-largest.png" });
+});
+
 for (const scheme of ["light", "dark"] as const) {
   for (const width of [360, 390, 1280]) {
     for (const textScale of [undefined, 2]) {
