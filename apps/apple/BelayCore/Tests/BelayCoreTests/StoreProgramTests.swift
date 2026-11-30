@@ -50,6 +50,33 @@ private func slots(_ store: AccountStore) throws -> [ProgramSlotRow] {
   try store.writer.read { try Rows.all(ProgramSlotRow.self, $0, "programSlots") }
 }
 
+/// A server answer carrying these rows and nothing else.
+private func answer(
+  programs: [ProgramRow] = [], sessions: [ProgramSessionRow] = [], slots: [ProgramSlotRow] = []
+) throws -> SyncResponse {
+  func list<T: Encodable>(_ rows: [T]) throws -> String {
+    String(decoding: try JSONEncoder().encode(rows), as: UTF8.self)
+  }
+  let text =
+    #"{"cursor":"1","workouts":[],"sets":[],"activities":[],"rejected":[],"hasMore":false,"#
+    + #""programs":\#(try list(programs)),"programSessions":\#(try list(sessions)),"#
+    + #""programSlots":\#(try list(slots))}"#
+  return try JSONDecoder().decode(SyncResponse.self, from: Data(text.utf8))
+}
+
+/// The creation sent, an edit recorded at t2, then the server's row written at t1: the queue is
+/// put back over it.
+private func replay(
+  _ create: Change, _ edit: Change, server: (AccountStore) throws -> SyncResponse
+) throws -> AccountStore {
+  let store = try AccountStore.inMemory(userId: "u1")
+  try store.recordChanges([create], active: .keep)
+  let sent = try store.outbox(limit: nil)
+  try store.recordChanges([edit], active: .keep)
+  try store.applyServer(sent: sent, response: try server(store))
+  return store
+}
+
 struct StoreProgramTests {
   @Test func aProgramChangeOutOfItsBoundsIsRefusedBeforeAnythingIsWritten() throws {
     let store = try AccountStore.inMemory(userId: "u1")
@@ -176,5 +203,37 @@ struct StoreProgramTests {
       sent: sent, response: try JSONDecoder().decode(SyncResponse.self, from: Data(answer.utf8)))
     #expect(try slots(store).first?.repRange == [20, 40])
     #expect(try slots(store).first?.measure == .seconds)
+  }
+
+  @Test func aQueuedSlotSetsStaysOverAnOlderServerRow() throws {
+    let store = try replay(slot(createSlot, at: 0), slot(.sets(4), at: 2)) { store in
+      var row = try #require(try slots(store).first)
+      (row.sets, row.setsAt) = (5, Fixture.time(1))
+      return try answer(slots: [row])
+    }
+    #expect(try slots(store).first?.sets == 4)
+  }
+
+  @Test func aQueuedProgramNameStaysOverAnOlderServerRow() throws {
+    let store = try replay(
+      program(.create(name: "Force", schedule: rotation), at: 0), program(.name("Neuf"), at: 2)
+    ) { store in
+      var row = try #require(try programs(store).first)
+      (row.name, row.nameAt) = ("Serveur", Fixture.time(1))
+      return try answer(programs: [row])
+    }
+    #expect(try programs(store).first?.name == "Neuf")
+  }
+
+  @Test func aQueuedSessionPlaceStaysOverAnOlderServerRow() throws {
+    let store = try replay(
+      session(.create(name: nil, programId: programId, position: 0), at: 0),
+      session(.place(programId: programId, position: 3), at: 2)
+    ) { store in
+      var row = try #require(try sessions(store).first)
+      (row.position, row.placeAt) = (1, Fixture.time(1))
+      return try answer(sessions: [row])
+    }
+    #expect(try sessions(store).first?.position == 3)
   }
 }
