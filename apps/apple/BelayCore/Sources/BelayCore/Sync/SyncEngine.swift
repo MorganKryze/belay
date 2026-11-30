@@ -190,6 +190,8 @@ public actor SyncEngine {
             account: userId, cursor: cursor, changes: batch.map { RawChange(bytes: $0.bytes) }))
         // The batch stays queued: the next sync sends it again, a no-op once merged.
         if stopped { return }
+        // A 413 halves the next batch. A single change a stricter intermediary still refuses stays
+        // queued and fails each run: nothing is lost, and `Bounds` keeps it within the server's limit.
         if case .tooLarge = result, batch.count > 1 {
           most = batch.count / 2
           continue

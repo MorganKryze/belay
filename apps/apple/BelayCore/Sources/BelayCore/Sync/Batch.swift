@@ -3,9 +3,9 @@ import Foundation
 /// The part of the queue one request carries.
 enum Batch {
   /// The oldest entries whose request, written as `SyncRequest.body()` writes it, holds at most
-  /// `most` changes and `Bounds.maxBodyBytes` bytes. At least one: a single change is bounded far
-  /// below the limit by its own rules (a plan holds 16 KiB, a note 500 characters), so a queue
-  /// always moves.
+  /// `most` changes and `Bounds.maxBodyBytes` bytes. At least one, whatever its size: `Bounds` keeps a
+  /// single change far below the server's limit (a plan holds 16 KiB, a note 500 characters). One
+  /// that a stricter intermediary still refuses stays queued and fails each run: nothing is lost.
   static func fit(
     _ entries: [OutboxEntry], account: String, cursor: String, most: Int = Bounds.maxChanges
   ) -> [OutboxEntry] {
