@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
+import java.io.OutputStream
 import kotlin.concurrent.thread
 
 // The export, saved where the person picks through the system's own save picker
@@ -39,25 +40,55 @@ class DocumentSave(private val plugin: Plugin) {
     }
 
     private fun settle(uri: Uri?) {
-        val pending = waiting ?: return
+        val pending = waiting
         waiting = null
-        if (uri == null) return pending.call.resolve(JSObject().put("saved", false))
-        // Off the main thread: a year of data is a few megabytes.
-        thread {
-            val resolver = plugin.context.contentResolver
-            try {
-                val out = resolver.openOutputStream(uri, "wt") ?: error("no stream")
-                out.use { it.write(pending.text.toByteArray(Charsets.UTF_8)) }
-                pending.call.resolve(JSObject().put("saved", true))
-            } catch (e: Exception) {
-                runCatching { DocumentsContract.deleteDocument(resolver, uri) }
-                pending.call.reject("write failed", e)
+        val resolver = plugin.context.contentResolver
+        when (picked(pending != null, uri)) {
+            Picked.NOTHING -> Unit
+            Picked.CANCELLED -> pending!!.call.resolve(JSObject().put("saved", false))
+            // The activity was recreated with the picker open: no call waits for this document,
+            // so the empty file it made goes.
+            Picked.DISCARD -> runCatching { DocumentsContract.deleteDocument(resolver, uri!!) }
+            // Off the main thread: a year of data is a few megabytes.
+            Picked.WRITE -> thread {
+                try {
+                    write(
+                        pending!!.text,
+                        open = { resolver.openOutputStream(uri!!, "wt") ?: error("no stream") },
+                        delete = { runCatching { DocumentsContract.deleteDocument(resolver, uri!!) } },
+                    )
+                    pending.call.resolve(JSObject().put("saved", true))
+                } catch (e: Exception) {
+                    pending!!.call.reject("write failed", e)
+                }
             }
         }
     }
 
+    enum class Picked { NOTHING, CANCELLED, DISCARD, WRITE }
+
     companion object {
         const val MIME = "application/json"
+
+        // What a picker's answer asks for: a document with no call waiting for it is discarded.
+        fun picked(waiting: Boolean, uri: Any?): Picked = when {
+            uri == null -> if (waiting) Picked.CANCELLED else Picked.NOTHING
+            waiting -> Picked.WRITE
+            else -> Picked.DISCARD
+        }
+
+        // The text written, and the document removed only when a write that had begun fails: a
+        // stream that never opened may stand for an earlier export the picker offered to
+        // overwrite, which stays.
+        fun write(text: String, open: () -> OutputStream, delete: () -> Unit) {
+            val out = open()
+            try {
+                out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            } catch (e: Exception) {
+                delete()
+                throw e
+            }
+        }
 
         // What the page may ask: a plain name with no path in it, and the one type the export is.
         fun check(name: String?, mime: String?): String? = when {
