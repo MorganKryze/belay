@@ -18,7 +18,7 @@ final class AttachInstance: HTTPClient, Sendable {
   }
 
   let server: AccountStore
-  private let log = Mutex<(seen: [Seen], events: [String])>(([], []))
+  private let log = Mutex<(seen: [Seen], events: [String], bearers: [String])>(([], [], []))
   private let script: @Sendable (_ sync: Int, _ changes: Int) -> Int?
   private let refusedKind: String?
   private let onSync: @Sendable (Int) -> Void
@@ -36,6 +36,8 @@ final class AttachInstance: HTTPClient, Sendable {
   var seen: [Seen] { log.withLock { $0.seen } }
   var syncs: [Seen] { seen.filter { $0.path == "/api/sync" } }
   var events: [String] { log.withLock { $0.events } }
+  /// Every Authorization header sent.
+  var bearers: [String] { log.withLock { $0.bearers } }
   func note(_ event: String) { log.withLock { $0.events.append(event) } }
 
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -45,6 +47,7 @@ final class AttachInstance: HTTPClient, Sendable {
     let index = log.withLock { state in
       state.seen.append(Seen(path: path, changes: changes.count))
       state.events.append(path)
+      if let bearer = request.value(forHTTPHeaderField: "Authorization") { state.bearers.append(bearer) }
       return state.seen.count { $0.path == "/api/sync" } - 1
     }
     switch path {
@@ -97,13 +100,15 @@ final class AttachToken: Sendable {
     local = try AccountStore.inMemory(userId: "local")
   }
 
+  /// The keychain answers « tokenB » for any origin but the attach's own.
   func attach(_ instance: AttachInstance, at origin: URL? = nil) -> Attach {
     let token = token
+    let origin = origin ?? self.origin
     return Attach(
       marks: AttachMarks(defaults: defaults), folder: folder,
       session: AttachSession(
-        instance: Instance(uncheckedOrigin: origin ?? self.origin), client: instance,
-        token: { token.value.withLock { $0 } },
+        instance: Instance(uncheckedOrigin: origin), client: instance,
+        token: { asked in asked == origin ? token.value.withLock { $0 } : "tokenB" },
         forget: {
           token.value.withLock { $0 = nil }
           instance.note("forget")
@@ -209,6 +214,23 @@ final class AttachToken: Sendable {
 
     let reached = Set(instance.seen.map(\.path))
     #expect(reached == ["/api/me", "/api/consent", "/api/sync", "/auth/logout"])
+  }
+
+  @Test func noRequestCarriesAnotherInstancesToken() async throws {
+    try session()
+    let instance = try AttachInstance(script: { sync, changes in sync == 2 ? 0 : nil })
+    let attach = attach(instance)
+    let keeper = ConsentKeeper(defaults: defaults)
+    keeper.keep(KeptConsent(version: 1, at: Fixture.t0, postedFor: nil), for: attach.session.instance)
+    _ = await attach.identity()
+    _ = await attach.recordConsent(userId: "u1", keeper: keeper)
+    _ = await attach.openPreview(userId: "u1")
+    _ = await attach.run(local: local, localId: "local", userId: "u1", consent: consent)
+    _ = await attach.resume(local: local, localId: "local")
+    await attach.cancel(userId: "u1")
+
+    #expect(!instance.bearers.isEmpty)
+    #expect(instance.bearers.allSatisfy { !$0.contains("tokenB") })
   }
 
   // The preview.

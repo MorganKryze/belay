@@ -187,11 +187,12 @@ public struct AttachPlan: Sendable, Equatable {
 public struct AttachSession: Sendable {
   public let instance: Instance
   let client: HTTPClient
-  let token: @Sendable () -> String?
+  /// The keychain's token for an origin; the attach only ever asks for its own instance's.
+  let token: @Sendable (URL) -> String?
   let forget: @Sendable () -> Void
 
   public init(
-    instance: Instance, client: HTTPClient, token: @escaping @Sendable () -> String?,
+    instance: Instance, client: HTTPClient, token: @escaping @Sendable (URL) -> String?,
     forget: @escaping @Sendable () -> Void
   ) {
     self.instance = instance
@@ -223,16 +224,19 @@ public struct Attach: Sendable {
 
   private var origin: String { session.instance.origin.absoluteString }
 
+  /// The bearer of this attach's instance, never another's.
+  private func token() -> String? { session.token(session.instance.origin) }
+
   /// The account the sign-in just opened.
   public func identity() async -> Result<Me, SignInFailure> {
-    guard let token = session.token() else { return .failure(.expired) }
+    guard let token = token() else { return .failure(.expired) }
     return await me(token: token, at: session.instance, using: session.client)
   }
 
   /// The tap kept before the sign-in, recorded by the server for `userId`; nil when none was kept
   /// or the server did not take it.
   public func recordConsent(userId: String, keeper: ConsentKeeper) async -> AttachConsent? {
-    guard let kept = keeper.kept(for: session.instance), let token = session.token() else { return nil }
+    guard let kept = keeper.kept(for: session.instance), let token = token() else { return nil }
     let posted = await keeper.post(userId: userId, token: token, at: session.instance, using: session.client)
     guard posted == .recorded else { return nil }
     return AttachConsent(version: kept.version, at: Instant.string(kept.at))
@@ -306,7 +310,7 @@ public struct Attach: Sendable {
       if ours { await endSession() }
       return nil
     case .sending, .offline, .failed:
-      guard ours, session.token() != nil, mark.consent != nil, mark.local == localId else {
+      guard ours, token() != nil, mark.consent != nil, mark.local == localId else {
         drop(mark)
         if ours { await endSession() }
         return nil
@@ -333,7 +337,7 @@ public struct Attach: Sendable {
   /// The token goes first, so a logout that never answers leaves none behind; the logout is
   /// best-effort and bounded by its request's timeout.
   func endSession() async {
-    let token = session.token()
+    let token = token()
     session.forget()
     guard let token else { return }
     await logout(token: token, at: session.instance, using: session.client)
@@ -445,7 +449,7 @@ public struct Attach: Sendable {
     var halvings = 0
     var refused: [AttachRefusal] = []
     while at < entries.count {
-      guard let token = session.token() else { return .failure(.expired) }
+      guard let token = token() else { return .failure(.expired) }
       let batch = Batch.fit(
         Array(entries[at..<min(at + most, entries.count)]), account: userId, cursor: cursor, most: most)
       let result = await HTTPTransport(instance: session.instance, token: token, client: session.client)
@@ -479,7 +483,7 @@ public struct Attach: Sendable {
   /// The account's rows, pulled to the end with no change in the request.
   private func pull(_ account: AccountStore, userId: String, rounds: Int) async -> AttachStop? {
     for _ in 0..<rounds {
-      guard let token = session.token() else { return .expired }
+      guard let token = token() else { return .expired }
       guard let cursor = try? await account.writer.read(AccountStore.cursor) else { return .failed }
       let result = await HTTPTransport(instance: session.instance, token: token, client: session.client)
         .send(SyncRequest(account: userId, cursor: cursor, changes: []))
