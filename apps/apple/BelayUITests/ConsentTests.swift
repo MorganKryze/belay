@@ -127,6 +127,21 @@ final class ConsentTests: XCTestCase {
         XCTAssertLessThan(onCover?.frame.maxY ?? .infinity, logSet.frame.minY, "the bar never covers the foot")
     }
 
+    func testTheBannerPushesAccueilDownAtTheLargestTextSizes() {
+        let app = launch(
+            "fresh", consent: "none", api: "same",
+            extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        let banner = app.buttons["sync-consent"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 15))
+        let sentence = app.staticTexts["Ton accord est nécessaire pour synchroniser"]
+        let settings = app.buttons["settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        let bottom = max(sentence.frame.maxY, banner.frame.maxY)
+        XCTAssertLessThanOrEqual(bottom, settings.frame.minY, "the bar sits above Accueil's header, never over it")
+        let card = app.buttons["day-card-action"]
+        if card.exists { XCTAssertLessThan(bottom, card.frame.minY, "nor over the day's card") }
+    }
+
     func testAnOldAccountRefusingIsSignedOutHere() {
         let app = launch("fresh", consent: "none", api: "same")
         openTheNoticeFromTheBanner(app)

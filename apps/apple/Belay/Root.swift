@@ -140,8 +140,13 @@ struct RootView: View {
         TabView(selection: $model.tab) {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 Tab(value: tab) {
-                    NavigationStack(path: path(tab)) {
-                        root(tab).navigationDestination(for: Route.self, destination: destination)
+                    // Stacked above the tab's stack, not inset over it: an inset never moves the
+                    // navigation bar, so a bar grown by large text would sit over the title.
+                    VStack(spacing: 0) {
+                        consentBar
+                        NavigationStack(path: path(tab)) {
+                            root(tab).navigationDestination(for: Route.self, destination: destination)
+                        }
                     }
                 } label: {
                     tabLabel(tab)
@@ -161,7 +166,6 @@ struct RootView: View {
         .environment(\.loops, LoopSource(kept: account.keptLoop, fetch: account.loop))
         .environment(\.push, PushAction { [model] route in model[path: model.tab].append(route) })
         .tint(.ink)
-        .safeAreaInset(edge: .top, spacing: 0) { consentBar }
         .fullScreenCover(isPresented: $model.coverOpen) {
             SessionCover(training: training) { model.coverOpen = false }
                 .zoomed(from: model.coverSource, in: space, reduceMotion: reduceMotion)

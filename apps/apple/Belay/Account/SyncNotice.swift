@@ -107,32 +107,53 @@ struct SyncNotice: View {
 /// séance alike, so it never sits on a foot's buttons. Nothing is blocked; the queue waits.
 struct ConsentBar: View {
     let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "hand.raised").foregroundStyle(.muted).accessibilityHidden(true)
-            Text("Ton accord est nécessaire pour synchroniser", tableName: "Account")
-                .font(.subheadline)
-                .foregroundStyle(.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Button(action: open) {
-                Text("Voir", tableName: "Account")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .tint(.muted)
+        let text = Text("Ton accord est nécessaire pour synchroniser", tableName: "Account")
+            .font(.subheadline)
             .foregroundStyle(.ink)
-            .accessibilityLabel(Text("Voir la notice de l’instance", tableName: "Account"))
-            .accessibilityIdentifier("sync-consent")
+            .fixedSize(horizontal: false, vertical: true)
+        let icon = Image(systemName: "hand.raised").foregroundStyle(.muted).accessibilityHidden(true)
+        Group {
+            // At accessibility sizes the button goes under the sentence, which keeps the width.
+            if size.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { icon; text }
+                    button
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.surface, in: .rect(cornerRadius: 20))
+            } else {
+                HStack(spacing: 10) {
+                    icon
+                    text
+                    Spacer(minLength: 0)
+                    button
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 2)
+                .background(Color.surface, in: .capsule)
+            }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 2)
-        .background(Color.surface, in: .capsule)
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
         .accessibilityElement(children: .contain)
+    }
+
+    private var button: some View {
+        Button(action: open) {
+            Text("Voir", tableName: "Account")
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(.muted)
+        .foregroundStyle(.ink)
+        .accessibilityLabel(Text("Voir la notice de l’instance", tableName: "Account"))
+        .accessibilityIdentifier("sync-consent")
     }
 }
