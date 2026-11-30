@@ -41,7 +41,7 @@ private let rowKinds: [(name: String, single: Bool, fits: @Sendable (JSONValue) 
 
 /// Whether a row's fields hold the forms the schema checks beyond their JSON type, as Zod checks
 /// them, so a field that gives no change is refused here as there: every time written, as UTC
-/// with a `Z`; every word of a list, one of its words (a word this version reads as `unknown`
+/// with a `Z`; every day a real one; every id a uuid; every word of a list, one of its words (a word this version reads as `unknown`
 /// is no word of a file's).
 private func isFormatted(_ kind: String, _ value: JSONValue) -> Bool {
   guard case .object(let row) = value else { return false }
@@ -60,13 +60,30 @@ private func isFormatted(_ kind: String, _ value: JSONValue) -> Bool {
     default: return true
     }
   }
+  let forms = row.allSatisfy { key, field in
+    guard case .string(let text) = field else { return true }
+    if key == "date" { return matches(text, schemaDay) }
+    if rowIds.contains(key) { return isSchemaId(text) }
+    return true
+  }
   var schedule = true
   if kind == "programs", case .object(let s)? = row["schedule"],
     case .string(let mode)? = s["mode"]
   {
     schedule = ["rotation", "fixed"].contains(mode)
   }
-  return times && words && schedule
+  return times && words && forms && schedule
+}
+
+/// A row's keys that hold an id.
+private let rowIds: Set<String> = ["id", "supplementId", "workoutId", "sessionId", "programId"]
+
+/// An id as Zod's `uuid` takes it: in either case, or the nil and max uuids.
+func isSchemaId(_ text: String) -> Bool {
+  matches(
+    text,
+    "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+      + "|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff")
 }
 
 /// The lists the schema closes, by row kind and key; nil: the key may be null.

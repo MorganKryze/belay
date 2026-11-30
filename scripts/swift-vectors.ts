@@ -5446,6 +5446,22 @@ function exportVectors() {
     "a supplement of an unknown kind": withRows({
       supplements: [{ ...supplement, kind: "potion" }],
     }),
+    "a measure of no day with nothing written": withRows({
+      measures: [
+        {
+          date: "2026-02-30",
+          waistCm: null,
+          waistAt: null,
+          neckCm: null,
+          neckAt: null,
+          hipCm: null,
+          hipAt: null,
+        },
+      ],
+    }),
+    "an active program of no id, never written": withRows({
+      activeProgram: { programId: "x", at: null },
+    }),
     "a session started at no time": withRows({ workouts: [{ ...workout, startedAt: "garbage" }] }),
   };
   const reads = Object.entries(texts).map(([name, text]) => {
