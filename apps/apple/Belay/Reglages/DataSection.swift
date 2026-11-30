@@ -7,16 +7,18 @@ import UIKit
 /// « Importer tes données », a file picked in Fichiers, previewed, then written once.
 struct DataSection: View {
     let account: AccountModel
-    @State private var picking = false
-    @State private var picked: PickedImport?
+    /// The picker and the preview sheet are presented from Réglages' list (`dataImport`): a row's
+    /// own presentation does not show when the list has not built that row, as at the largest sizes.
+    @Binding var picking: Bool
+    @Binding var picked: PickedImport?
+    @Binding var result: Text?
+    @Binding var reopen: Bool
+    /// Set once the preview sheet has left and the picker should come back.
+    @Binding var again: Bool
     @State private var sessionOpen = false
-    @State private var result: Text?
-    @State private var reopen = false
     #if DEBUG
     @State private var givenPicks = 0
     #endif
-
-    private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "import")
 
     var body: some View {
         Section {
@@ -32,41 +34,6 @@ struct DataSection: View {
             }
             .foregroundStyle(.ink)
             .accessibilityIdentifier("data-import")
-            // On the row: a presentation held by a section of a list never shows.
-            // Nothing is read until a file is picked; a cancel says nothing.
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { outcome in
-                let url: URL
-                switch outcome {
-                case .success(let picked): url = picked
-                case .failure(let error):
-                    // A cancel says nothing; anything else says the file could not be chosen.
-                    if (error as? CocoaError)?.code == .userCancelled { return }
-                    Self.log.error("import not picked: \(error.localizedDescription, privacy: .public)")
-                    result = Text("Fichiers n’a pas pu donner ce fichier. Réessaie.", tableName: "Reglages")
-                    return
-                }
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                do {
-                    picked = PickedImport.read(try Data(contentsOf: url), name: url.lastPathComponent, account: account)
-                } catch {
-                    Self.log.error("import not read: \(error.localizedDescription, privacy: .public)")
-                    picked = PickedImport(
-                        name: url.lastPathComponent,
-                        outcome: .refused(Text("Ce fichier n’a pas pu être lu\u{202F}: rien n’a été importé. Réessaie.", tableName: "Reglages")))
-                }
-            }
-            .sheet(item: $picked, onDismiss: {
-                if reopen {
-                    reopen = false
-                    choose()
-                }
-            }) { picked in
-                ImportView(picked: picked, importNow: write) {
-                    reopen = true
-                    self.picked = nil
-                }
-            }
             if let result {
                 result
                     .font(.subheadline)
@@ -80,6 +47,12 @@ struct DataSection: View {
         .listRowBackground(Color.surface)
         .alert(Text("Termine ou supprime ta séance en cours d’abord.", tableName: "Account"), isPresented: $sessionOpen) {
             Button(role: .cancel) {} label: { Text("OK", tableName: "Account") }
+        }
+        .onChange(of: again) {
+            if again {
+                again = false
+                choose()
+            }
         }
     }
 
@@ -111,21 +84,6 @@ struct DataSection: View {
         case (0, _): return efforts
         default: return entries + Text(verbatim: " ") + efforts
         }
-    }
-
-    private func write(_ file: ExportFile) {
-        do {
-            guard let imported = try account.importFile(file) else {
-                result = Text("Import impossible\u{202F}: rien n’a été écrit. Réessaie.", tableName: "Reglages")
-                picked = nil
-                return
-            }
-            result = Self.said(imported)
-        } catch {
-            Self.log.error("import not written: \(AccountStore.logLabel(error), privacy: .public)")
-            result = Text("Import impossible\u{202F}: rien n’a été écrit. Réessaie.", tableName: "Reglages")
-        }
-        picked = nil
     }
 }
 
@@ -324,4 +282,80 @@ struct ShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// The import's picker and preview sheet, held by the list that holds the Données row.
+private struct DataImportPresenter: ViewModifier {
+    let account: AccountModel
+    @Binding var picking: Bool
+    @Binding var picked: PickedImport?
+    @Binding var result: Text?
+    @Binding var reopen: Bool
+    @Binding var again: Bool
+
+    private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "import")
+
+    func body(content: Content) -> some View {
+        content
+            // Nothing is read until a file is picked; a cancel says nothing.
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { outcome in
+                let url: URL
+                switch outcome {
+                case .success(let picked): url = picked
+                case .failure(let error):
+                    // A cancel says nothing; anything else says the file could not be chosen.
+                    if (error as? CocoaError)?.code == .userCancelled { return }
+                    Self.log.error("import not picked: \(error.localizedDescription, privacy: .public)")
+                    result = Text("Fichiers n’a pas pu donner ce fichier. Réessaie.", tableName: "Reglages")
+                    return
+                }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    picked = PickedImport.read(try Data(contentsOf: url), name: url.lastPathComponent, account: account)
+                } catch {
+                    Self.log.error("import not read: \(error.localizedDescription, privacy: .public)")
+                    picked = PickedImport(
+                        name: url.lastPathComponent,
+                        outcome: .refused(Text("Ce fichier n’a pas pu être lu\u{202F}: rien n’a été importé. Réessaie.", tableName: "Reglages")))
+                }
+            }
+            .sheet(item: $picked, onDismiss: {
+                if reopen {
+                    reopen = false
+                    again = true
+                }
+            }) { picked in
+                ImportView(picked: picked, importNow: write) {
+                    reopen = true
+                    self.picked = nil
+                }
+            }
+    }
+
+    private func write(_ file: ExportFile) {
+        do {
+            guard let imported = try account.importFile(file) else {
+                result = Text("Import impossible\u{202F}: rien n’a été écrit. Réessaie.", tableName: "Reglages")
+                picked = nil
+                return
+            }
+            result = DataSection.said(imported)
+        } catch {
+            Self.log.error("import not written: \(AccountStore.logLabel(error), privacy: .public)")
+            result = Text("Import impossible\u{202F}: rien n’a été écrit. Réessaie.", tableName: "Reglages")
+        }
+        picked = nil
+    }
+}
+
+extension View {
+    /// « Importer tes données »'s picker and preview sheet, from the list that holds its row.
+    func dataImport(
+        account: AccountModel, picking: Binding<Bool>, picked: Binding<PickedImport?>,
+        result: Binding<Text?>, reopen: Binding<Bool>, again: Binding<Bool>
+    ) -> some View {
+        modifier(DataImportPresenter(
+            account: account, picking: picking, picked: picked, result: result, reopen: reopen, again: again))
+    }
 }

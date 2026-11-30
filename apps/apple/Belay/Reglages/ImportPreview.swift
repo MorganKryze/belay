@@ -33,15 +33,20 @@ struct ImportView: View {
             }
             .belayList()
             .background { Wall() }
+            .sheetWithoutBar()
             .navigationTitle(Text("Importer", tableName: "Reglages"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Text("Fermer", tableName: "Reglages") }
+                    // The glass ✕ of the other sheets: a word in the bar keeps its size.
+                    Button(role: .close) { dismiss() }
+                        .accessibilityLabel(Text("Fermer", tableName: "Reglages"))
                         .accessibilityIdentifier("import-close")
                 }
             }
             .safeAreaInset(edge: .bottom) { action }
         }
+        // Whole at once, as the report sheet: a half-height sheet hides text that grows.
+        .presentationDetents([.large])
     }
 
     private var fileCard: some View {
