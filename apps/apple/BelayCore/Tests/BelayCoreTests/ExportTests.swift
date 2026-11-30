@@ -96,3 +96,32 @@ private func json(_ data: Data) throws -> JSONValue { try JSONDecoder().decode(J
     #expect(waiting.lastSync == first && waiting.queued == 1 && waiting.behind)
   }
 }
+
+@Suite struct ExportEncodingTests {
+  static let empty = ExportFile.Rows(
+    weights: [], measures: [], intake: [], supplements: [], supplementLogs: [], annotations: [],
+    steps: [], activities: [], workouts: [], sets: [], programs: [], programSessions: [],
+    programSlots: [], activeProgram: nil, target: nil, profile: nil, efforts: nil)
+
+  static func file(_ rows: ExportFile.Rows) -> ExportFile {
+    ExportFile(
+      format: ExportFile.currentFormat, version: 1, exportedAt: "2026-11-20T08:00:00.000Z",
+      app: .init(platform: "ios", version: "1"), source: .local(id: "x"), lastSync: nil, rows: rows)
+  }
+
+  @Test func aRowThatCannotBeEncodedFailsTheFileInsteadOfWritingNull() {
+    var rows = Self.empty
+    rows.weights = [WeightRow(date: "2026-11-20", weightKg: .nan, at: "2026-11-20T08:00:00.000Z")]
+    #expect(throws: (any Error).self) { try Self.file(rows).encoded() }
+  }
+
+  @Test func everyUnwrittenFieldOfARowIsWrittenAsNull() throws {
+    var rows = Self.empty
+    rows.measures = [MeasureRow(date: "2026-11-20", waistCm: 80, waistAt: nil, neckCm: nil, neckAt: nil, hipCm: nil, hipAt: nil)]
+    guard case .object(let top) = try json(Self.file(rows).encoded()), case .object(let r)? = top["rows"],
+      case .array(let measures)? = r["measures"], case .object(let m)? = measures.first
+    else { Issue.record("no measure"); return }
+    #expect(Set(m.keys) == ["date", "waistCm", "waistAt", "neckCm", "neckAt", "hipCm", "hipAt"])
+    #expect(m["neckCm"] == .null && m["hipAt"] == .null)
+  }
+}

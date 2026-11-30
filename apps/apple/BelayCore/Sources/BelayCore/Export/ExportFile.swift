@@ -87,36 +87,35 @@ public struct ExportFile: Codable, Sendable, Equatable {
     // The schema wants every unwritten field as null, where the rows' own coding leaves it out.
     public func encode(to encoder: any Encoder) throws {
       var c = encoder.container(keyedBy: CodingKeys.self)
-      try c.encode(weights.map(Self.withNulls), forKey: .weights)
-      try c.encode(measures.map(Self.withNulls), forKey: .measures)
-      try c.encode(intake.map(Self.withNulls), forKey: .intake)
-      try c.encode(supplements.map(Self.withNulls), forKey: .supplements)
-      try c.encode(supplementLogs.map(Self.withNulls), forKey: .supplementLogs)
-      try c.encode(annotations.map(Self.withNulls), forKey: .annotations)
-      try c.encode(steps.map(Self.withNulls), forKey: .steps)
-      try c.encode(activities.map(Self.withNulls), forKey: .activities)
+      try c.encode(weights.map { try Self.withNulls($0) }, forKey: .weights)
+      try c.encode(measures.map { try Self.withNulls($0) }, forKey: .measures)
+      try c.encode(intake.map { try Self.withNulls($0) }, forKey: .intake)
+      try c.encode(supplements.map { try Self.withNulls($0) }, forKey: .supplements)
+      try c.encode(supplementLogs.map { try Self.withNulls($0) }, forKey: .supplementLogs)
+      try c.encode(annotations.map { try Self.withNulls($0) }, forKey: .annotations)
+      try c.encode(steps.map { try Self.withNulls($0) }, forKey: .steps)
+      try c.encode(activities.map { try Self.withNulls($0) }, forKey: .activities)
       try c.encode(workouts, forKey: .workouts)
-      try c.encode(sets.map(Self.withNulls), forKey: .sets)
-      try c.encode(programs.map(Self.withNulls), forKey: .programs)
-      try c.encode(programSessions.map(Self.withNulls), forKey: .programSessions)
-      try c.encode(programSlots.map(Self.withNulls), forKey: .programSlots)
-      try c.encode(activeProgram.map(Self.withNulls) ?? .null, forKey: .activeProgram)
-      try c.encode(target.map(Self.withNulls) ?? .null, forKey: .target)
-      try c.encode(profile.map(Self.withNulls) ?? .null, forKey: .profile)
+      try c.encode(sets.map { try Self.withNulls($0) }, forKey: .sets)
+      try c.encode(programs.map { try Self.withNulls($0) }, forKey: .programs)
+      try c.encode(programSessions.map { try Self.withNulls($0) }, forKey: .programSessions)
+      try c.encode(programSlots.map { try Self.withNulls($0) }, forKey: .programSlots)
+      try c.encode((try activeProgram.map { try Self.withNulls($0) } ?? .null), forKey: .activeProgram)
+      try c.encode((try target.map { try Self.withNulls($0) } ?? .null), forKey: .target)
+      try c.encode((try profile.map { try Self.withNulls($0) } ?? .null), forKey: .profile)
       try c.encodeIfPresent(efforts, forKey: .efforts)
     }
 
-    /// The row as its coding writes it, each optional property left out written as null. The
-    /// rows' optional properties are named as their keys.
-    static func withNulls<Row: Encodable>(_ row: Row) -> JSONValue {
-      guard let bytes = try? JSONEncoder().encode(row),
-        case .object(var object)? = try? JSONDecoder().decode(JSONValue.self, from: bytes)
-      else { return .null }
-      for child in Mirror(reflecting: row).children {
-        guard let label = child.label, object[label] == nil else { continue }
-        let value = Mirror(reflecting: child.value)
-        if value.displayStyle == .optional, value.children.isEmpty { object[label] = .null }
+    /// The row as its coding writes it, each key of its kind it left out written as null. A row
+    /// that cannot be encoded, or writes a key its kind does not declare, fails the file.
+    static func withNulls<Row: ExportedRow>(_ row: Row) throws -> JSONValue {
+      let bytes = try JSONEncoder().encode(row)
+      guard case .object(var object) = try JSONDecoder().decode(JSONValue.self, from: bytes) else {
+        throw ExportKeysMismatch(keys: [])
       }
+      let unknown = object.keys.filter { !Row.exportKeys.contains($0) }
+      guard unknown.isEmpty else { throw ExportKeysMismatch(keys: unknown.sorted()) }
+      for key in Row.exportKeys where object[key] == nil { object[key] = .null }
       return .object(object)
     }
   }
