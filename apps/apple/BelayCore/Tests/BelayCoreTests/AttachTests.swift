@@ -118,6 +118,30 @@ final class Finishing: Sendable {
   }
 }
 
+/// Santé's weigh-ins by sync id, as the run writes and deletes them.
+actor Sante: HealthWriting {
+  private(set) var weighIns: [String: Double] = [:]
+
+  func access() async -> HealthAccess {
+    HealthAccess(available: true, workouts: .allowed, effort: .allowed, weighIns: .allowed)
+  }
+  func authorize() async throws {}
+  func save(_ w: HealthObject, syncId: String) async -> HealthOutcome { .written }
+  func delete(syncId: String) async -> HealthOutcome { .removed }
+  func overlaps(startedAt: Int64, endedAt: Int64) async -> Bool { false }
+  func relateEffort(score: Int, syncId: String, effortSyncId: String) async -> HealthOutcome { .written }
+  func saveWeighIn(kg: Double, at: Int64, syncId: String, version: Int64) async -> HealthOutcome {
+    weighIns[syncId] = kg
+    return .written
+  }
+  func deleteWeighIn(syncId: String) async -> HealthOutcome {
+    weighIns[syncId] = nil
+    return .removed
+  }
+  func readWeighIns(anchor: String?, since: Int64) async -> (samples: [HealthSample], anchor: String)? { nil }
+  func readDaySteps(days: [String], timeZone: TimeZone) async -> [String: Double?]? { nil }
+}
+
 @Suite struct AttachTests {
   let defaults = UserDefaults(suiteName: "attach-\(UUID().uuidString)")!
   let folder: URL
@@ -895,6 +919,31 @@ extension AttachTests {
     #expect(await task.value != .done)
     #expect(localExists)
     #expect(finishing.seen.isEmpty)
+  }
+
+  /// The account's weigh-in for a day this phone already wrote into Santé under the local
+  /// account's tag: Santé ends with one weigh-in for that day, under the account's tag.
+  @Test func aWeighInMovedWithTheHealthStateStaysOneInSante() async throws {
+    let day = toISODate(Fixture.t0, timeZone: .gmt)
+    let now = Fixture.t0.addingTimeInterval(86_400)
+    try local.setHealthOn(true, now: Fixture.t0.addingTimeInterval(-86_400))
+    try weigh(day, 72)
+    let sante = Sante()
+    _ = await runHealth(store: local, writer: sante, owner: ownerOf("local"), now: now, timeZone: .gmt)
+    #expect(try local.healthWritten()[weighingKey(day)] != nil)
+    let instance = try AttachInstance()
+    _ = try instance.server.importChanges([
+      .weight(WeightChange(date: day, weightKg: 71.5, at: Fixture.time(600)))
+    ])
+    let attach = try await sent(instance)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+
+    _ = await runHealth(store: try account(), writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+    _ = await runHealth(store: try account(), writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+
+    let held = await sante.weighIns
+    #expect(held.count == 1)
+    #expect(held[weighingSyncId(owner: ownerOf("u1"), date: day)] == 71.5)
   }
 
   @Test func aWriteThroughTheScreensStoreAfterTheSealNeverGetsLost() async throws {

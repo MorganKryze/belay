@@ -555,7 +555,13 @@ public struct Attach: Sendable {
     guard marks.replace(mark.run, with: mark) else { return .failed }
     try store(userId).writer.write { db in
       for (name, table) in zip(Self.moved, last.own) {
-        for row in table.rows {
+        let keyAt = name == "healthWritten" ? table.columns.firstIndex(of: "key") : nil
+        for var row in table.rows {
+          // A weigh-in Santé holds under the local account's tag keeps that tag: the account's
+          // next run removes that sample before it writes the day under its own.
+          if let keyAt, let key = String.fromDatabaseValue(row[keyAt]), let day = weighingDay(key) {
+            row[keyAt] = weighingSyncId(owner: ownerOf(localId), date: day).databaseValue
+          }
           let columns = table.columns.joined(separator: ", ")
           let marks = Array(repeating: "?", count: table.columns.count).joined(separator: ", ")
           try db.execute(
@@ -574,7 +580,7 @@ public struct Attach: Sendable {
 
   /// What moves with the data, as the account lacks it: the efforts (`settled` and no floor kept)
   /// and the Health state, whose written days are the union of both sides', so none reaches Santé
-  /// twice.
+  /// twice. A weigh-in's entry moves under its Santé id, which names the local account.
   static let moved = ["efforts", "healthSettings", "healthWritten", "stepsWritten"]
 
   private static func table(_ db: Database, _ name: String) throws -> (columns: [String], rows: [[DatabaseValue]]) {

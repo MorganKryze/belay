@@ -151,6 +151,24 @@ private struct HealthRun {
   {
     let history = try store.history()
     var written = try store.healthWritten()
+    // Weigh-ins another account wrote into Santé (moved by an attach) go first, each removed
+    // under its own id; a day whose sample Santé still holds is not written again under this
+    // account's, so Santé never holds two weigh-ins for one day.
+    var heldElsewhere: Set<String> = []
+    for (key, kept) in written {
+      guard let syncId = foreignWeighIn(key) else { continue }
+      written[key] = nil
+      let day = String(key.suffix(10))
+      if case .weighing = kept {
+        guard !Task.isCancelled, access.weighIns == .allowed,
+          await writer.deleteWeighIn(syncId: syncId) == .removed, !Task.isCancelled
+        else {
+          heldElsewhere.insert(day)
+          continue
+        }
+      }
+      try store.forgetHealthWritten(key)
+    }
     let plan = planHealth(
       HealthPlanInput(
         workouts: history.workouts, sets: history.sets, on: true,
@@ -173,11 +191,11 @@ private struct HealthRun {
       let outcome: HealthOutcome
       switch object {
       case .weighing(_, let date, let kg, let at, let version):
-        guard !refusedWeighIns else { continue }
+        guard !refusedWeighIns, !heldElsewhere.contains(date) else { continue }
         outcome = await writer.saveWeighIn(
           kg: kg, at: at, syncId: weighingSyncId(owner: owner, date: date), version: version)
       case .weighingRemoved(_, let date):
-        guard !refusedWeighIns else { continue }
+        guard !refusedWeighIns, !heldElsewhere.contains(date) else { continue }
         outcome = await writer.deleteWeighIn(syncId: weighingSyncId(owner: owner, date: date))
       case .workout, .workoutRemoved:
         guard !refused else { continue }

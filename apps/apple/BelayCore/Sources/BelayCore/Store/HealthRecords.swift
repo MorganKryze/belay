@@ -164,6 +164,11 @@ extension AccountStore {
     try writer.write { try Self.putHealthWritten($0, key, value) }
   }
 
+  /// Health no longer holds anything under `key`: its entry goes.
+  func forgetHealthWritten(_ key: String) throws {
+    try writer.write { try $0.execute(sql: "DELETE FROM healthWritten WHERE key = ?", arguments: [key]) }
+  }
+
   /// A session's workout Health saved. A save replaces the workout object, and the effort related
   /// to the one replaced does not follow, so in the same write the effort is no longer related:
   /// the run relates it to the new workout.
