@@ -43,7 +43,8 @@ Read this before hosting Belay for anyone else.
   session just as it would hold a browser's cookie.
 - **The iPhone app in local mode** has no instance, no token and no session:
   its data stays in the app's container, reaches only the phone's own backup,
-  and is gone when you erase it from Settings or remove the app.
+  and is gone when you erase it from Settings or remove the app, except what
+  Belay wrote to Apple Health, which stays in Health.
 - **The Apple Watch app** uses the iPhone's session. The iPhone hands it over
   the paired devices' encrypted link, only when the watch asks, and the watch
   keeps it in its own Keychain, on that watch only. Signing out on the iPhone

@@ -148,7 +148,8 @@ Belay is built so that "who sees my data?" has a short answer.
 - **Offline first.** What you log is kept on your device and synced to your
   instance when there is a network. The tools calculate on the device.
 - **Or no server at all.** On the iPhone, local mode keeps everything on the
-  phone and sends nothing anywhere; erasing it from Settings removes it all.
+  phone and sends nothing anywhere; erasing it from Settings removes it all,
+  except what Belay wrote to Apple Health, which stays there.
 - **A minimal account.** Belay has no passwords of its own: it signs you in
   through the operator's OpenID Connect provider and keeps an identifier and a
   display name, never your e-mail address.
