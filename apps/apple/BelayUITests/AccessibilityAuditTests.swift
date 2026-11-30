@@ -386,6 +386,14 @@ final class AccessibilityAuditTests: XCTestCase {
             app.openReglages()
             let row = app.buttons["reglages-report"]
             XCTAssertTrue(app.swipeUntilClear(row, up: true), "the report row is reached")
+            // The row brought up under the bar: the strip of page left above the sheet then
+            // holds no body text cut by its edge.
+            let bar = app.navigationBars["Réglages"].frame
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+                forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: row.frame.midX, dy: bar.maxY + row.frame.height / 2)),
+                withVelocity: .slow, thenHoldForDuration: 0.5)
+            XCTAssertTrue(row.isHittable, "the row stays in reach")
             row.tap()
             // The title is there from the start; at AX5 it fills the screen and the rows sit below
             // it, where a list does not build them until it scrolls.
