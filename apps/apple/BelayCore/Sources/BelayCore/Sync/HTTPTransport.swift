@@ -51,6 +51,15 @@ public struct HTTPTransport: SyncTransport {
       log("sync refused the session: \(status)")
       return .expired
     }
+    // Held, not refused: the token stays, and the queue waits for the consent to be recorded.
+    if status == 403, errorCode(data) == "consent_required" {
+      log("sync waits for consent: \(status)")
+      return .consentRequired
+    }
+    if status == 410, errorCode(data) == "account_deleted" {
+      log("sync found the account deleted: \(status)")
+      return .accountDeleted
+    }
     guard (200..<300).contains(status) else {
       log("sync answered \(status)")
       return .failed

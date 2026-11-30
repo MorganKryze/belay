@@ -19,9 +19,10 @@ public final class AccountStore: Sendable {
 
   /// The file of `userId` on `origin` inside `folder`. Both are percent-encoded, so no id or
   /// address can reach outside the folder or name another account's file.
+  /// Only an http or https origin names an instance's file: a scheme-less one, such as « local »,
+  /// would take a local account's name.
   static func fileURL(userId: String, origin: URL, in folder: URL) -> URL {
-    let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))
-    let encode = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: safe) ?? "" }
+    precondition(isInstance(origin), "an instance's origin is http or https")
     return folder.appendingPathComponent(
       "belay.\(encode(userId))@\(encode(origin.absoluteString)).sqlite")
   }
@@ -29,14 +30,86 @@ public final class AccountStore: Sendable {
   /// Opens, or creates, the store of `userId` on `origin` in `folder`, which must be the app's
   /// own: a shared container would let another app or extension read it.
   public static func open(userId: String, origin: URL, in folder: URL) throws -> AccountStore {
+    guard isInstance(origin) else { throw OpenError.notAnInstance }
+    return try open(url: fileURL(userId: userId, origin: origin, in: folder), in: folder)
+  }
+
+  private static func open(url: URL, in folder: URL) throws -> AccountStore {
     // The folder's class is the one SQLite's side files (-wal, -shm) are created with.
     try FileManager.default.createDirectory(
       at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: protection])
     try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: folder.path)
-    let url = fileURL(userId: userId, origin: origin, in: folder)
     let store = try AccountStore(writer: DatabasePool(path: url.path))
     try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: url.path)
     return store
+  }
+
+  /// Why `open` refused to make a store.
+  public enum OpenError: Error, Equatable {
+    /// The origin is not an http or https address, so it names no instance.
+    case notAnInstance
+  }
+
+  /// Whether `origin` can name an instance: an http or https address.
+  static func isInstance(_ origin: URL) -> Bool {
+    origin.scheme == "https" || origin.scheme == "http"
+  }
+
+  /// The file of the local account `id` inside `folder`. An instance's file always names its
+  /// origin percent-encoded, whose scheme's « :// » reads « %3A%2F%2F », so no instance's file is
+  /// ever named « @local.sqlite ».
+  static func localFileURL(id: String, in folder: URL) -> URL {
+    folder.appendingPathComponent("belay.\(encode(id))@local.sqlite")
+  }
+
+  private static func encode(_ text: String) -> String {
+    let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))
+    return text.addingPercentEncoding(withAllowedCharacters: safe) ?? ""
+  }
+
+  /// Opens, or creates, the store of the local account `id` in `folder`, as `open` does.
+  public static func openLocal(id: String, in folder: URL) throws -> AccountStore {
+    try open(url: localFileURL(id: id, in: folder), in: folder)
+  }
+
+  /// Removes the local account `id`'s store from `folder` with SQLite's side files. Every
+  /// reference to that store must be gone first, or an open connection writes them back.
+  public static func removeLocal(id: String, in folder: URL) throws {
+    let path = localFileURL(id: id, in: folder).path
+    for suffix in ["", "-wal", "-shm"] where FileManager.default.fileExists(atPath: path + suffix) {
+      try FileManager.default.removeItem(atPath: path + suffix)
+    }
+  }
+
+  /// The prefix an erase gives the files it is about to remove: only a file so named is ever
+  /// swept, so a launch that cannot read the kept id never takes a store for left over.
+  static let erasingPrefix = "erasing."
+
+  /// The erase's first step, once every reference to the store is gone: each file of the local
+  /// account `id` (the store, its side files, the tools' memory) is renamed `erasing.<name>` in
+  /// `folder`, one atomic rename each. A file not there is skipped.
+  public static func markLocalForErase(id: String, in folder: URL) throws {
+    try markForErase(store: localFileURL(id: id, in: folder), tools: ToolMemoryFile.localURL(id: id, in: folder), in: folder)
+  }
+
+  /// Renames `store`, its side files and `tools` to `erasing.<name>` in `folder`, as
+  /// `markLocalForErase` says.
+  static func markForErase(store: URL, tools: URL, in folder: URL) throws {
+    let files = ["", "-wal", "-shm"].map { URL(fileURLWithPath: store.path + $0) } + [tools]
+    for file in files where FileManager.default.fileExists(atPath: file.path) {
+      let marked = folder.appendingPathComponent(erasingPrefix + file.lastPathComponent)
+      if FileManager.default.fileExists(atPath: marked.path) { try FileManager.default.removeItem(at: marked) }
+      try FileManager.default.moveItem(at: file, to: marked)
+    }
+  }
+
+  /// Removes every file an erase marked in `folder`: the erase's last step, and at launch the end
+  /// of one a kill or a failure cut short. A file not so marked always stays.
+  public static func removeMarkedForErase(in folder: URL) {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    for name in names where name.hasPrefix(erasingPrefix) {
+      try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+    }
   }
 
   /// What a failed `open` may write to the log: the error's domain and code. Its text can carry

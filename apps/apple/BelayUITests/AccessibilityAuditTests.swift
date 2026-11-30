@@ -56,6 +56,8 @@ final class AccessibilityAuditTests: XCTestCase {
         Exception(type: .dynamicType, step: "past session", match: .exactly("OK"), reason: "bar buttons stay fixed"),
     ] + [
         "Aujourd’hui", "Tes semaines", "perte par semaine, annotations", "Répétitions", "5",
+        // The first screen's card titles and tag, semibold.
+        "Utilisation locale", "Connecter à un serveur", "Recommandé",
     ].map {
         Exception(
             type: .dynamicType, step: nil, match: .exactly($0), defaultSizeOnly: true,
@@ -134,6 +136,11 @@ final class AccessibilityAuditTests: XCTestCase {
     @discardableResult private func audit(
         _ app: XCUIApplication, at step: String, file: StaticString = #filePath, line: UInt = #line
     ) -> Bool {
+        // The screen as the audit sees it, kept in the result: a clip on no element shows there.
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = step
+        shot.lifetime = .keepAlways
+        add(shot)
         do {
             // Contrast is left out: its lines vary run to run on Liquid Glass and on the wall's
             // photo, and TokenContrastTests proves every text token pair at 4.5:1 or more.
@@ -144,7 +151,7 @@ final class AccessibilityAuditTests: XCTestCase {
                     return true
                 }
                 let id = issue.element?.identifier ?? ""
-                let element = id.isEmpty ? "« \(issue.element?.label ?? "?") » at \(issue.element.map { "\($0.frame)" } ?? "no frame")" : id
+                let element = issue.element.map { id.isEmpty ? "« \($0.label) » at \($0.frame)" : id } ?? "no element"
                 let message = "\(step): \(Self.name(issue.auditType)) on \(element): \(issue.compactDescription) (\(issue.detailedDescription))"
                 XCTFail(message, file: file, line: line)
                 return true
@@ -209,7 +216,10 @@ final class AccessibilityAuditTests: XCTestCase {
         var lowest: Control?
         func walk(_ node: XCUIElementSnapshot) {
             if [.tabBar, .navigationBar, .keyboard].contains(node.elementType) { return }
-            if Self.controls.contains(node.elementType), node.frame.width > 0, node.frame.height > 0,
+            // A control with neither name nor identifier is a list's bare cell, often the screen
+            // beneath a sheet: nothing to reach, and no query could find it again.
+            if Self.controls.contains(node.elementType), !(node.identifier.isEmpty && node.label.isEmpty),
+                node.frame.width > 0, node.frame.height > 0,
                 node.frame.minY < screen.maxY, node.frame.maxY > screen.minY,
                 node.frame.maxY > (lowest?.frame.maxY ?? -.infinity)
             {
@@ -227,6 +237,13 @@ final class AccessibilityAuditTests: XCTestCase {
     }
 
     // MARK: Screens
+
+    func testWelcomePassesTheAudit() {
+        eachConfiguration("welcome") { app, place in
+            XCTAssertTrue(element(app, "welcome-local").waitForExistence(timeout: 10), "the first screen shows")
+            check(app, "first screen", at: place)
+        }
+    }
 
     func testSignInPassesTheAudit() {
         eachConfiguration("signedOut") { app, place in
@@ -338,10 +355,10 @@ final class AccessibilityAuditTests: XCTestCase {
             check(app, "Réglages", at: place)
             let unit = element(app, "reglages-weight-unit")
             // At AX5 the list is many screens long, and the check above left it at its end.
-            XCTAssertTrue(app.swipeDownUntil(unit, swipes: 24), "Unités is reached")
+            XCTAssertTrue(app.swipeUntilClear(unit, up: false), "Unités is reached")
             audit(app, at: place.named("Unités"))
             let theme = element(app, "reglages-theme")
-            XCTAssertTrue(app.swipeDownUntil(theme, swipes: 24), "the theme row is reached")
+            XCTAssertTrue(app.swipeUntilClear(theme, up: false), "the theme row is reached")
             theme.tap()
             let system = app.buttons["Système"].firstMatch
             XCTAssertTrue(system.waitForExistence(timeout: 3), "the Thème menu opens")
@@ -360,6 +377,21 @@ final class AccessibilityAuditTests: XCTestCase {
             cancel.tap()
             XCTAssertTrue(alert.waitForNonExistence(timeout: 3), "the dialog closes")
             XCTAssertTrue(signOut.exists, "cancelling keeps the account signed in")
+        }
+    }
+
+    /// « Signaler un problème »'s sheet, its mail offered, audited in each configuration.
+    func testReportSheetPassesTheAudit() {
+        eachConfiguration("fresh") { app, place in
+            app.openReglages()
+            let row = app.buttons["reglages-report"]
+            XCTAssertTrue(app.swipeUntilClear(row, up: true), "the report row is reached")
+            row.tap()
+            // The title is there from the start; at AX5 it fills the screen and the rows sit below
+            // it, where a list does not build them until it scrolls.
+            XCTAssertTrue(element(app, "sheet-title").waitForExistence(timeout: 10), "the sheet opens")
+            XCTAssertTrue(app.swipeUpUntil(app.buttons["report-mail"], swipes: 12), "the sheet reads its mail")
+            check(app, "Signaler un problème", at: place)
         }
     }
 

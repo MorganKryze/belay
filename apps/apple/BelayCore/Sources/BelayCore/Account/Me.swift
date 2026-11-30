@@ -6,11 +6,25 @@ public struct Me: Sendable, Equatable, Decodable {
   public let displayName: String
   /// Whether the instance serves exercise loops; an instance that does not say serves none.
   public let media: Bool
+  /// The consent the instance holds for this person, nil before they gave one.
+  public let consent: Consent?
+  /// The version of the notice the instance asks consent to now; nil from an instance without one.
+  public let consentVersion: Int?
 
-  public init(id: String, displayName: String, media: Bool = false) {
+  /// A consent as the instance recorded it: the notice's version and when.
+  public struct Consent: Sendable, Equatable, Decodable {
+    public let version: Int
+    public let at: String
+  }
+
+  public init(
+    id: String, displayName: String, media: Bool = false, consent: Consent? = nil, consentVersion: Int? = nil
+  ) {
     self.id = id
     self.displayName = displayName
     self.media = media
+    self.consent = consent
+    self.consentVersion = consentVersion
   }
 
   public init(from decoder: any Decoder) throws {
@@ -18,9 +32,11 @@ public struct Me: Sendable, Equatable, Decodable {
     id = try c.decode(String.self, forKey: .id)
     displayName = try c.decode(String.self, forKey: .displayName)
     media = try c.decodeIfPresent(Bool.self, forKey: .media) ?? false
+    consent = try? c.decodeIfPresent(Consent.self, forKey: .consent)
+    consentVersion = try? c.decodeIfPresent(Int.self, forKey: .consentVersion)
   }
 
-  private enum CodingKeys: String, CodingKey { case id, displayName, media }
+  private enum CodingKeys: String, CodingKey { case id, displayName, media, consent, consentVersion }
 }
 
 /// A server call made with the session: the token as a bearer, no cookie.
@@ -32,7 +48,8 @@ func request(_ path: String, token: String, at instance: Instance) -> URLRequest
 }
 
 /// The person `token` signs in, read from the instance. Only a 401 or a 403 says the token is
-/// refused (`failed`); any other answer, a server error or a captive portal's page, says the
+/// refused (`failed`), and a 410 that its account was deleted; a missing consent is never a 403
+/// here, so it never drops the token. Any other answer, a server error or a captive portal's page, says the
 /// instance was not reached (`unavailable`), so the token is kept for the next try.
 public func me(token: String, at instance: Instance, using client: HTTPClient) async -> Result<Me, SignInFailure> {
   let data: Data
@@ -43,6 +60,7 @@ public func me(token: String, at instance: Instance, using client: HTTPClient) a
     return .failure(.unavailable)
   }
   if response.statusCode == 401 || response.statusCode == 403 { return .failure(.failed) }
+  if response.statusCode == 410, errorCode(data) == "account_deleted" { return .failure(.accountDeleted) }
   guard response.statusCode == 200, let me = try? JSONDecoder().decode(Me.self, from: data) else {
     return .failure(.unavailable)
   }

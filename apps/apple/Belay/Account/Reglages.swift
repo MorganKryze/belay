@@ -19,6 +19,9 @@ struct ReglagesView: View {
     @State private var refused: HealthSwitch?
     /// The server's refusals, read again at each sync that records one.
     @State private var refusals: [RejectedEntry] = []
+    /// « Signaler un problème »'s sheet, presented from the list: a row's own `.sheet` does not
+    /// present when the list has not built that row, as at the largest text sizes.
+    @State private var reporting = false
 
     private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "settings")
 
@@ -61,10 +64,17 @@ struct ReglagesView: View {
                 }
                 .listRowBackground(Color.surface)
             }
-            AccountSection(account: account, pending: pending)
+            ReportProblemSection(asking: $reporting)
+            // Local mode sends nothing: no sign-out, no count of what waits; its own Compte instead.
+            if account.isLocal {
+                LocalAccountSection(account: account)
+            } else {
+                AccountSection(account: account, pending: pending)
+            }
         }
         .belayList()
         .background { Wall() }
+        .sheet(isPresented: $reporting) { ReportSheet(account: account) }
         .navigationTitle("Réglages")
         .largeTitleOnly()
         .onAppear(perform: readHealth)

@@ -170,6 +170,18 @@ private func scratch() -> URL {
     #expect(loops.kept("ds:0042") == nil)
   }
 
+  /// A deleted account's loops go while another person's on the same instance stay.
+  @Test func oneAccountsLoopsGoAndTheOthersStay() async throws {
+    let folder = scratch()
+    let ana = Loops(folder: folder, userId: "ana", origin: instance.origin, client: LoopServer())
+    let bo = Loops(folder: folder, userId: "bo", origin: instance.origin, client: LoopServer())
+    _ = try #require(await ana.fetch("ds:0042", token: token, at: instance, media: true))
+    _ = try #require(await bo.fetch("ds:0042", token: token, at: instance, media: true))
+    Loops.remove(userId: "ana", origin: instance.origin, in: folder)
+    #expect(ana.kept("ds:0042") == nil)
+    #expect(bo.kept("ds:0042") != nil)
+  }
+
   /// Another person signing in on the same instance never sees the loops the first one looked at.
   @Test func twoAccountsOnOneInstanceDoNotShare() async throws {
     let folder = scratch()

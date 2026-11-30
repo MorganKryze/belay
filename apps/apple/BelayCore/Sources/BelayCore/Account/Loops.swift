@@ -102,6 +102,11 @@ public struct Loops: Sendable {
     inFlight.cancelAll()
   }
 
+  /// The loops of `userId` on `origin` alone, as a deleted account leaves another person's.
+  public static func remove(userId: String, origin: URL, in folder: URL) {
+    removeAll(in: AccountStore.fileURL(userId: userId, origin: origin, in: folder).deletingPathExtension())
+  }
+
   /// Sign-out's: every kept loop, of every account, goes.
   public static func removeAll(in folder: URL) {
     guard FileManager.default.fileExists(atPath: folder.path) else { return }

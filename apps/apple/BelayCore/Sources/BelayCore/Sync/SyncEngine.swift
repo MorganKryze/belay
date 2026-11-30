@@ -12,6 +12,7 @@ public actor SyncEngine {
   private let store: AccountStore
   private let transport: SyncTransport
   private let probe: VersionProbe?
+  private let consent: (any ConsentPoster)?
   private let debounce: Duration
   private let onLanded: @Sendable () async -> Void
 
@@ -39,10 +40,13 @@ public actor SyncEngine {
   /// `onLanded` runs after each run that reached the server and the end of its rows, with the
   /// queue empty: what is stored then is current. Without a probe the instance is taken as
   /// speaking this build's version, which only a test stands for: the app always passes one.
+  /// `consent` sends the consent kept on the phone before each run, until the server holds it.
   public init(
     userId: String, store: AccountStore, transport: SyncTransport, probe: VersionProbe?,
+    consent: (any ConsentPoster)? = nil,
     debounce: Duration = .seconds(1), onLanded: @escaping @Sendable () async -> Void
   ) {
+    self.consent = consent
     self.userId = userId
     self.store = store
     self.transport = transport
@@ -160,6 +164,17 @@ public actor SyncEngine {
     case .instanceAhead: return set(.instanceAhead)
     case .instanceBehind: return set(.instanceBehind)
     case .same, nil: break
+    }
+    // A failed send is tried again here, at the next run; the sync then goes out and the server
+    // holds the queue if the consent is still missing.
+    if let consent {
+      let posted = await consent.post()
+      if stopped { return }
+      switch posted {
+      case .accountDeleted: return set(.accountDeleted)
+      case .outdated: return set(.consentRequired)
+      case .recorded, .nothingKept, .failed: break
+      }
     }
     do {
       var complete = false

@@ -17,6 +17,7 @@ struct DisplayRows: View {
     @AppStorage(DevicePrefs.fieldSources.key) private var fieldSources = DevicePrefs.fieldSources.initial
     @Bindable private var units = WeightUnitChoice.shared
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Group {
@@ -130,26 +131,17 @@ struct DisplayRows: View {
         .accessibilityIdentifier("reglages-language")
     }
 
-    /// « Poids » with kg | lb in the row; VoiceOver says each unit as a word.
+    /// « Poids » with kg | lb in the row; VoiceOver says each unit as a word. A segmented control
+    /// keeps its text size: at the accessibility sizes the row pushes a list of the choices.
     private var weightUnitRow: some View {
-        HStack(spacing: 5) {
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 5))
+        return layout {
             RowName(title: "Poids", symbol: "scalemass").accessibilityHidden(true)
-            Spacer(minLength: 12)
-            Picker(selection: $units.unit) {
-                ForEach(WeightUnit.allCases, id: \.self) { unit in
-                    Text(verbatim: unit.rawValue).accessibilityLabel(unitWord(unit)).tag(unit)
-                }
-            } label: {
-                Text("Poids", tableName: "Reglages")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            // Each half a full 44 pt target, as wide as the prototype draws the control.
-            .controlSize(.large)
-            .frame(width: 112)
-            .accessibilityLabel(Text("Poids", tableName: "Reglages"))
-            .sensoryFeedback(.selection, trigger: units.unit)
+            if !type.isAccessibilitySize { Spacer(minLength: 12) }
+            WeightUnitPicker(units: units, word: unitWord)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 52)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reglages-weight-unit")
@@ -278,5 +270,39 @@ private struct MenuRow<Options: View>: View {
         .frame(minHeight: 52)
         .accessibilityLabel(Text(verbatim: "\(String(localized: String.LocalizationValue(title), table: "Reglages")), \(value)"))
         .accessibilityIdentifier(id)
+    }
+}
+
+/// kg | lb as a segmented control, or as a list of the choices at the accessibility sizes.
+private struct WeightUnitPicker: View {
+    @Bindable var units: WeightUnitChoice
+    let word: (WeightUnit) -> Text
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        if type.isAccessibilitySize {
+            // A list of the choices one push away: its row wraps at every size, where the system's
+            // menu button keeps its text size.
+            picker.pickerStyle(.navigationLink)
+        } else {
+            picker
+                .pickerStyle(.segmented)
+                // Each half a full 44 pt target, as wide as the prototype draws the control.
+                .controlSize(.large)
+                .frame(width: 112)
+        }
+    }
+
+    private var picker: some View {
+        Picker(selection: $units.unit) {
+            ForEach(WeightUnit.allCases, id: \.self) { unit in
+                Text(verbatim: unit.rawValue).accessibilityLabel(word(unit)).tag(unit)
+            }
+        } label: {
+            Text("Poids", tableName: "Reglages")
+        }
+        .labelsHidden()
+        .accessibilityLabel(Text("Poids", tableName: "Reglages"))
+        .sensoryFeedback(.selection, trigger: units.unit)
     }
 }

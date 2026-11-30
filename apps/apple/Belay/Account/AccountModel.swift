@@ -16,6 +16,12 @@ enum StoredInstance {
     static let key = "belay.instance"
 }
 
+/// Where the local account's id is kept: the app's defaults, which a backup of the phone holds,
+/// never the Keychain's this-device-only items, so a restored phone opens the same local store.
+enum StoredLocal {
+    static let key = "belay.local"
+}
+
 /// Signs in to an instance, keeps the session across launches and ends it.
 @MainActor @Observable
 final class AccountModel {
@@ -23,6 +29,25 @@ final class AccountModel {
         case signedOut(SignInFailure?)
         case signingIn
         case signedIn(Account)
+        /// Kept on this phone alone: its own store, no sync, no request to any host.
+        case local(LocalAccount)
+    }
+
+    /// The notice an instance asks consent to, before the step it leads to.
+    struct ConsentAsk: Equatable {
+        enum Next: Equatable {
+            /// The first sign-in at the address just checked.
+            case signIn
+            /// « Se reconnecter » after the token was refused.
+            case reconnect
+            /// An account signed in before consent was asked, which the instance now holds back.
+            case record
+        }
+
+        let instance: Instance
+        /// Nil when the instance did not serve it: the screen offers a retry.
+        let notice: Notice?
+        let next: Next
     }
 
     private(set) var state: State = .signedOut(nil) {
@@ -43,10 +68,28 @@ final class AccountModel {
     private(set) var media: Bool
     /// The loops of the open store's account; nil while none is open.
     private(set) var loops: Loops?
+    /// The notice shown now, over the sign-in or the app; nil while none is.
+    private(set) var consentAsk: ConsentAsk?
+    /// « J'accepte » or « Réessayer » is under way: the screen shows it working.
+    private(set) var accepting = false
+    /// The notice is being read after the address: the sign-in screen shows it working.
+    private(set) var readingNotice = false
+    /// « Refuser » met an open séance: signing out waits for it to end.
+    var sessionBlocksRefusal = false
+    /// The instance said the account was deleted, from another device or the web, and this phone
+    /// erased its copy: the first screen says so once.
+    var deletedElsewhere = false
+    /// « Supprimer mon compte » is waiting for the instance: the screen shows it working.
+    private(set) var deleting = false
 
     /// Whom the open store and its sync were opened for. Another person, instance or token closes
     /// both first, so one account's queue never goes out under another's token.
     private var openedFor: Account?
+    /// The local account the open store belongs to; nil while none is.
+    private var openedLocal: LocalAccount?
+    /// An account was erased in this launch, the local one or a deleted one: no session kept from
+    /// before is handed to the watch until the phone signs in or starts local mode again.
+    private var erasedLocal = false
     private var engine: SyncEngine?
     private var following: Task<Void, Never>?
     /// A sign-in again is under way: a second tap waits for its sheet.
@@ -57,6 +100,8 @@ final class AccountModel {
     private let path = NWPathMonitor()
 
     private let session: StoredSession
+    /// The consents tapped on this phone, kept until each instance records them.
+    private let consent: ConsentKeeper
     private let http: HTTPClient
     private let sheet: SignInSheet
     private let defaults: UserDefaults
@@ -80,6 +125,7 @@ final class AccountModel {
         health: any HealthWriting = HealthKitWriter(), watch: any WatchPublishing = NoWatch()
     ) {
         session = StoredSession(store: secrets, defaults: defaults)
+        consent = ConsentKeeper(defaults: defaults)
         self.http = http
         self.sheet = sheet
         self.defaults = defaults
@@ -89,8 +135,26 @@ final class AccountModel {
         self.health = health
         healthRuns = HealthRuns(writer: health)
         self.watch = watch
-        if let instance = storedInstance, let token = session.token(origin: instance.origin.absoluteString),
-           let userId = session.userId {
+        // An erase cut short after its marking ends here, before any store opens. Only marked files
+        // go: an id that does not read, as before the first unlock, never removes a store.
+        AccountStore.removeMarkedForErase(in: storeFolder)
+        // A deleted account whose files were not marked yet: tried again before any store opens.
+        // A kill between the record and the session's drop: that session names a deleted account,
+        // so it goes rather than open. Read before the erase below forgets the record.
+        if let instance = storedInstance, let userId = session.userId,
+           DeletedAccountErase.isPending(userId: userId, origin: instance.origin, defaults: defaults) {
+            forget()
+            defaults.removeObject(forKey: StoredInstance.key)
+            consent.forget(at: instance)
+            Loops.removeAll(in: loopsFolder)
+        }
+        DeletedAccountErase.finish(in: storeFolder, defaults: defaults)
+        // A local account wins over a server session kept from before it: that session is never
+        // opened nor handed to the watch.
+        if let id = defaults.string(forKey: StoredLocal.key), !id.isEmpty {
+            state = .local(LocalAccount(id: id))
+        } else if let instance = storedInstance, let token = session.token(origin: instance.origin.absoluteString),
+                  let userId = session.userId {
             state = .signedIn(Account(userId: userId, instance: instance, token: token))
             displayName = session.displayName
         }
@@ -109,23 +173,81 @@ final class AccountModel {
 
     /// The tools' memory of the account whose store is open, beside that store; nil while none is.
     var toolMemory: URL? {
-        openedFor.map { ToolMemoryFile.url(userId: $0.userId, origin: $0.instance.origin, in: storeFolder) }
+        if let openedLocal { return ToolMemoryFile.localURL(id: openedLocal.id, in: storeFolder) }
+        return openedFor.map { ToolMemoryFile.url(userId: $0.userId, origin: $0.instance.origin, in: storeFolder) }
     }
 
     /// The store and its sync are open exactly while signed in. Signing out closes them and keeps
     /// the file, queue included, for that account's next sign-in. Every change of state passes
     /// here, so the watch is told of each one.
     private func followState() {
+        if case .signedIn = state { erasedLocal = false }
         tellWatch()
-        guard case .signedIn(let account) = state else { return closeStore() }
-        if openedFor != account { closeStore() }
+        switch state {
+        case .signedIn(let account):
+            if openedFor != account { closeStore() }
+        case .local(let local):
+            if openedLocal != local { closeStore() }
+        case .signedOut, .signingIn:
+            return closeStore()
+        }
         if store == nil { openStore() }
+    }
+
+    /// Whether the app's screens open: signed in, or in local mode.
+    var opensTheApp: Bool {
+        switch state {
+        case .signedIn, .local: true
+        case .signedOut, .signingIn: false
+        }
+    }
+
+    /// Whether the phone is in local mode.
+    var isLocal: Bool {
+        if case .local = state { true } else { false }
+    }
+
+    /// « Utilisation locale » chosen on the first screen: a new local account, its id kept so the
+    /// next launch opens the same store.
+    func startLocal() {
+        guard case .signedOut = state else { return }
+        let local = LocalAccount.make(now: Date())
+        erasedLocal = false
+        // A server session kept from before, say a sign-in that met its instance unreachable, goes:
+        // an erase of the local account and a relaunch must never sign back into it.
+        forget()
+        defaults.removeObject(forKey: StoredInstance.key)
+        defaults.set(local.id, forKey: StoredLocal.key)
+        state = .local(local)
+    }
+
+    /// « Effacer les données de cet appareil »: the local store with its side files, the tools'
+    /// memory and the local id go, then the first screen shows. What an instance keeps stays, and
+    /// so does what Belay wrote into Santé. The watch is handed no session until the next sign-in.
+    func eraseLocal() {
+        guard case .local(let local) = state else { return }
+        erasedLocal = true
+        // Closes the store first: an open connection would write its side files back.
+        state = .signedOut(nil)
+        // Marked before the id goes, so a launch only ever sweeps what an erase marked; a kill
+        // after the marking is finished by the next launch's sweep.
+        do {
+            try AccountStore.markLocalForErase(id: local.id, in: storeFolder)
+        } catch {
+            // The id stays: the next launch opens what was not marked rather than lose it unseen.
+            Self.log.error("local files not marked: \(AccountStore.logLabel(error), privacy: .public)")
+            return
+        }
+        defaults.removeObject(forKey: StoredLocal.key)
+        AccountStore.removeMarkedForErase(in: storeFolder)
     }
 
     /// Opens the signed-in account's store and syncs it; on failure the app says so and offers to
     /// try again.
     func openStore() {
-        guard case .signedIn(let account) = state, store == nil else { return }
+        guard store == nil else { return }
+        if case .local(let local) = state { return openLocal(local) }
+        guard case .signedIn(let account) = state else { return }
         let store: AccountStore
         do {
             store = try AccountStore.open(userId: account.userId, origin: account.instance.origin, in: storeFolder)
@@ -141,15 +263,38 @@ final class AccountModel {
             transport: HTTPTransport(instance: account.instance, token: account.token, client: http),
             // The same cookieless client, asked without the token: the version is public.
             probe: HTTPVersionProbe(instance: account.instance, client: http),
+            consent: ConsentSender(
+                keeper: consent, userId: account.userId, token: account.token, instance: account.instance, client: http),
             onLanded: { [weak self] in await self?.landed(store) })
         self.engine = engine
         following = Task { [weak self] in
             for await status in engine.statuses() {
                 guard let self else { return }
+                // A 410 on the sync: the account was deleted elsewhere, so its copy here goes.
+                if status == .accountDeleted { return eraseDeleted(account, elsewhere: true) }
                 syncStatus = status.noticed(after: syncStatus)
             }
         }
         Task { await engine.sync() }
+    }
+
+    /// The local account's store, with no sync: nothing is sent, so its queue is never drained.
+    private func openLocal(_ local: LocalAccount) {
+        do {
+            store = try AccountStore.openLocal(id: local.id, in: storeFolder)
+        } catch {
+            Self.log.error("local store not opened: \(AccountStore.logLabel(error), privacy: .public)")
+            return
+        }
+        openedLocal = local
+        settleLocal()
+    }
+
+    /// What a landed sync does for a signed-in store, done in local mode at the launch and at each
+    /// return to the front, since no sync ever lands there.
+    private func settleLocal() {
+        guard isLocal, let store else { return }
+        settle(store)
     }
 
     private func closeStore() {
@@ -160,6 +305,7 @@ final class AccountModel {
         following = nil
         store = nil
         openedFor = nil
+        openedLocal = nil
         // A fetch still out for the account closing writes nothing.
         loops?.close()
         loops = nil
@@ -187,6 +333,7 @@ final class AccountModel {
     /// Back in front: the instance may have been updated meanwhile, so a run asks its version
     /// first, once for this return. A run going may be past its check: one more follows it.
     func returned() {
+        settleLocal()
         recheck()
         guard let engine else { return }
         // One task, so the check is owed before the run it asks for reads it.
@@ -213,6 +360,9 @@ final class AccountModel {
         Task {
             defer { rechecking = false }
             let answer = await me(token: account.token, at: account.instance, using: http)
+            if case .failure(.accountDeleted) = answer, case .signedIn(account) = state {
+                return eraseDeleted(account, elsewhere: true)
+            }
             guard case .success(let named) = answer, named.id == account.userId, case .signedIn(account) = state
             else { return }
             remember(named)
@@ -223,6 +373,11 @@ final class AccountModel {
     private func landed(_ store: AccountStore) {
         // A sync of the store just closed lands nowhere: its account is gone from this screen.
         guard store === self.store else { return }
+        settle(store)
+    }
+
+    /// Sessions left open elsewhere closed, then Health's import, on what the store holds now.
+    private func settle(_ store: AccountStore) {
         do {
             if try store.closeForgotten(now: Date()) { didWrite() }
         } catch {
@@ -239,8 +394,17 @@ final class AccountModel {
 
     /// `imports` after a landed sync only.
     private func triggerHealth(imports: Bool) {
-        guard let store, case .signedIn(let account) = state else { return }
-        healthRuns.trigger(store: store, owner: ownerOf(account.userId), imports: imports)
+        guard let store, let owner = ownerId else { return }
+        healthRuns.trigger(store: store, owner: ownerOf(owner), imports: imports)
+    }
+
+    /// Whose records the open store holds: the signed-in person's id or the local account's.
+    private var ownerId: String? {
+        switch state {
+        case .signedIn(let account): account.userId
+        case .local(let local): local.id
+        case .signedOut, .signingIn: nil
+        }
     }
 
     /// The Santé switch turned on: iOS is asked now, never at launch, and the switch stays on only
@@ -339,11 +503,23 @@ final class AccountModel {
         }
     }
 
+    /// The banner's action after a 403 `consent_required`: the notice, over whatever screen is open.
+    /// Nothing is blocked meanwhile; the queue waits on the phone.
+    func openConsent() async {
+        guard case .signedIn(let account) = state, consentAsk == nil else { return }
+        await askConsent(at: account.instance, then: .record)
+    }
+
+    func reconnect() async {
+        guard case .signedIn(let account) = state, !reconnecting, consentAsk == nil else { return }
+        await askConsent(at: account.instance, then: .reconnect)
+    }
+
     /// The token was refused: the sheet opens on the same instance while the store stays open, so
     /// the person keeps logging. The account changes only once the instance names the new token's
     /// owner, and the refused token is then ended on the instance; a sheet closed or a sign-in that
     /// fails leaves all of it as it was, the notice still offering to try again.
-    func reconnect() async {
+    private func renew() async {
         guard case .signedIn(let account) = state, !reconnecting else { return }
         reconnecting = true
         defer { reconnecting = false }
@@ -380,7 +556,9 @@ final class AccountModel {
     /// The answer to the watch's request: the kept session, from the same store the app signs in
     /// with, or signed out.
     func watchReply() -> [String: String] {
-        Handover.reply(session: session, origin: storedInstance?.origin.absoluteString)
+        if case .local(let local) = state { return local.handoverReply }
+        if erasedLocal { return ["v": Handover.version, "state": "signedOut"] }
+        return Handover.reply(session: session, origin: storedInstance?.origin.absoluteString)
     }
 
     /// Whether a paired watch has Belay on it, so signing out here signs it out too.
@@ -389,6 +567,24 @@ final class AccountModel {
     /// The instance last signed in to.
     private var storedInstance: Instance? {
         defaults.string(forKey: StoredInstance.key).flatMap { Instance(storedOrigin: $0) }
+    }
+
+    /// The instance's full privacy page, opened from Réglages › Compte; nil with no instance kept.
+    var privacyPage: URL? { storedInstance?.origin.appending(path: "privacy") }
+
+    /// Where a report by mail can go, read when « Signaler un problème » opens: the instance's
+    /// notice, or in local mode the support address this build carries. Nil when the notice was
+    /// not read.
+    func reportSource() async -> Report.Source? {
+        if isLocal {
+            var built = Bundle.main.object(forInfoDictionaryKey: "BelaySupportAddress") as? String
+            #if DEBUG
+                built = UserDefaults.standard.string(forKey: "BelaySupportAddress") ?? built
+            #endif
+            return .local(built: built)
+        }
+        guard let instance = storedInstance, let notice = await Instance.notice(at: instance, using: http) else { return nil }
+        return .instance(notice.privacy)
     }
 
     /// The address to show in the field: the last instance, without its https://.
@@ -422,16 +618,96 @@ final class AccountModel {
             state = .signedOut(nil)
             return
         }
+        // Every sign-in passes the notice first, a tap kept from before included: a kept tap only
+        // serves the post that follows the sign-in it was given for.
+        state = .signedOut(nil)
+        readingNotice = true
+        await askConsent(at: instance, then: .signIn)
+        readingNotice = false
+    }
+
+    /// The notice `instance` serves, shown before `next`. The phone may have moved on while it was
+    /// read, to local mode or another account: then nothing is shown.
+    private func askConsent(at instance: Instance, then next: ConsentAsk.Next) async {
+        let notice = await Instance.notice(at: instance, using: http)
+        switch (next, state) {
+        case (.signIn, .signedOut): break
+        case (.reconnect, .signedIn(let account)), (.record, .signedIn(let account)):
+            guard account.instance == instance else { return }
+        default: return
+        }
+        consentAsk = ConsentAsk(instance: instance, notice: notice, next: next)
+    }
+
+    /// The notice closed with nothing decided: « Annuler » after an unreadable notice, or the sheet
+    /// pulled down. Nothing is forgotten and no one is signed out.
+    func dismissConsent() {
+        guard !accepting else { return }
+        consentAsk = nil
+    }
+
+    /// « J'accepte »: the tap is kept for the instance, then the step goes on; the screen stays,
+    /// working, until it has.
+    func acceptConsent() async {
+        guard let ask = consentAsk, let notice = ask.notice, !accepting else { return }
+        accepting = true
+        consent.accept(notice, at: ask.instance, on: Date())
+        await go(ask.next, at: ask.instance)
+        accepting = false
+        if consentAsk == ask { consentAsk = nil }
+    }
+
+    /// « Refuser »: back to the address, any earlier tap for this instance forgotten, nothing sent.
+    /// An account signed in from before is signed out on this phone, its data kept here and on the
+    /// instance.
+    func refuseConsent() async {
+        // An account being deleted keeps the sheet open, as an open séance does.
+        guard let ask = consentAsk, !accepting, !deleting else { return }
+        if ask.next == .record, (try? store?.activeSession()) != nil {
+            sessionBlocksRefusal = true
+            return
+        }
+        consentAsk = nil
+        consent.forget(at: ask.instance)
+        if ask.next == .record { await signOut() }
+    }
+
+    /// The instance did not serve its notice: asked again.
+    func retryConsent() async {
+        guard let ask = consentAsk, ask.notice == nil, !accepting else { return }
+        accepting = true
+        consentAsk = nil
+        await askConsent(at: ask.instance, then: ask.next)
+        accepting = false
+    }
+
+    private func go(_ next: ConsentAsk.Next, at instance: Instance) async {
+        switch next {
+        case .signIn: await authorize(at: instance)
+        case .reconnect: await renew()
+        // The engine sends the kept tap before its run, then the queue goes.
+        case .record: if let engine { await engine.sync() }
+        }
+    }
+
+    /// The instance's sign-in in the system's sheet, once its notice is accepted.
+    private func authorize(at instance: Instance) async {
+        guard case .signedOut = state else { return }
+        state = .signingIn
         let token: String
         switch await SignInFlow.authorize(at: instance, using: http, open: openSheet) {
         case .success(let earned): token = earned
-        case .failure(let failure): return fail(failure)
+        case .failure(let failure):
+            // The tap was for this sign-in: the next try asks again.
+            consent.forget(at: instance)
+            return fail(failure)
         }
         do {
             try session.keep(origin: instance.origin.absoluteString, token: token)
         } catch {
             Self.log.error("token not kept: \(String(describing: error), privacy: .public)")
             await logout(token: token, at: instance, using: http)
+            consent.forget(at: instance)
             return fail(.failed)
         }
         defaults.set(instance.origin.absoluteString, forKey: StoredInstance.key)
@@ -441,6 +717,8 @@ final class AccountModel {
     /// What the watch is told depends on the kept session as well as the state: a session the
     /// instance names only now becomes one the watch can be handed.
     private func tellWatch() {
+        // A session kept from before local mode is never handed: the watch is told there is none.
+        if isLocal || erasedLocal { return watch.publish(["v": Handover.version]) }
         watch.publish(Handover.state(session: session, origin: storedInstance?.origin.absoluteString))
     }
 
@@ -458,10 +736,13 @@ final class AccountModel {
             remember(me)
             state = .signedIn(Account(userId: me.id, instance: instance, token: token))
         case .failure(.unavailable):
-            // The token stays: the next try, or the next launch, may reach the instance.
+            // The token stays: the next try, or the next launch, may reach the instance. The tap
+            // does not: that try asks again.
+            consent.forget(at: instance)
             fail(.unavailable)
         case .failure(let failure):
             forget()
+            consent.forget(at: instance)
             // The account the token was for is dropped, so the loops it looked at go as at sign-out.
             Loops.removeAll(in: loopsFolder)
             await logout(token: token, at: instance, using: http)
@@ -471,8 +752,10 @@ final class AccountModel {
 
     /// Signed out at once; the server is told after, and a failure there changes nothing here.
     func signOut() async {
-        guard case .signedIn(let account) = state else { return }
+        // A deletion under way ends the session itself.
+        guard case .signedIn(let account) = state, !deleting else { return }
         forget()
+        consent.forget(at: account.instance)
         // What the tools remember is health data kept for this account only: it goes with it.
         ToolMemoryFile.remove(userId: account.userId, origin: account.instance.origin, in: storeFolder)
         // The loops seen tell which exercises this person looked at: they go too, and a fetch still
@@ -481,6 +764,84 @@ final class AccountModel {
         Loops.removeAll(in: loopsFolder)
         state = .signedOut(nil)
         await logout(token: account.token, at: account.instance, using: http)
+    }
+
+    /// Whether a séance is open: deleting the account waits for it to end, as a sign-out does.
+    var hasOpenSession: Bool { (try? store?.activeSession()) != nil }
+
+    /// How « Supprimer mon compte » ended.
+    enum Deletion {
+        case deleted, failed, sessionOpen
+        /// The instance answered for another account than the signed-in one.
+        case wrongAccount
+    }
+
+    /// « Supprimer mon compte »: the instance deletes the account, then this phone erases its copy
+    /// and opens the first screen. A failure, or no answer, erases nothing.
+    func deleteAccount() async -> Deletion {
+        guard case .signedIn(let account) = state, !deleting else { return .failed }
+        if hasOpenSession { return .sessionOpen }
+        deleting = true
+        defer { deleting = false }
+        let answer = await BelayCore.deleteAccount(
+            userId: account.userId, token: account.token, at: account.instance, using: http, recordingIn: DeletionRecord(defaults: defaults))
+        if answer == .wrongAccount { return .wrongAccount }
+        guard answer == .deleted else { return .failed }
+        // The account captured at the tap, whatever the screen shows now: its files are its own.
+        eraseDeleted(account, elsewhere: false)
+        return .deleted
+    }
+
+    /// Everything of a deleted account on this phone goes: its store with its side files and the
+    /// tools' memory, the loops, the token, its id and address, and the consent kept for its
+    /// instance; what Belay wrote into Santé stays. The watch is told of no session from the start.
+    /// The account is recorded as to erase before any id goes, and stays recorded until its files
+    /// are marked: a kill, or a mark that fails, is finished by a later launch.
+    private func eraseDeleted(_ account: Account, elsewhere: Bool) {
+        let instance = account.instance
+        DeletedAccountErase.begin(userId: account.userId, origin: instance.origin, defaults: defaults)
+        // The phone moved on meanwhile, to a sign-out or another account: only this account's own
+        // files go, and nothing of the session or the screen now in place.
+        switch DeletedAccountErase.scope(deleted: Self.holder(account), current: inPlace(for: account).map(Self.holder)) {
+        case .whole: break
+        case .filesOnly: return eraseFiles(of: account)
+        case .later: return
+        }
+        erasedLocal = true
+        // Closes the store first: an open connection would write its side files back.
+        state = .signedOut(nil)
+        if !DeletedAccountErase.finish(in: storeFolder, defaults: defaults) {
+            Self.log.error("deleted account's files not marked: tried again at the next launch")
+        }
+        // The token goes all the same: it names an account that no longer exists.
+        forget()
+        defaults.removeObject(forKey: StoredInstance.key)
+        consent.forget(at: instance)
+        Loops.removeAll(in: loopsFolder)
+        tellWatch()
+        deletedElsewhere = elsewhere
+    }
+
+    /// The files and loops of `account`, recorded as deleted, while the phone has moved on to a
+    /// sign-out or another person.
+    private func eraseFiles(of account: Account) {
+        if !DeletedAccountErase.finish(in: storeFolder, defaults: defaults) {
+            Self.log.error("deleted account's files not marked: tried again at the next launch")
+        }
+        Loops.remove(userId: account.userId, origin: account.instance.origin, in: loopsFolder)
+    }
+
+    /// The account in place when `deleted`'s erase runs: itself while still signed in, else the
+    /// one whose store is open, else the one signed in.
+    private func inPlace(for deleted: Account) -> Account? {
+        if case .signedIn(deleted) = state { return deleted }
+        if let openedFor { return openedFor }
+        if case .signedIn(let other) = state { return other }
+        return nil
+    }
+
+    private static func holder(_ account: Account) -> DeletedAccountErase.Holder {
+        .init(userId: account.userId, instance: account.instance, token: account.token)
     }
 
     /// Drops the token and the id; the instance stays, so the field shows it at the next sign-in.

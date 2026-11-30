@@ -46,7 +46,7 @@ struct BelayApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if case .signedIn = account.state {
+                if account.opensTheApp {
                     if let store = account.store {
                         // Another account's store is another shell: nothing of the last one stays.
                         RootView(store: store, account: account).id(ObjectIdentifier(store))
@@ -54,13 +54,19 @@ struct BelayApp: App {
                         StoreProblemView(account: account)
                     }
                 } else {
-                    SignInView(account: account)
+                    WelcomeView(account: account)
                 }
             }
             #if DEBUG
                 .overlay(alignment: .topLeading) {
+                    if Fixture.isOn {
+                        Fixture.NetworkProbe()
+                        Fixture.HealthReadsProbe()
+                        Fixture.LocalFilesProbe()
+                    }
                     if Fixture.isOn, let store = account.store {
                         Fixture.QueueProbe(store: store)
+                        Fixture.ActiveSessionProbe(store: store)
                         Fixture.LoopProbe()
                         Fixture.SummaryProbe(store: store)
                         Fixture.ActiveProbe(store: store)
@@ -79,6 +85,16 @@ struct BelayApp: App {
                 .environment(\.contrastIncreased, Fixture.contrastIncreased)
             #endif
             .task { await account.finishSignIn() }
+            // An account already in the app whose instance asks consent, from the banner's action: a
+            // sheet over whatever screen is open. Pulled down, it decides nothing.
+            .sheet(isPresented: Binding(
+                get: { account.opensTheApp && account.consentAsk != nil },
+                set: { shown in if !shown { account.dismissConsent() } }
+            )) {
+                if let ask = account.consentAsk {
+                    NavigationStack { ConsentView(account: account, ask: ask) }
+                }
+            }
             .task { await Self.eraseOldWebData() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
