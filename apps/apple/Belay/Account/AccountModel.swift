@@ -204,7 +204,8 @@ final class AccountModel {
                 let kept = StoredSession(store: secrets, defaults: defaults)
                 kept.remember(userId: userId, displayName: kept.displayName ?? "", media: kept.media)
             },
-            forgetLocal: { defaults.removeObject(forKey: localKey) })
+            // Only while it is still this store's: a local account started meanwhile keeps its id.
+            forgetLocal: { if defaults.string(forKey: localKey) == local.id { defaults.removeObject(forKey: localKey) } })
         resuming = Task.detached { [weak self] in
             let result = await attach.resume(localId: local.id, finish: finish)
             guard result == .done else { return }
@@ -295,35 +296,29 @@ final class AccountModel {
     func eraseLocal() {
         guard case .local(let local) = state else { return }
         erasedLocal = true
-        // Closes the store first: an open connection would write its side files back.
+        // The one instance the screens share is closed, not just dropped: an open connection
+        // would write its side files back under the old name.
+        store?.close()
         state = .signedOut(nil)
         // An export file left by a share sheet still up goes with the rest.
         ExportFolder(holder: local.id).sweep()
-        // An attach going on holds this store: it is cancelled and ended first, and the erase
-        // takes its turn among the attach's steps, so nothing of it still holds a store.
+        // Marked and the id dropped before any await: a kill right after « Effacer » never opens
+        // this store again. Nothing marked: the id stays, and the next launch opens the store.
+        guard LocalErase.begin(id: local.id, in: storeFolder, defaults: defaults, key: StoredLocal.key) else {
+            Self.log.error("local files not marked")
+            return
+        }
+        // An attach going on held this store: it is cancelled and ended first, then the erase
+        // takes its turn among the attach's steps for the mark and the marked files.
         let resumed = resuming
         resuming = nil
         resumed?.cancel()
-        let (folder, localKey, log) = (storeFolder, StoredLocal.key, Self.log)
+        let folder = storeFolder
         // UserDefaults is documented thread-safe.
         nonisolated(unsafe) let defaults = defaults
         Task {
             await resumed?.value
-            // An attach under way sent this store: its mark goes with it, and the store its
-            // preview pulled.
-            await AttachMarks(defaults: defaults).clear(in: folder) {
-                // Marked before the id goes, so a launch only ever sweeps what an erase marked; a
-                // kill after the marking is finished by the next launch's sweep.
-                do {
-                    try AccountStore.markLocalForErase(id: local.id, in: folder)
-                } catch {
-                    // The id stays: the next launch opens what was not marked rather than lose it.
-                    log.error("local files not marked: \(AccountStore.logLabel(error), privacy: .public)")
-                    return
-                }
-                defaults.removeObject(forKey: localKey)
-                AccountStore.removeMarkedForErase(in: folder)
-            }
+            await LocalErase.end(in: folder, defaults: defaults)
         }
     }
 

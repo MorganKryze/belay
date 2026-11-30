@@ -923,6 +923,59 @@ extension AttachTests {
 
   /// The account's weigh-in for a day this phone already wrote into Santé under the local
   /// account's tag: Santé ends with one weigh-in for that day, under the account's tag.
+  var localPath: String { AccountStore.localFileURL(id: "local", in: folder).path }
+
+  /// « Effacer »'s first part runs before any await: a kill right after it never reopens the store.
+  @Test func theLocalEraseMarksTheFilesAndDropsTheIdBeforeItWaits() throws {
+    defaults.set("local", forKey: "belay.local")
+    #expect(LocalErase.begin(id: "local", in: folder, defaults: defaults, key: "belay.local"))
+    #expect(!localExists)
+    #expect(FileManager.default.fileExists(
+      atPath: folder.appendingPathComponent("erasing.belay.local@local.sqlite").path))
+    #expect(defaults.string(forKey: "belay.local") == nil)
+  }
+
+  @Test func theDelayedEraseKeepsALocalIdStartedMeanwhile() async throws {
+    defaults.set("local", forKey: "belay.local")
+    await AttachGate.shared.enter()
+    #expect(LocalErase.begin(id: "local", in: folder, defaults: defaults, key: "belay.local"))
+    let folder = folder
+    // UserDefaults is documented thread-safe.
+    nonisolated(unsafe) let defaults = defaults
+    let ended = Task { await LocalErase.end(in: folder, defaults: defaults) }
+    defaults.set("next", forKey: "belay.local")
+    await AttachGate.shared.leave()
+    await ended.value
+    #expect(defaults.string(forKey: "belay.local") == "next")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).allSatisfy { !$0.hasPrefix("erasing.") })
+  }
+
+  /// The store renamed, its side file not: the erase counts as done, and nothing of it is left
+  /// where a launch would open it again.
+  @Test func anEraseCutAfterItsFirstRenameLeavesNoFileAtTheStoresPlace() throws {
+    try Data("wal".utf8).write(to: URL(fileURLWithPath: localPath + "-wal"))
+    let blocked = folder.appendingPathComponent("erasing.belay.local@local.sqlite-wal")
+    try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+    try Data().write(to: blocked.appendingPathComponent("held"))
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: blocked.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: blocked.path) }
+    defaults.set("local", forKey: "belay.local")
+
+    #expect(LocalErase.begin(id: "local", in: folder, defaults: defaults, key: "belay.local"))
+    #expect(!FileManager.default.fileExists(atPath: localPath))
+    #expect(!FileManager.default.fileExists(atPath: localPath + "-wal"))
+    #expect(defaults.string(forKey: "belay.local") == nil)
+  }
+
+  @Test func anEraseThatMarksNothingKeepsTheId() throws {
+    defaults.set("local", forKey: "belay.local")
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+    #expect(!LocalErase.begin(id: "local", in: folder, defaults: defaults, key: "belay.local"))
+    #expect(defaults.string(forKey: "belay.local") == "local")
+    #expect(localExists)
+  }
+
   @Test func aWeighInMovedWithTheHealthStateStaysOneInSante() async throws {
     let day = toISODate(Fixture.t0, timeZone: .gmt)
     let now = Fixture.t0.addingTimeInterval(86_400)

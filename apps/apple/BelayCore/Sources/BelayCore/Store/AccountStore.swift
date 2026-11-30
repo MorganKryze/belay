@@ -100,6 +100,19 @@ public final class AccountStore: Sendable {
     try markForErase(store: localFileURL(id: id, in: folder), tools: ToolMemoryFile.localURL(id: id, in: folder), in: folder)
   }
 
+  /// `markLocalForErase`, where a rename failing after the store's own (the first) still counts
+  /// as erased: what is left under the old names is removed, so no store opens there again.
+  /// Throws only when nothing was marked, and then everything stays.
+  static func markLocalErased(id: String, in folder: URL) throws {
+    do {
+      try markLocalForErase(id: id, in: folder)
+    } catch {
+      guard !FileManager.default.fileExists(atPath: localFileURL(id: id, in: folder).path) else { throw error }
+      try? removeLocal(id: id, in: folder)
+      try? FileManager.default.removeItem(at: ToolMemoryFile.localURL(id: id, in: folder))
+    }
+  }
+
   /// Renames `store`, its side files and `tools` to `erasing.<name>` in `folder`, as
   /// `markLocalForErase` says.
   static func markForErase(store: URL, tools: URL, in folder: URL) throws {

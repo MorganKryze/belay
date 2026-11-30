@@ -101,7 +101,7 @@ public struct AttachMarks: @unchecked Sendable {
 
   /// The local erase's: no attach outlives the store it sends. The store the mark pulled goes
   /// too, unless it holds something of its own.
-  public func clear(in folder: URL) {
+  func clear(in folder: URL) {
     if let mark = read(in: folder) { drop(mark, in: folder) }
     defaults.removeObject(forKey: Self.key)
   }
@@ -160,7 +160,7 @@ public struct AttachMarks: @unchecked Sendable {
 
   /// The local erase's, in turn with the attach's steps: a step under way ends first, so no
   /// mark is written after this and no store it holds is still open.
-  public func clear(in folder: URL, after erase: @Sendable () async -> Void) async {
+  func clear(in folder: URL, after erase: @Sendable () async -> Void) async {
     await AttachGate.shared.enter()
     await erase()
     clear(in: folder)
@@ -572,7 +572,7 @@ public struct Attach: Sendable {
     // Offline after this, the app opens the account, not the first screen; a local id still
     // kept wins at a launch, so this comes first.
     finish.adopt(userId)
-    try AccountStore.markLocalForErase(id: localId, in: folder)
+    try AccountStore.markLocalErased(id: localId, in: folder)
     finish.forgetLocal()
     AccountStore.removeMarkedForErase(in: folder)
     return .erased
@@ -706,6 +706,28 @@ extension AccountStore {
     let path = fileURL(userId: userId, origin: origin, in: folder).path
     for suffix in ["", "-wal", "-shm"] where FileManager.default.fileExists(atPath: path + suffix) {
       try FileManager.default.removeItem(atPath: path + suffix)
+    }
+  }
+}
+
+/// « Effacer les données de cet appareil » in local mode, in two parts.
+public enum LocalErase {
+  /// The part that runs before any await, once the store's connections are closed: every file of
+  /// the local store `id` marked, then the id dropped from `defaults` under `key` while it is
+  /// still `id`, so a kill right after never opens the store again and a local account started
+  /// meanwhile keeps its id. False when nothing could be marked: the id stays, and the next launch
+  /// opens what was not marked rather than lose it.
+  public static func begin(id: String, in folder: URL, defaults: UserDefaults, key: String) -> Bool {
+    do { try AccountStore.markLocalErased(id: id, in: folder) } catch { return false }
+    if defaults.string(forKey: key) == id { defaults.removeObject(forKey: key) }
+    return true
+  }
+
+  /// The rest, in turn with the attach's steps: an attach's mark and the store its preview
+  /// pulled, then the marked files.
+  public static func end(in folder: URL, defaults: UserDefaults) async {
+    await AttachMarks(defaults: defaults).clear(in: folder) {
+      AccountStore.removeMarkedForErase(in: folder)
     }
   }
 }
