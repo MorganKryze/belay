@@ -229,6 +229,8 @@ final class AccountModel {
         erasedLocal = true
         // Closes the store first: an open connection would write its side files back.
         state = .signedOut(nil)
+        // An export file left by a share sheet still up goes with the rest.
+        ExportFolder().sweep()
         // Marked before the id goes, so a launch only ever sweeps what an erase marked; a kill
         // after the marking is finished by the next launch's sweep.
         do {
@@ -831,6 +833,8 @@ final class AccountModel {
     /// are marked: a kill, or a mark that fails, is finished by a later launch.
     private func eraseDeleted(_ account: Account, elsewhere: Bool) {
         let instance = account.instance
+        // An export file left by a share sheet still up goes with the account's data.
+        ExportFolder().sweep()
         DeletedAccountErase.begin(userId: account.userId, origin: instance.origin, defaults: defaults)
         // The phone moved on meanwhile, to a sign-out or another account: only this account's own
         // files go, and nothing of the session or the screen now in place.

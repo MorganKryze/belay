@@ -31,11 +31,9 @@ struct ExportView: View {
     @State private var freshness: ExportFreshness?
     @State private var syncing = false
     @State private var sharing: SharedFile?
-    @State private var outcome: Outcome?
+    @State private var outcome: ExportOutcome?
 
     private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "export")
-
-    enum Outcome { case done, cancelled, failed }
 
     var body: some View {
         List {
@@ -85,14 +83,16 @@ struct ExportView: View {
             .accessibilityIdentifier("export-share")
         }
         // A sheet swiped away may not reach the share sheet's own handler: still no export.
-        .sheet(item: $sharing, onDismiss: { if outcome == nil { outcome = .cancelled } }) { file in
+        // The file goes once the sheet is done, whatever came of it: it holds health data.
+        .sheet(item: $sharing, onDismiss: {
+            ExportFolder().sweep()
+            if outcome == nil { outcome = .cancelled }
+        }) { file in
             ShareSheet(url: file.url) { completed, error in
                 if let error {
                     Self.log.error("export not shared: \(error.localizedDescription, privacy: .public)")
-                    outcome = .failed
-                } else {
-                    outcome = completed ? .done : .cancelled
                 }
+                outcome = ExportFolder().finish(file.url, completed: completed, error: error)
                 sharing = nil
             }
             .ignoresSafeArea()
@@ -145,7 +145,7 @@ struct ExportView: View {
         }
     }
 
-    private func result(_ outcome: Outcome) -> some View {
+    private func result(_ outcome: ExportOutcome) -> some View {
         Group {
             switch outcome {
             case .done: Text("Fichier exporté.", tableName: "Reglages")
@@ -172,12 +172,7 @@ struct ExportView: View {
         outcome = nil
         do {
             guard let built = try account.buildExport() else { return outcome = .failed }
-            let folder = FileManager.default.temporaryDirectory.appending(path: "export", directoryHint: .isDirectory)
-            try? FileManager.default.removeItem(at: folder)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appending(path: built.name)
-            try built.data.write(to: url, options: .completeFileProtection)
-            sharing = SharedFile(url: url)
+            sharing = SharedFile(url: try ExportFolder().write(built))
         } catch {
             Self.log.error("export not built: \(AccountStore.logLabel(error), privacy: .public)")
             outcome = .failed
