@@ -6,12 +6,18 @@ public enum ExportOutcome: Sendable, Equatable {
 }
 
 /// Where the export's file waits for the share sheet. It holds health data: it is removed once
-/// the sheet is done, whatever came of it, and swept when this phone's data is erased.
+/// the sheet is done, whatever came of it. Each account's file waits in its own folder, so an
+/// erase sweeps that account's alone; with no holder, the folder is every account's, swept at
+/// launch for a file a killed share sheet left behind.
 public struct ExportFolder: Sendable {
   public let root: URL
 
-  public init(root: URL = FileManager.default.temporaryDirectory.appending(path: "export", directoryHint: .isDirectory)) {
-    self.root = root
+  /// `holder`: the account's user id, or the local store's id.
+  public init(
+    holder: String? = nil,
+    root: URL = FileManager.default.temporaryDirectory.appending(path: "export", directoryHint: .isDirectory)
+  ) {
+    self.root = holder.map { root.appending(path: $0, directoryHint: .isDirectory) } ?? root
   }
 
   /// The file under its plain name, alone in the folder.

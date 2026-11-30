@@ -17,6 +17,8 @@ struct BelayApp: App {
     init() {
         DisplayType.register()
         DisplayType.styleBars()
+        // A share sheet killed with the app left its file behind: it holds health data.
+        ExportFolder().sweep()
         let account = Self.launchAccount()
         _account = State(initialValue: account)
         // Set before any intent runs: iOS runs the lock screen's buttons in this process.

@@ -85,14 +85,14 @@ struct ExportView: View {
         // A sheet swiped away may not reach the share sheet's own handler: still no export.
         // The file goes once the sheet is done, whatever came of it: it holds health data.
         .sheet(item: $sharing, onDismiss: {
-            ExportFolder().sweep()
+            account.exportFolder.sweep()
             if outcome == nil { outcome = .cancelled }
         }) { file in
             ShareSheet(url: file.url) { completed, error in
                 if let error {
                     Self.log.error("export not shared: \(error.localizedDescription, privacy: .public)")
                 }
-                outcome = ExportFolder().finish(file.url, completed: completed, error: error)
+                outcome = account.exportFolder.finish(file.url, completed: completed, error: error)
                 sharing = nil
             }
             .ignoresSafeArea()
@@ -181,7 +181,7 @@ struct ExportView: View {
         outcome = nil
         do {
             guard let built = try account.buildExport() else { return outcome = .failed }
-            sharing = SharedFile(url: try ExportFolder().write(built))
+            sharing = SharedFile(url: try account.exportFolder.write(built))
         } catch {
             Self.log.error("export not built: \(AccountStore.logLabel(error), privacy: .public)")
             outcome = .failed
