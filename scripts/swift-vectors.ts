@@ -479,7 +479,7 @@ const climbing = (over: Fields = {}) => ({
   cardioType: null,
   climbStyle: "boulder",
   climbRuns: 12,
-  climbGrade: null,
+  climbGrade: "6a",
   climbColor: null,
   at: AT,
   ...over,

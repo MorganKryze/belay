@@ -1895,7 +1895,7 @@
     {
       "name": "activity: a climb as the phone writes it",
       "valid": true,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: a climb with nothing but its time",
@@ -1909,8 +1909,8 @@
     },
     {
       "name": "activity: grade and colour together",
-      "valid": true,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":\"blue\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "valid": false,
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":\"blue\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: grade off the list",
@@ -1935,57 +1935,57 @@
     {
       "name": "activity: unknown style",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"ice\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"ice\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: runs -1",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":-1,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":-1,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: runs 0",
       "valid": true,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":0,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":0,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: runs 200",
       "valid": true,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":200,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":200,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: runs 201",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":201,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":201,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: minutes 0",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":0,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":0,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: minutes 5",
       "valid": true,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":5,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":5,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: minutes 7",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":7,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":7,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: minutes 480",
       "valid": true,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":480,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":480,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: minutes 485",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":485,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":485,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: minutes not whole",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":7.5,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":7.5,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: a run",
@@ -2015,32 +2015,32 @@
     {
       "name": "activity: a climb with a cardio type",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":\"run\",\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":\"run\",\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: unknown type",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"yoga\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"yoga\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: id in upper case",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019A5A3C-7B2E-7D41-9C3F-2B8E4D6A1F08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019A5A3C-7B2E-7D41-9C3F-2B8E4D6A1F08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: dated tomorrow",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-07\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-07\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: dated at the floor",
       "valid": true,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"1900-01-01\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"1900-01-01\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity: dated the day before the floor",
       "valid": false,
-      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"1899-12-31\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      "json": "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"1899-12-31\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "activity removed: true",
@@ -3182,11 +3182,11 @@
       "stored": {},
       "now": "2026-11-06T09:30:00.123Z",
       "changes": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:29:00.123Z\"}",
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:29:00.123Z\"}",
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
       ],
       "kept": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
       ]
     },
     {
@@ -3194,7 +3194,7 @@
       "stored": {},
       "now": "2026-11-06T09:30:00.123Z",
       "changes": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}",
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}",
         "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":120,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6b\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
       ],
       "kept": [
@@ -3232,7 +3232,7 @@
       },
       "now": "2026-11-06T09:30:00.123Z",
       "changes": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
       ],
       "kept": []
     },
@@ -3243,10 +3243,10 @@
       },
       "now": "2026-11-06T09:30:00.123Z",
       "changes": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
       ],
       "kept": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
       ]
     },
     {
@@ -3254,10 +3254,10 @@
       "stored": {},
       "now": "2026-11-06T09:30:00.123Z",
       "changes": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T10:30:00.123Z\"}"
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T10:30:00.123Z\"}"
       ],
       "kept": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
       ]
     },
     {
@@ -3267,11 +3267,11 @@
       },
       "now": "2026-11-06T09:30:00.123Z",
       "changes": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:28:00.123Z\"}",
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:28:00.123Z\"}",
         "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":120,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6b\",\"climbColor\":null,\"at\":\"2026-11-06T09:27:00.123Z\"}"
       ],
       "kept": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:28:00.123Z\"}"
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:28:00.123Z\"}"
       ]
     },
     {
@@ -3281,7 +3281,7 @@
       },
       "now": "2026-11-06T09:30:00.123Z",
       "changes": [
-        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":null,\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}",
+        "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"fields\",\"date\":\"2026-11-06\",\"type\":\"climbing\",\"durationMin\":90,\"cardioType\":null,\"climbStyle\":\"boulder\",\"climbRuns\":12,\"climbGrade\":\"6a\",\"climbColor\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}",
         "{\"kind\":\"activity\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"removed\",\"value\":true,\"at\":\"2026-11-06T09:30:00.123Z\"}"
       ],
       "kept": [
@@ -3920,7 +3920,7 @@
           "cardioType": null,
           "climbStyle": "boulder",
           "climbRuns": 12,
-          "climbGrade": null,
+          "climbGrade": "6a",
           "climbColor": null
         },
         "result": true
@@ -3956,10 +3956,10 @@
           "cardioType": null,
           "climbStyle": "boulder",
           "climbRuns": 12,
-          "climbGrade": null,
+          "climbGrade": "6a",
           "climbColor": "white"
         },
-        "result": true
+        "result": false
       },
       {
         "fields": {
@@ -4004,7 +4004,7 @@
           "cardioType": null,
           "climbStyle": "boulder",
           "climbRuns": 201,
-          "climbGrade": null,
+          "climbGrade": "6a",
           "climbColor": null
         },
         "result": false
@@ -4016,7 +4016,7 @@
           "cardioType": null,
           "climbStyle": "boulder",
           "climbRuns": 12,
-          "climbGrade": null,
+          "climbGrade": "6a",
           "climbColor": null
         },
         "result": false
@@ -4028,7 +4028,7 @@
           "cardioType": "bike",
           "climbStyle": "boulder",
           "climbRuns": 12,
-          "climbGrade": null,
+          "climbGrade": "6a",
           "climbColor": null
         },
         "result": false
@@ -4052,10 +4052,10 @@
           "cardioType": "swim",
           "climbStyle": null,
           "climbRuns": null,
-          "climbGrade": null,
+          "climbGrade": "6a",
           "climbColor": null
         },
-        "result": true
+        "result": false
       },
       {
         "fields": {
@@ -4076,7 +4076,7 @@
           "cardioType": null,
           "climbStyle": "boulder",
           "climbRuns": 12,
-          "climbGrade": null,
+          "climbGrade": "6a",
           "climbColor": null
         },
         "result": false
