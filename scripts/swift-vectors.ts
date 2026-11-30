@@ -5367,11 +5367,17 @@ function exportVectors() {
         `the export vector ${name} is no valid file: ${JSON.stringify(readExportFile(JSON.stringify(file), "UTC", new Date(T(50))))}`,
       );
   // The changes each file gives through the web's own `changesFromRows`. `ahead` holds times
-  // later than the file (taken back to it) and a creatine renamed past the word (its kind kept).
+  // later than the file (taken back to it), a creatine renamed past the word (its kind kept)
+  // and a plan slot with a key of a later version.
+  // A plan slot of a later version keeps its unknown key, as the web keeps it.
+  const later = full.rows.workouts.map((w, i) =>
+    i === 0 ? { ...w, plan: w.plan.map((s, j) => (j === 0 ? { ...s, extra: 1 } : s)) } : w,
+  );
   const ahead: ExportFile = {
     ...full,
     rows: {
       ...full.rows,
+      workouts: later,
       weights: [{ date: "2026-11-19", weightKg: 80.4, at: T(55) }],
       supplements: [
         {
@@ -5472,6 +5478,7 @@ function exportVectors() {
     "an effort's session id in capitals": withRows({
       efforts: [{ workoutId: workout!.id.toUpperCase(), floor: 3 }],
     }),
+    "a plan slot with a key of a later version": withRows({ workouts: later }),
     "a session started at no time": withRows({ workouts: [{ ...workout, startedAt: "garbage" }] }),
   };
   const reads = Object.entries(texts).map(([name, text]) => {

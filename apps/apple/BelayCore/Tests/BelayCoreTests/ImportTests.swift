@@ -202,4 +202,22 @@ private func file(_ name: String) throws -> ExportFile {
     #expect(try store.effort(workoutId: given.workoutId)?.floor == nil)
     #expect(imported.efforts == 0)
   }
+
+  @Test func aPlanSlotKeepsAKeyOfALaterVersion() throws {
+    let file = try file("ahead")
+    _ = try store.importFile(file)
+    let id = file.rows.workouts[0].id
+    let held = try #require(try rows().workouts.first { $0.id == id })
+    let plan = String(decoding: try JSONEncoder().encode(held.plan), as: UTF8.self)
+    #expect(plan.contains(#""extra":1"#))
+    let start = try #require(
+      try store.outbox(limit: nil).first {
+        if case .workout(let w) = $0.change, w.id == id, case .start = w.edit {
+          true
+        } else {
+          false
+        }
+      })
+    #expect(String(decoding: start.bytes, as: UTF8.self).contains(#""extra":1"#))
+  }
 }

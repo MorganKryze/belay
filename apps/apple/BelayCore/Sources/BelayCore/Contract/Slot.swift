@@ -61,6 +61,15 @@ public struct Slot: Codable, Sendable, Hashable {
   public var added: Bool?
   /// Left out for this session, or put back (false).
   public var skipped: Bool?
+  /// The keys a later version added, kept as written so they travel on as the web keeps them.
+  /// Not one of the slot's values: two slots are equal on what this version reads.
+  var extra = Extra()
+
+  struct Extra: Sendable, Hashable {
+    var keys: [String: JSONValue] = [:]
+    static func == (_: Self, _: Self) -> Bool { true }
+    func hash(into _: inout Hasher) {}
+  }
 
   public init(
     exerciseId: String, sets: Int, repRange: [Int], rirTarget: [Int], restSec: Int,
@@ -102,6 +111,10 @@ public struct Slot: Codable, Sendable, Hashable {
     rule = try c.decodeUnlessAbsent(SlotRule.self, forKey: .rule)
     added = try c.decodeUnlessAbsent(Bool.self, forKey: .added)
     skipped = try c.decodeUnlessAbsent(Bool.self, forKey: .skipped)
+    let all = try decoder.container(keyedBy: AnyKey.self)
+    for key in all.allKeys where CodingKeys(stringValue: key.stringValue) == nil {
+      extra.keys[key.stringValue] = try all.decode(JSONValue.self, forKey: key)
+    }
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -118,7 +131,18 @@ public struct Slot: Codable, Sendable, Hashable {
     try c.encodeIfPresent(rule, forKey: .rule)
     try c.encodeIfPresent(added, forKey: .added)
     try c.encodeIfPresent(skipped, forKey: .skipped)
+    var all = encoder.container(keyedBy: AnyKey.self)
+    for (key, value) in extra.keys { try all.encode(value, forKey: AnyKey(key)) }
   }
+}
+
+/// Any key of a JSON object, for the keys a type does not name.
+struct AnyKey: CodingKey {
+  var stringValue: String
+  var intValue: Int? { nil }
+  init(_ string: String) { stringValue = string }
+  init?(stringValue: String) { self.stringValue = stringValue }
+  init?(intValue: Int) { nil }
 }
 
 extension KeyedDecodingContainer {
