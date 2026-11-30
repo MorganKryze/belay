@@ -5462,6 +5462,16 @@ function exportVectors() {
     "an active program of no id, never written": withRows({
       activeProgram: { programId: "x", at: null },
     }),
+    "an effort of a fractional floor": withRows({
+      efforts: [{ workoutId: workout!.id, floor: 3.5 }],
+    }),
+    "a source id in capitals": raw({
+      ...full,
+      source: { kind: "local", id: id(10).toUpperCase() },
+    }),
+    "an effort's session id in capitals": withRows({
+      efforts: [{ workoutId: workout!.id.toUpperCase(), floor: 3 }],
+    }),
     "a session started at no time": withRows({ workouts: [{ ...workout, startedAt: "garbage" }] }),
   };
   const reads = Object.entries(texts).map(([name, text]) => {

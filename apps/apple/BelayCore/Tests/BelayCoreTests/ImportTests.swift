@@ -169,4 +169,18 @@ private func file(_ name: String) throws -> ExportFile {
     _ = try? store.importFile(file)
     #expect(try rows().weights.map(\.weightKg) == [79])
   }
+
+  @Test func anEffortNamingItsSessionInCapitalsFillsIt() throws {
+    var file = try file("full")
+    let given = try #require(file.rows.efforts?.first { $0.floor != nil })
+    file.rows.efforts = [.init(workoutId: given.workoutId.uppercased(), floor: given.floor)]
+    let data = try JSONEncoder().encode(file)
+    guard case .file(let read) = ExportFile.read(data, timeZone: paris, now: now) else {
+      Issue.record("refused")
+      return
+    }
+    file = read
+    _ = try store.importFile(file)
+    #expect(try store.effort(workoutId: given.workoutId)?.floor == given.floor)
+  }
 }

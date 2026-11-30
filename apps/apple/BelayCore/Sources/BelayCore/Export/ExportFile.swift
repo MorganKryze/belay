@@ -22,11 +22,14 @@ public struct ExportFile: Codable, Sendable, Equatable {
       let c = try decoder.container(keyedBy: CodingKeys.self)
       switch try c.decode(String.self, forKey: .kind) {
       case "instance":
+        // An id is read in either case, as the web reads it, and held in lower case, as written here.
         self = .instance(
-          origin: try c.decode(String.self, forKey: .origin), account: try c.decode(String.self, forKey: .account))
-      case "local": self = .local(id: try c.decode(String.self, forKey: .id))
+          origin: try c.decode(String.self, forKey: .origin),
+          account: try c.decode(String.self, forKey: .account).lowercased())
+      case "local": self = .local(id: try c.decode(String.self, forKey: .id).lowercased())
       case let kind:
-        throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "source \(kind)")
+        throw DecodingError.dataCorruptedError(
+          forKey: .kind, in: c, debugDescription: "source \(kind)")
       }
     }
 
@@ -47,7 +50,23 @@ public struct ExportFile: Codable, Sendable, Equatable {
   /// The effort felt on a session, kept by this phone only: no write time of its own.
   public struct Effort: Codable, Sendable, Equatable {
     public var workoutId: String
+    /// Nil: none given, or a number no floor is (a fraction), which fills nothing.
     public var floor: Int?
+
+    public init(workoutId: String, floor: Int?) {
+      self.workoutId = workoutId
+      self.floor = floor
+    }
+
+    private enum CodingKeys: String, CodingKey { case workoutId, floor }
+
+    // Any number reads, as the web reads it; the session's id is held in lower case.
+    public init(from decoder: any Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      workoutId = try c.decode(String.self, forKey: .workoutId).lowercased()
+      let number = try c.decodeNullable(Double.self, forKey: .floor)
+      floor = number.flatMap { $0 == $0.rounded() && abs($0) < 1e9 ? Int($0) : nil }
+    }
 
     public func encode(to encoder: any Encoder) throws {
       var c = encoder.container(keyedBy: CodingKeys.self)
@@ -100,7 +119,8 @@ public struct ExportFile: Codable, Sendable, Equatable {
       try c.encode(programs.map { try Self.withNulls($0) }, forKey: .programs)
       try c.encode(programSessions.map { try Self.withNulls($0) }, forKey: .programSessions)
       try c.encode(programSlots.map { try Self.withNulls($0) }, forKey: .programSlots)
-      try c.encode((try activeProgram.map { try Self.withNulls($0) } ?? .null), forKey: .activeProgram)
+      try c.encode(
+        (try activeProgram.map { try Self.withNulls($0) } ?? .null), forKey: .activeProgram)
       try c.encode((try target.map { try Self.withNulls($0) } ?? .null), forKey: .target)
       try c.encode((try profile.map { try Self.withNulls($0) } ?? .null), forKey: .profile)
       try c.encodeIfPresent(efforts, forKey: .efforts)
@@ -129,7 +149,9 @@ public struct ExportFile: Codable, Sendable, Equatable {
   public var lastSync: String?
   public var rows: Rows
 
-  private enum CodingKeys: String, CodingKey { case format, version, exportedAt, app, source, lastSync, rows }
+  private enum CodingKeys: String, CodingKey {
+    case format, version, exportedAt, app, source, lastSync, rows
+  }
 
   public func encode(to encoder: any Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
@@ -152,7 +174,8 @@ public struct ExportFile: Codable, Sendable, Equatable {
   /// « Belay — tes données — 26 nov. 2026.json »: what the file holds and when, in the app's
   /// language, the date as the app writes it. The extension lets the share sheet and the import
   /// know the file.
-  public static func name(at date: Date, language: String, timeZone: TimeZone = .current) -> String {
+  public static func name(at date: Date, language: String, timeZone: TimeZone = .current) -> String
+  {
     let french = language == "fr"
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: french ? "fr_FR" : "en_GB")

@@ -204,14 +204,15 @@ extension ExportFile {
     default: return false
     }
     switch (source["kind"], source["origin"], source["account"], source["id"]) {
-    case (.string("instance"), .string?, .string(let account)?, _): return isId(account)
-    case (.string("local"), _, _, .string(let id)?): return isId(id)
+    case (.string("instance"), .string?, .string(let account)?, _): return isSchemaId(account)
+    case (.string("local"), _, _, .string(let id)?): return isSchemaId(id)
     default: return false
     }
   }
 
   private static func isEffort(_ value: JSONValue) -> Bool {
-    guard case .object(let o) = value, case .string(let id)? = o["workoutId"], isId(id) else {
+    guard case .object(let o) = value, case .string(let id)? = o["workoutId"], isSchemaId(id)
+    else {
       return false
     }
     switch o["floor"] {
