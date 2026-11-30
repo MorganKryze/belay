@@ -578,6 +578,30 @@ describe("after an attach from local mode", () => {
     expect(daysHeld(held)).toEqual([`${ownerOf("user-a")}-${D}`]);
   });
 
+  it("a moved day the local store had already removed is not written back under the account", async () => {
+    const held = recordingHealth();
+    const local = await openAccountDb(LOCAL_ID);
+    await local.put(
+      "meta",
+      { [weighingKey(D)]: { state: "removed", version: 1 } },
+      "health.written",
+    );
+    await db.put(
+      "meta",
+      { ...HEALTH_ON, on: true, turnedOnAt: new Date(2026, 0, 5).getTime(), history: "no" },
+      "health.settings",
+    );
+    await db.put("weights", { date: D, weightKg: 79, at: "2026-10-01T06:00:00.000Z" });
+    await moveHealthState(local, db, LOCAL_ID);
+    local.close();
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    r.request();
+    await ran(changed, 2);
+    expect(daysHeld(held)).toEqual([]);
+  });
+
   it("a removal Health keeps refusing gives the day back to the account's plan after a few runs", async () => {
     const held = recordingHealth();
     await attached(held, 82);

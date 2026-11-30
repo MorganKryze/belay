@@ -115,7 +115,9 @@ export function createHealthRunner(
           // so the plan writes it whatever the account's turn-on, and compares no value.
           const own = weighingKey(m.date);
           next = Object.fromEntries(Object.entries(next).filter(([key]) => key !== m.key));
-          if (!next[own]) next[own] = { state: "removed", version: kept.version };
+          // Only a sample Health held is handed back; a day already removed is simply dropped.
+          if (kept.state === "weighing" && !next[own])
+            next[own] = { state: "removed", version: kept.version };
         });
         return next;
       });
