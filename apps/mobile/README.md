@@ -168,7 +168,7 @@ in Réglages later sends them to an instance you sign in to.
 
 **Réglages › Données › Exporter mes données** builds one file of your data
 from the phone, offline and in local mode too. The app opens Android's own
-save picker on a plain name, « Belay — tes données — <date> », and you choose
+save picker on a plain name with the date, and you choose
 where it goes. The file counts as saved only once Android has written it: a
 closed picker says no file was saved, and a failed write says so. Importing
 the file back works in any Belay app, on any instance.
