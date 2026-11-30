@@ -242,6 +242,8 @@ final class AccountModel {
         }
         defaults.removeObject(forKey: StoredLocal.key)
         AccountStore.removeMarkedForErase(in: storeFolder)
+        // An attach under way sent this store: it goes with it, and the store its preview pulled.
+        AttachMarks(defaults: defaults).clear(in: storeFolder)
     }
 
     /// Opens the signed-in account's store and syncs it; on failure the app says so and offers to

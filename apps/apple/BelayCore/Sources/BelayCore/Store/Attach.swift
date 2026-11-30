@@ -49,9 +49,12 @@ public struct AttachMark: Codable, Sendable, Equatable {
   /// The run that wrote it: a run no longer named here writes nothing.
   public var run: String
   public var consent: AttachConsent?
-  /// The preview created the account's store, so a stop may delete it.
+  /// The preview created the account's store, so a stop may delete it. The finish writes it
+  /// false before it moves anything into that store, so no stop after can delete what it moved.
   public var pulled: Bool
   public var refused: [AttachRefusal]
+  /// The local store the run sends, by its id: a resume into any other store sends nothing.
+  public var local: String?
 }
 
 /// The mark in the phone's settings: neither a token nor health data.
@@ -67,6 +70,60 @@ public struct AttachMarks: @unchecked Sendable {
   public func read() -> AttachMark? {
     defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(AttachMark.self, from: $0) }
   }
+
+  /// The mark, or nil. One that no longer decodes is never ignored: it goes, and the store it
+  /// pulled with it, as far as what still reads of it names that store.
+  func read(in folder: URL) -> AttachMark? {
+    guard let data = defaults.data(forKey: Self.key) else { return nil }
+    if let mark = try? JSONDecoder().decode(AttachMark.self, from: data) { return mark }
+    struct Remains: Decodable {
+      var account: String?
+      var origin: String?
+      var pulled: Bool?
+    }
+    let remains = try? JSONDecoder().decode(Remains.self, from: data)
+    if let account = remains?.account, let origin = remains?.origin, remains?.pulled == true {
+      Self.dropPulled(account: account, origin: origin, in: folder)
+    }
+    defaults.removeObject(forKey: Self.key)
+    return nil
+  }
+
+  /// The local erase's: no attach outlives the store it sends. The store the mark pulled goes
+  /// too, unless it holds something of its own.
+  public func clear(in folder: URL) {
+    if let mark = read(in: folder) { drop(mark, in: folder) }
+    defaults.removeObject(forKey: Self.key)
+  }
+
+  /// The mark goes, and the store it pulled with it unless that store holds something of its own.
+  func drop(_ mark: AttachMark, in folder: URL) {
+    defer { clear(ifRun: mark.run) }
+    if mark.pulled { Self.dropPulled(account: mark.account, origin: mark.origin, in: folder) }
+  }
+
+  /// Removes `account`'s store on `origin` only when nothing in it is the phone's own: no queued
+  /// or refused change, no effort, no open séance, no Health row. A pulled store holds the
+  /// server's rows alone; anything else was written here and stays.
+  static func dropPulled(account: String, origin: String, in folder: URL) {
+    guard let origin = URL(string: origin), AccountStore.isInstance(origin) else { return }
+    let file = AccountStore.fileURL(userId: account, origin: origin, in: folder)
+    guard FileManager.default.fileExists(atPath: file.path) else { return }
+    let ownsNothing: Bool = {
+      guard let store = try? AccountStore.open(userId: account, origin: origin, in: folder) else {
+        return false
+      }
+      return (try? store.writer.read { db in
+        try ownTables.allSatisfy { try !Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM \($0))")! }
+      }) ?? false
+    }()
+    if ownsNothing { try? AccountStore.remove(userId: account, origin: origin, in: folder) }
+  }
+
+  /// What a store holds of the phone's own, never of the server's.
+  static let ownTables = [
+    "outbox", "rejected", "efforts", "activeSession", "healthSettings", "healthWritten", "stepsWritten",
+  ]
 
   func write(_ mark: AttachMark) {
     guard let data = try? JSONEncoder().encode(mark) else { return }
@@ -185,7 +242,7 @@ public struct Attach: Sendable {
   /// request. `pulled` is set only when that store was not on the phone. Another account's or
   /// instance's mark goes first, with the store it pulled. Nil once the pull reached the end.
   public func openPreview(userId: String) async -> AttachStop? {
-    var kept = marks.read()
+    var kept = marks.read(in: folder)
     if let other = kept, other.account != userId || other.origin != origin {
       drop(other)
       kept = nil
@@ -198,7 +255,7 @@ public struct Attach: Sendable {
         // A stop waiting for a resume stays one; a run a kill cut is a preview again.
         state: kept.map { [.offline, .failed, .refused].contains($0.state) ? $0.state : .preview } ?? .preview,
         run: kept?.run ?? UUIDv7.make(at: Date()), consent: kept?.consent,
-        pulled: kept?.pulled ?? !exists, refused: kept?.refused ?? []))
+        pulled: kept?.pulled ?? !exists, refused: kept?.refused ?? [], local: kept?.local))
     guard let account = try? store(userId) else { return .failed }
     return await pull(account, userId: userId, rounds: Self.maxRounds)
   }
@@ -221,8 +278,13 @@ public struct Attach: Sendable {
   /// « Envoyer »: the changes rebuilt from the local rows, sent in batches, then the account
   /// pulled. `consent` is the one the server recorded before the preview; a resume reads it from
   /// the mark. With none, nothing is sent.
-  public func run(local: AccountStore, userId: String, consent: AttachConsent?) async -> AttachResult {
-    await run(local: local, userId: userId, consent: consent, rounds: Self.maxRounds, continuing: nil)
+  /// `localId` names the local store, so a resume never sends another one.
+  public func run(local: AccountStore, localId: String, userId: String, consent: AttachConsent?) async
+    -> AttachResult
+  {
+    await run(
+      local: local, localId: localId, userId: userId, consent: consent, rounds: Self.maxRounds,
+      continuing: nil)
       ?? .stopped(.failed)
   }
 
@@ -231,8 +293,8 @@ public struct Attach: Sendable {
   /// the server recorded. Otherwise nothing is sent on its own: the mark and the store the preview
   /// pulled go, the session ends, and everything stays local. A refusal keeps its mark for the
   /// person's decision. Bounded in rounds; the app runs it beside the launch, never before it.
-  public func resume(local: AccountStore) async -> AttachResult? {
-    guard let mark = marks.read() else { return nil }
+  public func resume(local: AccountStore, localId: String) async -> AttachResult? {
+    guard let mark = marks.read(in: folder) else { return nil }
     // The session is this attach's only on its own instance.
     let ours = mark.origin == origin
     switch mark.state {
@@ -244,14 +306,15 @@ public struct Attach: Sendable {
       if ours { await endSession() }
       return nil
     case .sending, .offline, .failed:
-      guard ours, session.token() != nil, mark.consent != nil else {
+      guard ours, session.token() != nil, mark.consent != nil, mark.local == localId else {
         drop(mark)
         if ours { await endSession() }
         return nil
       }
     }
     let result = await run(
-      local: local, userId: mark.account, consent: nil, rounds: Self.launchRounds, continuing: mark.run)
+      local: local, localId: localId, userId: mark.account, consent: nil, rounds: Self.launchRounds,
+      continuing: mark.run)
     switch result {
     case .refused: await endSession()
     case .stopped(let stop) where !stop.resumable: await endSession()
@@ -263,7 +326,7 @@ public struct Attach: Sendable {
   /// « Pas maintenant », or a preview left: no mark, the store the preview pulled goes when
   /// nothing waits in its queue, and the session ends.
   public func cancel(userId: String) async {
-    if let mark = marks.read(), mark.account == userId { drop(mark) }
+    if let mark = marks.read(in: folder), mark.account == userId { drop(mark) }
     await endSession()
   }
 
@@ -280,27 +343,16 @@ public struct Attach: Sendable {
     try AccountStore.open(userId: userId, origin: session.instance.origin, in: folder)
   }
 
-  /// The mark goes, and the store it pulled with it when the preview created it and nothing waits
-  /// in its queue: a store the attach did not create, or one holding a write, always stays.
   private func drop(_ mark: AttachMark) {
-    defer { marks.clear(ifRun: mark.run) }
-    guard mark.pulled, let origin = URL(string: mark.origin), AccountStore.isInstance(origin) else { return }
-    let file = AccountStore.fileURL(userId: mark.account, origin: origin, in: folder)
-    guard FileManager.default.fileExists(atPath: file.path) else { return }
-    let empty: Bool = {
-      guard let store = try? AccountStore.open(userId: mark.account, origin: origin, in: folder) else {
-        return false
-      }
-      return (try? store.outbox(limit: 1).isEmpty) ?? false
-    }()
-    if empty { try? AccountStore.remove(userId: mark.account, origin: origin, in: folder) }
+    marks.drop(mark, in: folder)
   }
 
   /// `continuing`: a resume's run, which goes on only while the mark is still that one.
   private func run(
-    local: AccountStore, userId: String, consent: AttachConsent?, rounds: Int, continuing: String?
+    local: AccountStore, localId: String, userId: String, consent: AttachConsent?, rounds: Int,
+    continuing: String?
   ) async -> AttachResult? {
-    let kept = marks.read()
+    let kept = marks.read(in: folder)
     if let continuing, kept?.run != continuing { return nil }
     let same = kept.flatMap { $0.account == userId && $0.origin == origin ? $0 : nil }
     // Another account's or instance's attach goes first, with the store it pulled.
@@ -308,7 +360,7 @@ public struct Attach: Sendable {
     var mark = AttachMark(
       account: userId, origin: origin, batchSize: same?.batchSize ?? Bounds.maxChanges,
       state: .sending, run: UUIDv7.make(at: Date()), consent: consent ?? same?.consent,
-      pulled: same?.pulled ?? false, refused: [])
+      pulled: same?.pulled ?? false, refused: [], local: localId)
     guard mark.consent != nil else {
       if let same { drop(same) }
       return .stopped(.consent)
