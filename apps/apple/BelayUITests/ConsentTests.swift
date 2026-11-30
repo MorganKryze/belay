@@ -162,6 +162,16 @@ final class ConsentTests: XCTestCase {
         }
     }
 
+    func testTheCoversBarOpensTheNoticeOverTheSeance() {
+        let app = launch("running", consent: "none", api: "same")
+        XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 15))
+        app.buttons["Reprendre"].tap()
+        XCTAssertTrue(app.buttons["Réduire la séance"].waitForExistence(timeout: 5))
+        let bar = app.buttons.matching(identifier: "sync-consent").allElementsBoundByIndex.first { $0.isHittable }
+        bar?.tap()
+        XCTAssertTrue(element(app, "consent-refuse").waitForExistence(timeout: 10), "the notice shows over the cover")
+    }
+
     func testAnOldAccountRefusingIsSignedOutHere() {
         let app = launch("fresh", consent: "none", api: "same")
         openTheNoticeFromTheBanner(app)

@@ -176,6 +176,15 @@ struct RootView: View {
             .zoomed(from: model.coverSource, in: space, reduceMotion: reduceMotion)
             .environment(\.zoomSpace, space)
             .tint(.ink)
+            // The app's own sheet cannot show over a cover: the notice the bar opens is shown here.
+            .sheet(isPresented: Binding(
+                get: { account.consentAsk != nil },
+                set: { shown in if !shown { account.dismissConsent() } }
+            )) {
+                if let ask = account.consentAsk {
+                    NavigationStack { ConsentView(account: account, ask: ask) }
+                }
+            }
         }
         // A session closed elsewhere (another device, a forgotten one) takes its cover with it; one
         // finished here keeps it for its summary. Either way its preview is done with: the cover
