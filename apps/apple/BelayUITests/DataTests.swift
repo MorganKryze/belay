@@ -47,6 +47,16 @@ final class DataTests: XCTestCase {
             "a closed sheet is no export")
     }
 
+    func testAnUpToDateDeviceNamesTheDayOfItsLastSync() {
+        let app = XCUIApplication.fixture("synced3")
+        openExport(app)
+        let state = element(app, "export-state").label
+        let day = Calendar.current.component(.day, from: Date.now.addingTimeInterval(-3 * 86_400))
+        XCTAssertTrue(state.contains("À jour"), state)
+        XCTAssertTrue(state.contains("Synchronisé le \(day) "), "a sync three days ago names its day: \(state)")
+        XCTAssertFalse(element(app, "export-sync-first").exists, "nothing waits to be sent")
+    }
+
     func testLocalModeExportsWithNoInstance() {
         let app = XCUIApplication.fixture("local")
         openExport(app)

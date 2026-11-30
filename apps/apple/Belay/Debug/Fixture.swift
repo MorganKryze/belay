@@ -364,7 +364,7 @@ enum Fixture {
     private static let bodyModes: Set = [
         "bodyUsual", "bodyOutOfRange", "bodyEarly", "bodyFirst", "healthCard", "weighedFromHealth", "measures", "intake",
         "supplements", "trend", "tools", "toolsEmpty", "profileEmpty", "supplementsEmpty", "refused", "pending0",
-        "pending1", "pending2", "queueUnreadable", "activityNone", "activityOne", "activityMany", "stepsOff",
+        "pending1", "pending2", "queueUnreadable", "synced3", "activityNone", "activityOne", "activityMany", "stepsOff",
         "stepsNone", "stepsActivity", "demo",
     ]
 
@@ -572,6 +572,12 @@ enum Fixture {
             for back in 0..<(mode == "pending1" ? 1 : 2) {
                 try actions.weigh(date: addDays(today, -back), kg: 80)
             }
+        case "synced3":
+            // A complete sync three days ago, nothing queued since.
+            let empty = Data(#"{"cursor":"1","workouts":[],"sets":[],"activities":[],"rejected":[],"hasMore":false}"#.utf8)
+            try store.applyServer(
+                sent: [], response: JSONDecoder().decode(SyncResponse.self, from: empty),
+                now: now.addingTimeInterval(-3 * 86_400))
         case "activityOne", "activityMany":
             try actions.logActivity(
                 ActivityInput(

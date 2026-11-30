@@ -1552,12 +1552,22 @@
         }
       }
     },
-    "Synchronisé avec %@ à %@": {
+    "Synchronisé à %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synced with %1$@ at %2$@"
+            "value": "Synced at %@"
+          }
+        }
+      }
+    },
+    "Synchronisé le %@ à %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced on %1$@ at %2$@"
           }
         }
       }

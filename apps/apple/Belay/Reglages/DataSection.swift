@@ -109,7 +109,7 @@ struct ExportView: View {
         } else if let freshness, !freshness.behind, let at = freshness.lastSync.flatMap(Self.date) {
             line(
                 "checkmark.circle", Text("À jour", tableName: "Reglages"),
-                Text("Synchronisé avec \(account.lastAddress) à \(at.formatted(date: .omitted, time: .shortened))", tableName: "Reglages"))
+                synced(at))
                 .accessibilityIdentifier("export-state")
         } else {
             line(
@@ -136,6 +136,15 @@ struct ExportView: View {
             .disabled(syncing)
             .accessibilityIdentifier("export-sync-first")
         }
+    }
+
+    /// When the last complete sync landed: its time today, its day and time before.
+    private func synced(_ at: Date) -> Text {
+        let time = at.formatted(date: .omitted, time: .shortened)
+        if Calendar.current.isDateInToday(at) {
+            return Text("Synchronisé à \(time)", tableName: "Reglages")
+        }
+        return Text("Synchronisé le \(at.formatted(.dateTime.day().month(.wide))) à \(time)", tableName: "Reglages")
     }
 
     private var waiting: Text {
