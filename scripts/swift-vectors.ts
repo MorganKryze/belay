@@ -5432,6 +5432,10 @@ function exportVectors() {
     "a session with no removal": withRows({ workouts: [{ ...workout, removed: null }] }),
     "an effort with no session": withRows({ efforts: [{ workoutId: "x", floor: 3 }] }),
     "an active program with no time": withRows({ activeProgram: { programId: id(7) } }),
+    "a weight at no time that reads": withRows({ weights: [{ ...weight, at: "zzz" }] }),
+    "a weight at a time with an offset": withRows({
+      weights: [{ ...weight, at: "2026-11-20T08:30:00+05:00" }],
+    }),
     "a session started at no time": withRows({ workouts: [{ ...workout, startedAt: "garbage" }] }),
   };
   const reads = Object.entries(texts).map(([name, text]) => {

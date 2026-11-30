@@ -156,4 +156,17 @@ private func file(_ name: String) throws -> ExportFile {
     _ = try store.importFile(file)
     #expect(try rows().weights.first?.at == file.exportedAt)
   }
+
+  @Test func aTimeThatDoesNotReadIsNeverTakenForTheFilesTime() throws {
+    let local = try JSONDecoder().decode(
+      Change.self,
+      from: Data(
+        #"{"kind":"weight","date":"2026-11-19","weightKg":79,"at":"2026-11-19T05:00:00.000Z"}"#
+          .utf8))
+    _ = try store.importChanges([local])
+    var file = try file("empty")
+    file.rows.weights = [WeightRow(date: "2026-11-19", weightKg: 90, at: "zzz")]
+    _ = try? store.importFile(file)
+    #expect(try rows().weights.map(\.weightKg) == [79])
+  }
 }

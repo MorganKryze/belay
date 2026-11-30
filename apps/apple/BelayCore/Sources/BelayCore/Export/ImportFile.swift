@@ -39,6 +39,35 @@ private let rowKinds: [(name: String, single: Bool, fits: @Sendable (JSONValue) 
   ("profile", true, fits(ProfileRow.self)),
 ]
 
+/// Whether a row's fields hold the forms the schema checks beyond their JSON type, as Zod checks
+/// them, so a field that gives no change is refused here as there: every time written, as UTC
+/// with a `Z`.
+private func isFormatted(_ value: JSONValue) -> Bool {
+  guard case .object(let row) = value else { return false }
+  return row.allSatisfy { key, field in
+    guard key == "at" || key.hasSuffix("At") else { return true }
+    switch field {
+    case .null: return true
+    case .string(let time): return isSchemaTime(time)
+    default: return false
+    }
+  }
+}
+
+/// A day as Zod's `iso.date` takes it: a real calendar day, years 0000 to 9999.
+private let schemaDay =
+  #"(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))"#
+
+private func matches(_ text: String, _ pattern: String) -> Bool {
+  text.range(of: "^(?:\(pattern))$", options: .regularExpression) != nil
+}
+
+/// A time as Zod's `iso.datetime` takes it: seconds, any fraction, UTC with a `Z`.
+func isSchemaTime(_ text: String) -> Bool {
+  matches(text, schemaDay + #"T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?Z"#)
+    && Instant.milliseconds(text) != nil
+}
+
 /// A session's keys the schema requires; its program session and that session's name may be absent.
 private let workoutKeys = [
   "id", "sessionCode", "plan", "planAt", "startedAt", "startedAtAt", "endedAt", "endedAtAt",
@@ -80,12 +109,12 @@ extension ExportFile {
       let fitting: Bool
       switch value {
       case .array(let list) where !kind.single:
-        if let row = list.first(where: { !kind.fits($0) }) {
+        if let row = list.first(where: { !kind.fits($0) || !isFormatted($0) }) {
           return .refused(kind: kind.name, date: dayOf(rows, row, timeZone))
         }
         fitting = true
       case .null: fitting = kind.single && rows[kind.name] != nil
-      default: fitting = kind.single && kind.fits(value)
+      default: fitting = kind.single && kind.fits(value) && isFormatted(value)
       }
       if !fitting { return .refused(kind: kind.name, date: dayOf(rows, value, timeZone)) }
     }
@@ -423,7 +452,10 @@ private func changeObjects(_ rows: Object, exportedAt: String) -> [Object] {
     }
   }
   return out.map { change in
-    guard case .string(let at)? = change["at"], at > exportedAt else { return change }
+    // Only a time that reads is taken back: any other is refused by the contract after this.
+    guard case .string(let at)? = change["at"], isSchemaTime(at), at > exportedAt else {
+      return change
+    }
     return change.merging(["at": created]) { _, new in new }
   }
 }
