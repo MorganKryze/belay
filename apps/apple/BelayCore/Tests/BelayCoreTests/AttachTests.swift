@@ -592,6 +592,23 @@ actor Sante: HealthWriting {
     #expect(sent == [3, 3, 3, 2])
   }
 
+  @Test func aRunSaysHowManyChangesWentAfterEachBatch() async throws {
+    try session()
+    try session(at: 3000)
+    let instance = try AttachInstance()
+    let attach = attach(instance)
+    _ = await attach.openPreview(userId: "u1")
+    var mark = try #require(marks.read())
+    mark.batchSize = 3
+    marks.write(mark)
+    let seen = Mutex<[[Int]]>([])
+    let result = await attach.run(
+      localId: "local", userId: "u1", consent: consent, finish: finish,
+      progress: { sent, total in seen.withLock { $0.append([sent, total]) } })
+    #expect(result == .done)
+    #expect(seen.withLock { $0 } == [[0, 11], [3, 11], [6, 11], [9, 11], [11, 11]])
+  }
+
   @Test func aResumeAtLaunchPullsABoundedNumberOfRounds() async throws {
     try session()
     // The first batch meets no network; then the server never reaches the end of its rows.

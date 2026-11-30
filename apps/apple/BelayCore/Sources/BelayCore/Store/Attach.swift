@@ -348,13 +348,16 @@ public struct Attach: Sendable {
   /// before the preview; a resume reads it from the mark. With none, nothing is sent.
   /// `localId` names the local store, which the attach opens itself, so no reference of its own
   /// outlives the erase; a resume never sends another store.
-  public func run(localId: String, userId: String, consent: AttachConsent?, finish: AttachFinish) async
-    -> AttachResult
-  {
+  /// `progress` hears how many changes the server holds, out of how many, before the first batch
+  /// and after each.
+  public func run(
+    localId: String, userId: String, consent: AttachConsent?, finish: AttachFinish,
+    progress: @escaping @Sendable (_ sent: Int, _ total: Int) -> Void = { _, _ in }
+  ) async -> AttachResult {
     await serial { () async -> AttachResult in
       await run(
         localId: localId, userId: userId, consent: consent, rounds: Self.maxRounds, continuing: nil,
-        abandoning: false, finish: finish)
+        abandoning: false, finish: finish, progress: progress)
         ?? .stopped(.failed)
     }
   }
@@ -362,11 +365,14 @@ public struct Attach: Sendable {
   /// The person confirmed « Abandonner ces saisies »: the changes the server refused are left
   /// out, and the finish goes on. A change refused for the first time, or written since, still
   /// holds it.
-  public func abandonRefused(localId: String, userId: String, finish: AttachFinish) async -> AttachResult {
+  public func abandonRefused(
+    localId: String, userId: String, finish: AttachFinish,
+    progress: @escaping @Sendable (_ sent: Int, _ total: Int) -> Void = { _, _ in }
+  ) async -> AttachResult {
     await serial { () async -> AttachResult in
       await run(
         localId: localId, userId: userId, consent: nil, rounds: Self.maxRounds, continuing: nil,
-        abandoning: true, finish: finish)
+        abandoning: true, finish: finish, progress: progress)
         ?? .stopped(.failed)
     }
   }
@@ -398,7 +404,7 @@ public struct Attach: Sendable {
       }
       let result = await run(
         localId: localId, userId: mark.account, consent: nil, rounds: Self.launchRounds,
-        continuing: mark.run, abandoning: mark.abandoned == true, finish: finish)
+        continuing: mark.run, abandoning: mark.abandoned == true, finish: finish, progress: { _, _ in })
       if case .refused = result { await endSession() }
       return result
     }
@@ -415,7 +421,7 @@ public struct Attach: Sendable {
 
   /// The token goes first, so a logout that never answers leaves none behind; the logout is
   /// best-effort and bounded by its request's timeout.
-  func endSession() async {
+  public func endSession() async {
     let token = token()
     session.forget()
     guard let token else { return }
@@ -444,7 +450,7 @@ public struct Attach: Sendable {
   /// `continuing`: a resume's run, which goes on only while the mark is still that one.
   private func run(
     localId: String, userId: String, consent: AttachConsent?, rounds: Int, continuing: String?,
-    abandoning: Bool, finish: AttachFinish
+    abandoning: Bool, finish: AttachFinish, progress: @escaping @Sendable (Int, Int) -> Void
   ) async -> AttachResult? {
     let kept = marks.read(in: folder)
     if let continuing, kept?.run != continuing { return nil }
@@ -484,7 +490,7 @@ public struct Attach: Sendable {
     }
     for _ in 0..<Self.maxPasses {
       if Task.isCancelled { return await stop(.failed) }
-      let sent = await send(localId: localId, userId: userId, rounds: rounds, mark: &mark)
+      let sent = await send(localId: localId, userId: userId, rounds: rounds, mark: &mark, progress: progress)
       let rows: ExportFile.Rows
       switch sent {
       case .failure(let s): return await stop(s)
@@ -607,7 +613,10 @@ public struct Attach: Sendable {
   }
 
   /// One pass: the rows and the séance read together, the changes sent.
-  private func send(localId: String, userId: String, rounds: Int, mark: inout AttachMark) async
+  private func send(
+    localId: String, userId: String, rounds: Int, mark: inout AttachMark,
+    progress: @escaping @Sendable (Int, Int) -> Void
+  ) async
     -> Result<Sent, AttachStop>
   {
     let account: AccountStore
@@ -631,7 +640,7 @@ public struct Attach: Sendable {
     do { changes = try changesFromRows(rows, exportedAt: Instant.string(Date())) } catch { return .failure(.failed) }
     let run = mark.run
     var kept = mark
-    let sent = await sendAll(changes, userId: userId, cursor: cursor, batchSize: mark.batchSize) { most in
+    let sent = await sendAll(changes, userId: userId, cursor: cursor, batchSize: mark.batchSize, progress: progress) { most in
       kept.batchSize = most
       marks.write(kept, ifRun: run)
     }
@@ -647,7 +656,7 @@ public struct Attach: Sendable {
   /// account's store is untouched until every batch is acknowledged.
   private func sendAll(
     _ changes: [Change], userId: String, cursor start: String, batchSize: Int,
-    halved: (Int) -> Void
+    progress: (Int, Int) -> Void, halved: (Int) -> Void
   ) async -> Result<[AttachRefusal], AttachStop> {
     let entries: [OutboxEntry]
     do {
@@ -662,6 +671,7 @@ public struct Attach: Sendable {
     var at = 0
     var halvings = 0
     var refused: [AttachRefusal] = []
+    progress(0, entries.count)
     while at < entries.count {
       guard let token = token() else { return .failure(.expired) }
       let batch = Batch.fit(
@@ -681,6 +691,7 @@ public struct Attach: Sendable {
       }
       cursor = response.cursor
       at += batch.count
+      progress(at, entries.count)
     }
     return .success(refused)
   }
