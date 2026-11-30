@@ -257,7 +257,8 @@ extension PickedImport {
                 : .refused(Text("Ce fichier ne contient pas de données Belay.", tableName: "Reglages"))
         case .refused(let kind, let date):
             let what = rowName(kind)
-            if let date, let day = Instant.date("\(date)T12:00:00.000Z") {
+            // The file's day at noon here, as the web reads it: the same day in every zone.
+            if let date, let day = BodyText.date(date) {
                 outcome = .refused(Text("Le fichier contient \(what) du \(ImportView.longDate(day)) que Belay refuse\u{202F}: rien n’a été importé.", tableName: "Reglages"))
             } else {
                 outcome = .refused(Text("Le fichier contient \(what) que Belay refuse\u{202F}: rien n’a été importé.", tableName: "Reglages"))

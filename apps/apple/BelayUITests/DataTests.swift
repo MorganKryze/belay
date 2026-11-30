@@ -85,9 +85,10 @@ final class DataTests: XCTestCase {
     private static func text(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
 
     /// The app with `file` standing for what the document picker gives, then « Importer tes données ».
-    private func openImport(_ fixture: String, file: String, largest: Bool = false) -> XCUIApplication {
+    private func openImport(_ fixture: String, file: String, largest: Bool = false, zone: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture, "-BelayImport", file]
+        if let zone { app.launchEnvironment["TZ"] = zone }
         if largest {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
@@ -127,6 +128,14 @@ final class DataTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Rien n’a été importé\u{202F}: cet iPhone est tel qu’avant."].exists)
         XCTAssertFalse(element(app, "import-confirm").exists, "nothing to confirm")
         XCTAssertTrue(element(app, "import-choose-another").exists)
+    }
+
+    /// The day a refused row names is the file's day, whatever this phone's zone.
+    func testARefusedRowNamesItsDayFarEastOfGreenwich() {
+        let app = openImport("local", file: Self.file(weights: Self.refusedWeight), zone: "Pacific/Auckland")
+        let refusal = element(app, "import-refusal")
+        XCTAssertTrue(refusal.waitForExistence(timeout: 5))
+        XCTAssertTrue(refusal.label.contains("du 19 novembre 2026"), refusal.label)
     }
 
     func testAFileOfNoBelayOrALaterVersionSaysSo() {
