@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
@@ -34,6 +34,19 @@ const local = () => screen.findByRole("button", { name: /^Utilisation locale/ })
 const server = () => screen.findByRole("button", { name: /^Connecter à un serveur/ });
 
 describe("the Android first screen", () => {
+  it("says a deleted account was erased, above the choices, and only then", async () => {
+    asAndroid();
+    const { FirstScreen } = await import("./welcome");
+    const { unmount } = render(<FirstScreen deleted />);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Ce compte a été supprimé\u202f: ses données ont été effacées de cet appareil.",
+    );
+    expect(await local()).toBeTruthy();
+    unmount();
+    render(<FirstScreen />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("offers local mode first, recommended, and the server after it, with nothing fetched", async () => {
     asAndroid();
     const { fetchMock } = fakeApi();

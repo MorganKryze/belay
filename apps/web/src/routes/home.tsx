@@ -64,7 +64,7 @@ export function Home() {
   if (isNative() && readInstance() === null && readLocalId() === null) {
     return (
       <Suspense fallback={<Pending title={false} />}>
-        <FirstScreen />
+        <FirstScreen deleted={account.kind === "signed-out" && account.deleted === true} />
       </Suspense>
     );
   }

@@ -14,9 +14,11 @@ import { InstanceSetup } from "./instance-setup";
 const onServerStep = () => (history.state as { server?: unknown } | null)?.server === true;
 
 // The first launch: on Android local mode or a server, elsewhere the instance's address.
-export const FirstScreen = () => (offersLocalMode() ? <Welcome /> : <InstanceSetup />);
+// `deleted`: an account was just deleted, and this device's copy erased.
+export const FirstScreen = ({ deleted = false }: { deleted?: boolean }) =>
+  offersLocalMode() ? <Welcome deleted={deleted} /> : <InstanceSetup />;
 
-export function Welcome() {
+export function Welcome({ deleted = false }: { deleted?: boolean }) {
   const { t } = useTranslation();
   const [server, setServer] = useState(onServerStep);
   const [busy, setBusy] = useState(false);
@@ -71,6 +73,12 @@ export function Welcome() {
     );
   return (
     <section className="flex flex-col gap-4 pt-6">
+      {deleted && (
+        // The same tinted card as on the web's home, above what the screen offers.
+        <p role="status" className="rounded-field bg-track p-3 text-(length:--text-secondary)">
+          {t("account.deleted")}
+        </p>
+      )}
       <span
         aria-hidden
         className="size-16 bg-foreground"

@@ -43,7 +43,7 @@ import {
   type SetInput,
   startWorkout,
 } from "./db";
-import { contractCheck, nativeSession } from "@/lib/platform";
+import { contractCheck, forgetInstance, nativeSession, offersLocalMode } from "@/lib/platform";
 import { createSyncEngine, type SyncEngine } from "./engine";
 import { clearLastUser, type LastUser, readLastUser, writeLastUser } from "./last-user";
 import { LOCAL_ERASING_KEY, readAttach, readLocalId } from "@/lib/local-mode";
@@ -345,6 +345,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           cancelled = true;
           close();
           setErased(userId!);
+          // On Android the app then opens on its first screen, where local mode stays offered;
+          // a browser is served by its own instance and keeps it.
+          if (offersLocalMode()) forgetInstance();
           queryClient.setQueryData(["me"], null);
           try {
             await deleteDB(accountDbName(userId!));

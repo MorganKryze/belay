@@ -541,6 +541,25 @@ describe("one cookie for every tab", () => {
     expect(keptConsent(window.location.origin)).toBeNull();
     expect(localStorage.getItem("belay.tools.v1")).toBeNull();
   });
+
+  for (const where of ["android", "browser"] as const) {
+    it(`${where === "android" ? "forgets" : "keeps"} the instance's address with a deleted account in the ${where}`, async () => {
+      if (where === "android")
+        vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "android" });
+      // An empty address keeps the stand-in's same-origin paths.
+      localStorage.setItem("belay.instance", "");
+      setNativeSession({ token: () => "t1", forget: async () => {} });
+      fakeApi({
+        me: ADA,
+        sync: () => Response.json({ error: "account_deleted" }, { status: 410 }),
+      });
+      mount();
+      expect(await screen.findByText("signed out")).toBeTruthy();
+      await waitFor(() => expect(readLastUser()).toBeNull());
+      expect(localStorage.getItem("belay.instance")).toBe(where === "android" ? null : "");
+      vi.unstubAllGlobals();
+    });
+  }
 });
 
 describe("the program", () => {

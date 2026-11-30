@@ -266,7 +266,7 @@ test("on Android a picker closed from the sheet says nothing was saved", async (
 });
 
 for (const how of ["here", "elsewhere"] as const) {
-  test(`on Android a deletion made ${how} lands on the sign-in step and says so`, async ({
+  test(`on Android a deletion made ${how} lands on the first screen, says so and offers local mode`, async ({
     page,
     baseURL,
   }) => {
@@ -282,7 +282,11 @@ for (const how of ["here", "elsewhere"] as const) {
       await page.goto("/");
     }
     await expect(page.getByText(DELETED)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Bienvenue/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Se connecter" })).toHaveCount(0);
+    await page.getByRole("button", { name: /^Utilisation locale/ }).click();
+    await expect(page.getByRole("button", { name: /^Pesée/ })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("belay.instance"))).toBeNull();
   });
 }
 
