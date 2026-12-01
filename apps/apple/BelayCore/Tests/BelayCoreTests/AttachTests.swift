@@ -126,6 +126,11 @@ actor Sante: HealthWriting {
   private var holding = false
   private(set) var saving = false
 
+  /// Every weigh-in delete answers `.failed` while true.
+  private var refusingDeletes = false
+  func refuseDeletes(_ on: Bool) { refusingDeletes = on }
+  func put(_ syncId: String, _ kg: Double) { weighIns[syncId] = kg }
+
   func hold() { holding = true }
   func release() {
     holding = false
@@ -148,6 +153,7 @@ actor Sante: HealthWriting {
     return .written
   }
   func deleteWeighIn(syncId: String) async -> HealthOutcome {
+    if refusingDeletes { return .failed }
     weighIns[syncId] = nil
     return .removed
   }
@@ -1072,6 +1078,62 @@ extension AttachTests {
     let held = await sante.weighIns
     #expect(held.count == 1)
     #expect(held[weighingSyncId(owner: ownerOf("u1"), date: day)] == 71.5)
+  }
+
+  /// The account's store as an attach leaves it: the local account's weigh-in of `day` moved
+  /// under its Santé id as `kept`, the account on since two days after `day`, with `kg` that day.
+  func movedWeighIn(_ day: String, _ kept: HealthWritten, kg: Double) throws -> AccountStore {
+    let account = try account()
+    try account.setHealthOn(true, now: Fixture.t0.addingTimeInterval(2 * 86_400))
+    try BodyActions(store: account, now: { Fixture.t0 }, timeZone: .gmt).weigh(date: day, kg: kg)
+    try account.recordHealthWritten(weighingSyncId(owner: ownerOf("local"), date: day), kept)
+    return account
+  }
+
+  @Test func aRemovedSampleGoesBackUnderTheAccountBeforeItsOwnTurnOn() async throws {
+    let day = toISODate(Fixture.t0, timeZone: .gmt)
+    let now = Fixture.t0.addingTimeInterval(3 * 86_400)
+    let account = try movedWeighIn(day, .weighing(version: 1, kg: 79), kg: 79)
+    let sante = Sante()
+    await sante.put(weighingSyncId(owner: ownerOf("local"), date: day), 79)
+
+    _ = await runHealth(store: account, writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+    _ = await runHealth(store: account, writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+
+    #expect(await sante.weighIns == [weighingSyncId(owner: ownerOf("u1"), date: day): 79])
+  }
+
+  @Test func aMovedDayTheLocalStoreHadRemovedIsNotWrittenBack() async throws {
+    let day = toISODate(Fixture.t0, timeZone: .gmt)
+    let now = Fixture.t0.addingTimeInterval(3 * 86_400)
+    let account = try movedWeighIn(day, .removed(version: 1), kg: 79)
+    let sante = Sante()
+
+    _ = await runHealth(store: account, writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+    _ = await runHealth(store: account, writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+
+    #expect(await sante.weighIns.isEmpty)
+    #expect(try account.healthWritten().isEmpty)
+  }
+
+  @Test func aRemovalSanteKeepsRefusingGivesTheDayBackToTheAccountsPlan() async throws {
+    let day = toISODate(Fixture.t0, timeZone: .gmt)
+    let now = Fixture.t0.addingTimeInterval(3 * 86_400)
+    let account = try movedWeighIn(day, .weighing(version: 1, kg: 79), kg: 82)
+    let sante = Sante()
+    let foreign = weighingSyncId(owner: ownerOf("local"), date: day)
+    await sante.put(foreign, 79)
+    await sante.refuseDeletes(true)
+    let own = weighingSyncId(owner: ownerOf("u1"), date: day)
+
+    for _ in 1..<movedRemovalTries {
+      _ = await runHealth(store: account, writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+    }
+    #expect(await sante.weighIns[own] == nil, "still waiting for the removal")
+    _ = await runHealth(store: account, writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+
+    #expect(await sante.weighIns[own] == 82)
+    #expect(try account.healthWritten()[foreign] == nil)
   }
 
   /// A weigh-in save under way when the seal cancels the local store's Health run: Santé answers

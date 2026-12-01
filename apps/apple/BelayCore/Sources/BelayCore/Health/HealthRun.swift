@@ -117,6 +117,10 @@ public func runHealth(
   }
 }
 
+/// A moved weigh-in whose removal Santé failed this many runs goes back to the account's plan:
+/// two samples for a day beat one this account can neither edit nor delete.
+let movedRemovalTries = 5
+
 private struct HealthRun {
   let store: AccountStore
   let writer: any HealthWriting
@@ -159,15 +163,29 @@ private struct HealthRun {
       guard let syncId = foreignWeighIn(key) else { continue }
       written[key] = nil
       let day = String(key.suffix(10))
-      if case .weighing = kept {
-        guard !Task.isCancelled, access.weighIns == .allowed,
-          await writer.deleteWeighIn(syncId: syncId) == .removed, !Task.isCancelled
-        else {
+      // A day the local store had already removed is only dropped.
+      guard case .weighing(let version, _) = kept else {
+        try store.forgetHealthWritten(key)
+        continue
+      }
+      var outcome: HealthOutcome?
+      if !Task.isCancelled, access.weighIns == .allowed {
+        outcome = await writer.deleteWeighIn(syncId: syncId)
+      }
+      if outcome != .removed {
+        let tries = try store.movedRemovalTries(key) + (outcome == .failed ? 1 : 0)
+        if tries < movedRemovalTries {
+          if outcome == .failed { try store.recordMovedRemovalTries(key, tries) }
           heldElsewhere.insert(day)
           continue
         }
+        log.warning("a moved weigh-in Santé would not remove stays")
       }
-      try store.forgetHealthWritten(key)
+      // The day becomes this account's: an entry of its own naming no sample, so the plan writes
+      // it whatever the account's turn-on, and compares no value.
+      let own = weighingKey(day)
+      try store.handBackMoved(key, own: own, version: version)
+      if written[own] == nil { written[own] = .removed(version: version) }
     }
     let plan = planHealth(
       HealthPlanInput(
