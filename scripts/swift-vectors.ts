@@ -5448,8 +5448,27 @@ function exportVectors() {
       ],
     },
   };
+  // A file from before M3: efforts as a list. One session ended with no effort of its own (dated
+  // at its end), one open (none), one whose row holds its own effort (kept).
+  const [ended, open] = full.rows.workouts;
+  const legacy: ExportFile = {
+    ...full,
+    rows: {
+      ...full.rows,
+      workouts: [
+        ended!,
+        { ...open!, removed: false, removedAt: null },
+        { ...ended!, id: id(15), effort: 3, effortAt: T(45) },
+      ],
+      efforts: [
+        { workoutId: ended!.id, floor: 4 },
+        { workoutId: open!.id, floor: 3 },
+        { workoutId: id(15), floor: 5 },
+      ],
+    },
+  };
   const changes = Object.fromEntries(
-    Object.entries({ ...files, ahead }).map(([name, file]) => [
+    Object.entries({ ...files, ahead, legacy }).map(([name, file]) => [
       name,
       changesFromRows(file.rows, file.exportedAt),
     ]),
@@ -5542,7 +5561,7 @@ function exportVectors() {
       lang,
       name: exportFileName(new Date(`${day}T12:00:00.000Z`), lang),
     }));
-  return { files: { ...files, ahead }, names, changes, reads, now: T(50) };
+  return { files: { ...files, ahead, legacy }, names, changes, reads, now: T(50) };
 }
 
 // The file the core builds from a store holding every kind of row (ExportStoreTests): the web's

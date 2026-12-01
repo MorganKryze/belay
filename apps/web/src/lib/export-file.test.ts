@@ -1,5 +1,6 @@
 import { readExportFile } from "@belay/shared/sync/export/format";
 import type { Change } from "@belay/shared/sync/schema";
+import { sessionByCode, starterProgram } from "@belay/shared/training/program";
 import { seedId } from "@belay/shared/training/stored-program";
 import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,11 +138,29 @@ describe("previewing an import", () => {
     expect(await previewImport(db, text, here)).toMatchObject({ ok: true, entries: 0 });
   });
 
-  it.each([0, 1, 2])("says how many sessions' efforts stay in the file: %i", async (n) => {
+  it.each([0, 1, 2])("says how many sessions' efforts come with the file: %i", async (n) => {
     const file = JSON.parse((await exportOf(other)).text) as { rows: Record<string, unknown> };
+    const session = (id: string) => ({
+      id,
+      sessionCode: "A",
+      sessionName: "Poussée",
+      plan: [...sessionByCode("A", starterProgram)!.slots],
+      planAt: null,
+      startedAt: T(2),
+      startedAtAt: null,
+      endedAt: T(10),
+      endedAtAt: T(10),
+      note: null,
+      noteAt: null,
+      exerciseNotes: {},
+      exerciseNotesAt: null,
+      removed: false,
+      removedAt: null,
+    });
+    file.rows.workouts = [WORKOUT_1, WORKOUT_2].map(session);
     file.rows.efforts = [WORKOUT_1, WORKOUT_2]
       .slice(0, n)
-      .map((workoutId) => ({ workoutId, floor: 6 }));
+      .map((workoutId) => ({ workoutId, floor: 4 }));
     const preview = await previewImport(db, JSON.stringify(file), here);
     expect(preview).toMatchObject({ ok: true, efforts: n });
   });

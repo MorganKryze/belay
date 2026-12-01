@@ -5,6 +5,7 @@ import {
   type Counts,
   countsOf,
   type ExportRows,
+  legacyEffortChanges,
   type Overlap,
   overlapCount,
 } from "@belay/shared/sync/export/changes";
@@ -101,7 +102,7 @@ export type Preview =
       overlap: { count: number; values: Overlap[] };
       // Another account of this same instance wrote the file.
       otherAccount: boolean;
-      // Sessions whose effort felt stays in the file: this app keeps none.
+      // Sessions whose effort comes with an older file, dated at the session's end.
       efforts: number;
       // Changes the merge would refuse, left out of the import.
       refused: number;
@@ -152,7 +153,7 @@ export async function previewImport(
       here.account !== undefined &&
       source.origin === here.origin &&
       source.account !== here.account,
-    efforts: (rows.efforts ?? []).filter((e) => e.floor !== null).length,
+    efforts: legacyEffortChanges(rows).length,
     refused,
     entries,
     changes,
