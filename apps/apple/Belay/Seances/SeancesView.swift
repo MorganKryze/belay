@@ -28,6 +28,9 @@ struct SeancesView: View {
     @State private var opened: ActivityRow?
     /// Exercices' search, kept while the app runs as the segment is.
     @State private var query = ""
+    /// « Saisir une séance »'s choices while its sheet shows.
+    @State private var logging: LogChoices?
+    @Environment(\.push) private var push
 
     private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "seances")
 
@@ -53,6 +56,7 @@ struct SeancesView: View {
                     activeId: training.activeProgramId, openPreview: openPreview
                 ) { choosing = true }
             case .historique:
+                if training.canLog { logEntry }
                 HistorySection(weeks: training.weeks) { opened = $0 }
             case .exercices:
                 ExercisesSection(training: training, query: query)
@@ -62,6 +66,21 @@ struct SeancesView: View {
         .modifier(ExerciseSearch(on: segment == .exercices, query: $query))
         .navigationTitle(Text(AppTab.seances.title))
         .largeTitleOnly()
+        #if DEBUG
+            .task {
+                if let opened = Fixture.takeAfterwards() {
+                    segment = .historique
+                    push(.afterwards(code: opened.code, date: opened.date, minutes: opened.minutes))
+                }
+            }
+        #endif
+        .sheet(isPresented: Binding(get: { logging != nil }, set: { if !$0 { logging = nil } })) {
+            if let logging {
+                LogSessionSheet(training: training, choices: logging) { code, date, minutes in
+                    push(.afterwards(code: code, date: date, minutes: minutes))
+                }
+            }
+        }
         .sheet(isPresented: $choosing) {
             ProgramChoiceSheet(programs: training.programs, activeId: training.activeProgramId) { id in
                 choose(id)
@@ -70,6 +89,32 @@ struct SeancesView: View {
         .sheet(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
             if let opened { ActivitySheet(corps: corps, day: opened.date, picked: opened.id) }
         }
+    }
+
+    /// « Saisir une séance », for a session done without the app.
+    private var logEntry: some View {
+        Section {
+            Button {
+                logging = training.logChoices()
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Saisir une séance", tableName: "Seances").font(.body.weight(.medium)).foregroundStyle(.ink)
+                        Text("faite sans l’app, un autre jour", tableName: "Seances").font(.subheadline)
+                            .foregroundStyle(.muted)
+                    }
+                } icon: {
+                    Image(systemName: "plus").foregroundStyle(.ink)
+                }
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("history-log")
+        }
+        .listRowBackground(Color.surface)
     }
 
     private func choose(_ id: String) {

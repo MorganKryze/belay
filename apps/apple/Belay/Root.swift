@@ -36,6 +36,8 @@ enum Route: Hashable {
     case preview(sessionId: String)
     /// A session kept, from Séances' Historique.
     case past(workoutId: String)
+    /// The editor of a session logged afterwards, from Historique's « Saisir une séance ».
+    case afterwards(code: String, date: String, minutes: Int)
     /// Ta tendance and its weeks, from Corps's « Tes semaines ».
     case trend
     /// « Comment c’est calculé » for an entry of the science catalogue (« target-rate »).
@@ -248,6 +250,8 @@ struct RootView: View {
                         workoutId: workoutId, store: store, didWrite: account.didWrite,
                         health: account.runHealth, now: Self.clock)
                 })
+        case .afterwards(let code, let date, let minutes):
+            AfterwardsEditor(training: training, code: code, date: date, minutes: minutes)
         case .trend: TrendView(corps: corps) { model.corpsPath.append($0) }
         case .science(let id): ScienceView(id: id)
         case .measures: MeasuresView(corps: corps)

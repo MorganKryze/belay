@@ -272,12 +272,52 @@
         }
       }
     },
+    "5 minutes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 minutes"
+          }
+        }
+      }
+    },
     "Afficher" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show"
+          }
+        }
+      }
+    },
+    "Ajoute au moins une série" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add at least one set"
+          }
+        }
+      }
+    },
+    "Ajouter une série" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a set"
+          }
+        }
+      }
+    },
+    "Annuler" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
           }
         }
       }
@@ -360,6 +400,16 @@
         }
       }
     },
+    "Date de la séance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date of the session"
+          }
+        }
+      }
+    },
     "Demain" : {
       "localizations" : {
         "en" : {
@@ -370,12 +420,32 @@
         }
       }
     },
+    "Durée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration"
+          }
+        }
+      }
+    },
     "En cours" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "In progress"
+          }
+        }
+      }
+    },
+    "Enregistrer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
           }
         }
       }
@@ -432,6 +502,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Up next"
+          }
+        }
+      }
+    },
+    "La séance n’a pas été enregistrée. Réessaie." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The session was not saved. Try again."
           }
         }
       }
@@ -544,6 +624,26 @@
         }
       }
     },
+    "Saisir les séries" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the sets"
+          }
+        }
+      }
+    },
+    "Saisir une séance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log a session"
+          }
+        }
+      }
+    },
     "Supprimer" : {
       "localizations" : {
         "fr" : {
@@ -588,6 +688,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete session"
+          }
+        }
+      }
+    },
+    "Séance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session"
           }
         }
       }
@@ -650,6 +760,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volume"
+          }
+        }
+      }
+    },
+    "faite sans l’app, un autre jour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "done without the app, on another day"
           }
         }
       }
