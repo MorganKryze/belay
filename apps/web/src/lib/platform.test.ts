@@ -284,7 +284,7 @@ describe("checkAddress", () => {
 
     it("says a server answering with a plain http origin is not a Belay instance", async () => {
       fetchMock.mockResolvedValue(
-        Response.json({ app: "belay", api: 1, origin: "http://localhost:3000" }),
+        Response.json({ app: "belay", api: API_VERSION, origin: "http://localhost:3000" }),
       );
       await expect(probeInstance("http://localhost:3000")).resolves.toEqual({
         error: "not-belay",
@@ -307,7 +307,7 @@ describe("probeInstance", () => {
     fetchMock.mockResolvedValue(Response.json(body, { status }));
 
   it("finds a Belay instance and keeps the origin it is served at", async () => {
-    answer({ app: "belay", api: 1, origin: ORIGIN });
+    answer({ app: "belay", api: API_VERSION, origin: ORIGIN });
     await expect(probeInstance("https://belay-alias.example.org")).resolves.toEqual({
       origin: ORIGIN,
     });
@@ -316,9 +316,9 @@ describe("probeInstance", () => {
   });
 
   it.each([
-    [{ app: "other", api: 1, origin: ORIGIN }, 200],
+    [{ app: "other", api: API_VERSION, origin: ORIGIN }, 200],
     [{ app: "belay", origin: ORIGIN }, 200],
-    [{ app: "belay", api: 1, origin: "http://belay.example.org" }, 200],
+    [{ app: "belay", api: API_VERSION, origin: "http://belay.example.org" }, 200],
     [{ error: "not_found" }, 404],
   ])("says %j (%i) is not a Belay instance", async (body, status) => {
     answer(body, status);
