@@ -72,7 +72,8 @@ private func vectorFile(_ name: String) throws -> ExportFile {
     file.rows.programSlots[timed].repRange = [5, 6]
     file.rows.programSlots[timed].repsAt = "2099-01-01T00:00:00.000Z"
     let preview = try store.previewImport(file, here: here)
-    let reps = try #require(preview.overlap.first { $0.kind == "programSlots" && $0.field == "repRange" })
+    let reps = try #require(
+      preview.overlap.first { $0.kind == "programSlots" && $0.field == "repRange" })
     #expect(preview.imported.refused == 1)
     #expect(!reps.keepsFile)
   }
@@ -97,5 +98,69 @@ private func vectorFile(_ name: String) throws -> ExportFile {
     #expect(try !store.previewImport(file, here: here).otherAccount)
     file.source = .local(id: "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d10")
     #expect(try !store.previewImport(file, here: .local(id: "x")).otherAccount)
+  }
+
+  // MARK: What the screen offers
+
+  @Test("a first import can be imported")
+  func aFirstImportCanBeImported() throws {
+    let preview = try store.previewImport(try vectorFile("full"), here: here)
+    #expect(preview.importable)
+    #expect(!preview.nothingNew)
+  }
+
+  @Test("the same file twice has nothing new and cannot be imported")
+  func theSameFileTwiceHasNothingNew() throws {
+    let file = try vectorFile("full")
+    _ = try store.importFile(file)
+    let preview = try store.previewImport(file, here: here)
+    #expect(!preview.importable)
+    #expect(preview.nothingNew)
+  }
+
+  @Test("a file whose only new value is an effort clear can be imported")
+  func anEffortClearAloneCanBeImported() throws {
+    var file = try vectorFile("full")
+    _ = try store.importFile(file)
+    let index = try #require(file.rows.workouts.firstIndex { $0.endedAt != nil && !$0.removed })
+    let id = file.rows.workouts[index].id
+    // Both times just before the file's export: a later value, never a future one.
+    let exported = try #require(Instant.date(file.exportedAt))
+    let floor = WorkoutChange(
+      id: id, at: Instant.string(exported.addingTimeInterval(-120)), edit: .effort(2))
+    _ = try store.importChanges([.workout(floor)])
+    file.rows.workouts[index].effort = nil
+    file.rows.workouts[index].effortAt = Instant.string(exported.addingTimeInterval(-60))
+    let preview = try store.previewImport(file, here: here)
+    #expect(preview.imported.written == 1)
+    #expect(preview.imported.entries == 0 && preview.imported.efforts == 0)
+    #expect(preview.importable)
+    #expect(!preview.nothingNew)
+  }
+
+  @Test("an empty file is neither importable nor nothing new")
+  func anEmptyFileIsNeither() throws {
+    var file = try vectorFile("full")
+    file.rows.weights = []
+    file.rows.measures = []
+    file.rows.intake = []
+    file.rows.supplements = []
+    file.rows.supplementLogs = []
+    file.rows.annotations = []
+    file.rows.steps = []
+    file.rows.activities = []
+    file.rows.workouts = []
+    file.rows.sets = []
+    file.rows.programs = []
+    file.rows.programSessions = []
+    file.rows.programSlots = []
+    file.rows.activeProgram = nil
+    file.rows.target = nil
+    file.rows.profile = nil
+    file.rows.efforts = nil
+    #expect(ImportCounts(file.rows) == ImportCounts())
+    let preview = try store.previewImport(file, here: here)
+    #expect(!preview.importable)
+    #expect(!preview.nothingNew)
   }
 }
