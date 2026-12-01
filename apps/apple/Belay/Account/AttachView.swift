@@ -176,7 +176,9 @@ struct AttachView: View {
             }
             Section {
                 ForEach(kinds, id: \.id) { kind in
-                    DataCountRow(kind: kind, count: kind.count(plan.counts), held: kind.count(plan.held), screen: "attach")
+                    DataCountRow(
+                        kind: kind, count: kind.count(plan.counts), held: kind.count(plan.held), screen: "attach",
+                        heldWhere: .account)
                 }
             } header: {
                 Text("Part de cet iPhone", tableName: "Account").textCase(nil).foregroundStyle(.ink)
@@ -238,11 +240,11 @@ struct AttachView: View {
     private func refused(_ held: [AttachRefusal]) -> some View {
         List {
             Section {
-                ForEach(Array(held.enumerated()), id: \.offset) { _, refusal in
+                ForEach(Array(flow.refusedNames.enumerated()), id: \.offset) { _, name in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: OverlapList.kindName(refusal.kind)).foregroundStyle(.ink)
-                        if let day = BodyText.date(String(refusal.key.prefix(10))), refusal.key.count == 10 {
-                            Text(verbatim: ImportView.longDate(day)).font(.subheadline).foregroundStyle(.muted)
+                        Text(verbatim: name.title).foregroundStyle(.ink)
+                        if let detail = name.detail {
+                            Text(verbatim: detail).font(.subheadline).foregroundStyle(.muted)
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

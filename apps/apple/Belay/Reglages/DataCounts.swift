@@ -40,6 +40,10 @@ struct DataCountRow: View {
     let held: Int
     /// The identifier's start, `import` or `attach`.
     let screen: String
+    /// Where the held ones are: this iPhone for the import, the account for the attach.
+    var heldWhere: HeldWhere = .here
+
+    enum HeldWhere { case here, account }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -65,8 +69,13 @@ struct DataCountRow: View {
         VStack(alignment: alignment, spacing: 2) {
             kind.amount(count).monospacedDigit().foregroundStyle(.ink)
             if held > 0 {
-                Text("\(kind.amountString(held)) déjà ici", tableName: "Reglages")
-                    .font(.subheadline).foregroundStyle(.muted)
+                Group {
+                    switch heldWhere {
+                    case .here: Text("\(kind.amountString(held)) déjà ici", tableName: "Reglages")
+                    case .account: Text("\(kind.amountString(held)) déjà sur ton compte", tableName: "Reglages")
+                    }
+                }
+                .font(.subheadline).foregroundStyle(.muted)
             }
         }
     }

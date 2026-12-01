@@ -104,6 +104,11 @@ extension AccountStore {
     try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'lastSync'")
   }
 
+  /// Every record of the store, read now, as an export writes it.
+  public func exportRows() throws -> ExportFile.Rows {
+    try writer.read(Self.exportRows)
+  }
+
   /// Every record of the store, as an export writes it, removed ones included; no device state.
   public static func exportRows(_ db: Database) throws -> ExportFile.Rows {
     ExportFile.Rows(

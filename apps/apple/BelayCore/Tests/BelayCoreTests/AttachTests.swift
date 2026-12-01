@@ -552,6 +552,60 @@ actor Sante: HealthWriting {
     #expect(instance.syncs.allSatisfy { $0.changes == 0 })
   }
 
+  @Test func aKillBetweenTheSignInAndThePreviewEndsTheSessionAtTheNextLaunch() async throws {
+    let instance = try AttachInstance()
+    let attach = attach(instance)
+    #expect(attach.markSignIn())
+    // The sign-in kept its token, then the app was killed before the preview.
+    let launched = self.attach(instance)
+
+    #expect(await launched.resume(localId: "local", finish: finish) == nil)
+    #expect(token.value.withLock { $0 } == nil)
+    #expect(instance.events.filter { $0 == "/auth/logout" }.count == 1)
+    #expect(marks.read() == nil)
+  }
+
+  @Test func theSignInMarkNeverReplacesAnAttachWaitingToResume() async throws {
+    let instance = try AttachInstance()
+    let attach = attach(instance)
+    _ = await attach.openPreview(userId: "u1")
+    var mark = try #require(marks.read())
+    mark.state = .offline
+    marks.write(mark)
+
+    #expect(!attach.markSignIn())
+    #expect(marks.read() == mark)
+  }
+
+  @Test func aStopBeforeTheAccountIsKnownDropsTheSignInMarkAndTheKeptTap() async throws {
+    let instance = try AttachInstance()
+    let attach = attach(instance)
+    let keeper = ConsentKeeper(defaults: defaults)
+    let at = Instance(uncheckedOrigin: origin)
+    keeper.keep(KeptConsent(version: 1, at: Fixture.t0, postedFor: nil), for: at)
+    attach.markSignIn()
+
+    await attach.cancel(userId: nil, keeper: keeper)
+
+    #expect(marks.read() == nil)
+    #expect(keeper.kept(for: at) == nil)
+    #expect(Array(instance.events.suffix(2)) == ["forget", "/auth/logout"])
+  }
+
+  @Test func aStopAfterTheIdentityDropsTheSignInMarkAndTheKeptTap() async throws {
+    let instance = try AttachInstance()
+    let attach = attach(instance)
+    let keeper = ConsentKeeper(defaults: defaults)
+    let at = Instance(uncheckedOrigin: origin)
+    keeper.keep(KeptConsent(version: 1, at: Fixture.t0, postedFor: nil), for: at)
+    attach.markSignIn()
+
+    await attach.cancel(userId: "u1", keeper: keeper)
+
+    #expect(marks.read() == nil)
+    #expect(keeper.kept(for: at) == nil)
+  }
+
   // « Pas maintenant ».
 
   @Test func pasMaintenantDropsThePulledStoreAndEndsTheSessionTokenFirst() async throws {

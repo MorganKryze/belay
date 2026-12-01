@@ -2573,6 +2573,16 @@
           }
         }
       }
+    },
+    "%@ déjà sur ton compte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ already on your account"
+          }
+        }
+      }
     }
   }
 }

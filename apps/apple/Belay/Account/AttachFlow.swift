@@ -33,6 +33,8 @@ final class AttachFlow {
     /// The address is being checked or the sign-in is open.
     private(set) var checking = false
     private(set) var instance: Instance?
+    /// The refused changes as a person names them, read from this iPhone's records.
+    private(set) var refusedNames: [RefusedName] = []
 
     private unowned let account: AccountModel
     private let local: LocalAccount
@@ -66,7 +68,7 @@ final class AttachFlow {
             addressProblem = problem
         case .success(let checked):
             instance = checked
-            await account.askAttachConsent(at: checked)
+            await account.askAttachConsent(at: checked, for: self)
         }
         checking = false
     }
@@ -82,39 +84,50 @@ final class AttachFlow {
         guard step == .address else { return }
         checking = true
         defer { checking = false }
-        switch await account.authorizeAttach(at: instance) {
+        let attach = account.makeAttach(at: instance)
+        switch await account.authorizeAttach(at: instance, marking: attach) {
         case .failure(let failure):
             signInFailure = failure
             return
         case .success:
             break
         }
-        let attach = account.makeAttach(at: instance)
         self.attach = attach
         step = .preparing
-        guard case .success(let me) = await attach.identity() else { return await stop(.later) }
+        guard case .success(let me) = await attach.identity() else { return stop(.nothingSent) }
         account.rememberForAttach(me)
         userId = me.id
         guard let recorded = await attach.recordConsent(userId: me.id, keeper: account.consentKeeper) else {
-            return await stop(.nothingSent)
+            return stop(.nothingSent)
         }
         consent = recorded
-        if let stop = await attach.openPreview(userId: me.id) {
-            return await self.stop([.offline, .failed].contains(stop) ? .later : .nothingSent)
-        }
+        // Every stop before « Envoyer » has cancelled: nothing resumes, nothing left the phone.
+        if await attach.openPreview(userId: me.id) != nil { return stop(.nothingSent) }
+        let plan: AttachPlan
         do {
-            guard let store = account.store else { return await stop(.later) }
-            step = .preview(try attach.plan(local: store, userId: me.id))
+            guard let store = account.store else { return stop(.nothingSent) }
+            plan = try attach.plan(local: store, userId: me.id)
         } catch {
             Self.log.error("attach preview not counted: \(String(describing: error), privacy: .public)")
-            await stop(.later)
+            return stop(.nothingSent)
         }
+        // Nothing here to send: no preview to read, the account opens.
+        if plan.counts == ImportCounts() { return await send() }
+        step = .preview(plan)
     }
 
-    /// A step before « Envoyer » failed: the session ends, the earlier address stays.
-    private func stop(_ outcome: Step) async {
-        if let attach, let userId { await attach.cancel(userId: userId) } else { await attach?.endSession() }
+    /// A step before « Envoyer » failed: said at once; the session ends behind it, its token
+    /// forgotten before the logout, which may never answer. The earlier address stays.
+    private func stop(_ outcome: Step) {
         step = outcome
+        end()
+    }
+
+    /// The mark, the token and, before the server recorded it, the kept tap go.
+    private func end() {
+        guard let attach else { return }
+        let (userId, keeper) = (userId, consent == nil ? account.consentKeeper : nil)
+        Task { await attach.cancel(userId: userId, keeper: keeper) }
     }
 
     /// « Envoyer », « Réessayer maintenant », or « Abandonner ces saisies » once confirmed.
@@ -132,9 +145,63 @@ final class AttachFlow {
         switch result {
         case .done: step = .done
         case .busy: step = .waiting
-        case .refused(let held): step = .refused(held)
+        case .refused(let held):
+            let rows = try? account.store?.exportRows()
+            refusedNames = held.map { Self.name($0, rows: rows) }
+            step = .refused(held)
         case .stopped(.offline), .stopped(.failed): step = .later
         case .stopped: step = .nothingSent
+        }
+    }
+
+    /// One refused change: what it is, then its day, its séance's name, or its exercise and number.
+    struct RefusedName: Equatable {
+        let title: String
+        let detail: String?
+    }
+
+    static func name(_ refusal: AttachRefusal, rows: ExportFile.Rows?) -> RefusedName {
+        let title = kindName(refusal.kind)
+        switch refusal.kind {
+        case "workout":
+            let w = rows?.workouts.first { $0.id == refusal.key }
+            let name = w.map { $0.sessionName.value ?? $0.sessionCode }
+            let day = w.flatMap { BodyText.date(String($0.startedAt.prefix(10))) }.map(ImportView.longDate)
+            return RefusedName(title: title, detail: [name, day].compactMap { $0 }.joined(separator: " · ").nilIfEmpty)
+        case "set":
+            guard let set = rows?.sets.first(where: { $0.id == refusal.key }) else { return RefusedName(title: title, detail: nil) }
+            let row = rows?.sets.filter { $0.workoutId == set.workoutId && $0.slotIndex == set.slotIndex && !$0.removed }
+                .sorted { $0.position < $1.position } ?? []
+            let number = (row.firstIndex { $0.id == set.id } ?? 0) + 1
+            let exercise = BundledLibrary.library.exercise(set.exerciseId)?.name ?? set.exerciseId
+            return RefusedName(title: title, detail: String(localized: "\(exercise), série \(number)", table: "Account"))
+        default:
+            // A day's record: its key ends with the day.
+            let day = BodyText.date(String(refusal.key.suffix(10))).map(ImportView.longDate)
+            return RefusedName(title: title, detail: day)
+        }
+    }
+
+    /// The change's kind, singular as the server names it, in plain words.
+    static func kindName(_ kind: String) -> String {
+        switch kind {
+        case "weight": String(localized: "Pesée", table: "Reglages")
+        case "measure": String(localized: "Mensuration", table: "Reglages")
+        case "intake": String(localized: "Apport", table: "Reglages")
+        case "supplement": String(localized: "Complément", table: "Reglages")
+        case "supplementLog": String(localized: "Prise de complément", table: "Reglages")
+        case "annotation": String(localized: "Note", table: "Reglages")
+        case "steps": String(localized: "Pas", table: "Reglages")
+        case "activity": String(localized: "Activité", table: "Reglages")
+        case "workout": String(localized: "Séance", table: "Reglages")
+        case "set": String(localized: "Série", table: "Reglages")
+        case "program": String(localized: "Programme", table: "Reglages")
+        case "programSession": String(localized: "Séance de programme", table: "Reglages")
+        case "programSlot": String(localized: "Exercice de programme", table: "Reglages")
+        case "activeProgram": String(localized: "Programme suivi", table: "Reglages")
+        case "target": String(localized: "Objectif", table: "Reglages")
+        case "profile": String(localized: "Profil", table: "Reglages")
+        default: String(localized: "Saisie", table: "Account")
         }
     }
 
@@ -147,11 +214,11 @@ final class AttachFlow {
         case .later, .waiting, .done, .nothingSent, .busy: ends = false
         case .address, .preparing, .preview, .refused, .sending: ends = true
         }
-        let (attach, userId) = (attach, userId)
         account.closeAttach()
-        guard ends, let attach else { return }
-        Task {
-            if let userId { await attach.cancel(userId: userId) } else { await attach.endSession() }
-        }
+        if ends { end() }
     }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

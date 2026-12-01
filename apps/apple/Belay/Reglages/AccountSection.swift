@@ -302,7 +302,15 @@ struct LocalAccountSection: View {
                 row("Connecter à un serveur", symbol: "server.rack", trailing: "chevron.right")
             }
             .buttonStyle(.plain)
+            .disabled(account.attaching)
             .accessibilityIdentifier("local-connect")
+            // A launch goes on with an attach a stop cut short: said, so the row waiting reads why.
+            if account.attaching {
+                Text("Envoi de tes données vers ton serveur en cours", tableName: "Account")
+                    .font(.subheadline).foregroundStyle(.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("local-attaching")
+            }
             Button { privacy = true } label: {
                 row("Confidentialité", symbol: "hand.raised", trailing: "arrow.up.right")
             }

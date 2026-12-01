@@ -13,9 +13,9 @@ final class AttachTests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
-    private func launch(_ fixture: String, attach: String? = nil) -> XCUIApplication {
+    private func launch(_ fixture: String, attach: String? = nil, more: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture]
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture] + more
         if let attach { app.launchArguments += ["-BelayAttach", attach] }
         app.launchFixture()
         return app
@@ -33,18 +33,103 @@ final class AttachTests: XCTestCase {
         row.tap()
     }
 
-    /// From the address to « Avant d'envoyer ».
-    private func preview(_ app: XCUIApplication) {
+    /// From the address to the notice's « J'accepte », tapped.
+    private func signIn(_ app: XCUIApplication) {
         connect(app)
+        address(app)
+        let accept = element(app, "consent-accept")
+        XCTAssertTrue(accept.waitForExistence(timeout: 10), "the notice comes before the sign-in")
+        accept.tap()
+    }
+
+    private func address(_ app: XCUIApplication) {
         let field = app.textFields["attach-address"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the address comes first")
         field.tap()
         field.typeText("belay.example")
         element(app, "attach-submit").tap()
-        let accept = element(app, "consent-accept")
-        XCTAssertTrue(accept.waitForExistence(timeout: 10), "the notice comes before the sign-in")
-        accept.tap()
+    }
+
+    /// From the address to « Avant d'envoyer ».
+    private func preview(_ app: XCUIApplication) {
+        signIn(app)
         XCTAssertTrue(element(app, "attach-question").waitForExistence(timeout: 15), "the preview shows")
+    }
+
+    /// The session the sign-in opened is gone, and with it no address was kept.
+    private func ended(_ app: XCUIApplication) {
+        let ended = NSPredicate(format: "value == 'token·no id·no address·no'")
+        expectation(for: ended, evaluatedWith: element(app, "debug-stale"))
+        waitForExpectations(timeout: 10)
+    }
+
+    func testAnIdentityOfflineBeforeThePreviewSaysNothingWasSent() {
+        let app = launch("localAttach", attach: "meOffline")
+        signIn(app)
+        XCTAssertTrue(element(app, "attach-nothing").waitForExistence(timeout: 15), "nothing left the phone")
+        XCTAssertFalse(element(app, "attach-later").exists, "no resume is promised")
+        ended(app)
+    }
+
+    func testAStopIsSaidAtOnceWhileTheLogoutNeverAnswers() {
+        let app = launch("localAttach", attach: "meOffline,logoutHangs")
+        signIn(app)
+        XCTAssertTrue(element(app, "attach-nothing").waitForExistence(timeout: 5), "said with no wait on the logout")
+    }
+
+    func testTheRefusedChangesAreNamedInPlainWords() {
+        let app = launch("localAttach", attach: "refusing")
+        preview(app)
+        element(app, "attach-send").tap()
+        XCTAssertTrue(element(app, "attach-keep").waitForExistence(timeout: 20), "the refusal is said")
+        let rows = app.descendants(matching: .any)
+        XCTAssertTrue(rows.matching(NSPredicate(format: "label BEGINSWITH 'Pesée'")).firstMatch.exists, "a weigh-in is named")
+        let set = rows.matching(NSPredicate(format: "label BEGINSWITH 'Série'")).firstMatch
+        XCTAssertTrue(set.exists, "a set is named")
+        XCTAssertTrue(set.label.contains("série 1"), "its exercise and number: \(set.label)")
+        // No id, as a UUID's dashes and hex would read.
+        XCTAssertFalse(rows.matching(NSPredicate(format: "label MATCHES '.*[0-9a-f]{8}-[0-9a-f]{4}.*'")).firstMatch.exists,
+                       "no raw key")
+    }
+
+    func testTheAccountsCountsSayTheyAreOnTheAccount() {
+        let app = launch("localAttach", attach: "held")
+        preview(app)
+        let weighIns = element(app, "attach-count-weighIns")
+        XCTAssertTrue(weighIns.label.contains("sur ton compte"), weighIns.label)
+        XCTAssertFalse(weighIns.label.contains("déjà ici"), weighIns.label)
+    }
+
+    func testTheCloseDuringTheCheckLeavesNoNoticeBehind() {
+        let app = launch("localAttach", more: ["-BelayNoticeDelay", "3"])
+        connect(app)
+        address(app)
+        element(app, "attach-close").tap()
+        XCTAssertTrue(element(app, "local-connect").waitForExistence(timeout: 5))
+        element(app, "local-connect").tap()
+        XCTAssertTrue(app.textFields["attach-address"].waitForExistence(timeout: 5), "the address again")
+        XCTAssertFalse(element(app, "consent-accept").waitForExistence(timeout: 5), "the late notice is not shown")
+    }
+
+    func testTheCloseOnThePreviewStaysLocal() {
+        let app = launch("localAttach")
+        preview(app)
+        element(app, "attach-close").tap()
+        XCTAssertTrue(element(app, "local-line").waitForExistence(timeout: 5), "still local")
+        ended(app)
+        XCTAssertNotEqual(element(app, "debug-local-files").value as? String, "files·0 id·no", "the local store stays")
+    }
+
+    func testLesGarderStaysLocal() {
+        let app = launch("localAttach", attach: "refusing")
+        preview(app)
+        element(app, "attach-send").tap()
+        let keep = element(app, "attach-keep")
+        XCTAssertTrue(keep.waitForExistence(timeout: 20))
+        keep.tap()
+        XCTAssertTrue(element(app, "local-line").waitForExistence(timeout: 5), "still local")
+        ended(app)
+        XCTAssertNotEqual(element(app, "debug-local-files").value as? String, "files·0 id·no", "the local store stays")
     }
 
     func testAttachCountsThenSends() {

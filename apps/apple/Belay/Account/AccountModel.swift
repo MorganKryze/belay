@@ -256,10 +256,12 @@ final class AccountModel {
     }
 
     /// The address checked, its notice read for the attach's sign-in.
-    func askAttachConsent(at instance: Instance) async {
+    func askAttachConsent(at instance: Instance, for flow: AttachFlow) async {
         readingNotice = true
         await askConsent(at: instance, then: .attach)
         readingNotice = false
+        // The screen closed while the notice was read: no notice outlives it.
+        if attach !== flow, consentAsk?.next == .attach { consentAsk = nil }
     }
 
     func checkAddress(_ address: String) async -> Result<Instance, InstanceError> {
@@ -267,17 +269,20 @@ final class AccountModel {
     }
 
     /// The attach's sign-in, local mode kept: the token is kept for the instance, nothing else.
-    func authorizeAttach(at instance: Instance) async -> Result<String, SignInFailure> {
+    /// The attach's mark is written before the token is kept: a kill from here to the preview ends
+    /// that session at the next launch.
+    func authorizeAttach(at instance: Instance, marking attach: Attach) async -> Result<String, SignInFailure> {
         switch await SignInFlow.authorize(at: instance, using: http, open: openSheet) {
         case .failure(let failure):
             consent.forget(at: instance)
             return .failure(failure)
         case .success(let token):
+            attach.markSignIn()
             do {
                 try session.keep(origin: instance.origin.absoluteString, token: token)
             } catch {
                 await logout(token: token, at: instance, using: http)
-                consent.forget(at: instance)
+                await attach.cancel(userId: nil, keeper: consent)
                 return .failure(.failed)
             }
             return .success(token)
