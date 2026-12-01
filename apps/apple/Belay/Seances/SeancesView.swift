@@ -100,14 +100,18 @@ struct SeancesView: View {
             Button {
                 logging = training.logChoices()
             } label: {
-                Label {
+                // A row of its own, not a Label: a list's label style holds each line to one height,
+                // and the audit reads both lines as clipped.
+                HStack(spacing: 14) {
+                    Image(systemName: "plus").foregroundStyle(.ink).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Saisir une séance", tableName: "Seances").font(.body.weight(.medium)).foregroundStyle(.ink)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text("faite sans l’app, un autre jour", tableName: "Seances").font(.subheadline)
                             .foregroundStyle(.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                } icon: {
-                    Image(systemName: "plus").foregroundStyle(.ink)
+                    Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .contentShape(.rect)
