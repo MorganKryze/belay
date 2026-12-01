@@ -622,7 +622,8 @@ public struct Attach: Sendable {
     return .erased
   }
 
-  /// What moves with the data, as the account lacks it: the efforts (`settled` and no floor kept)
+  /// What moves with the data, as the account lacks it: this phone's bookkeeping of the efforts
+  /// (the draft, `settled`, what Health relates; the effort itself goes as its session's change)
   /// and the Health state, whose written days are the union of both sides', so none reaches Santé
   /// twice. A weigh-in's entry moves under its Santé id, which names the local account.
   static let moved = ["efforts", "healthSettings", "healthWritten", "stepsWritten"]

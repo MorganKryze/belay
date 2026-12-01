@@ -61,7 +61,7 @@ private func file(_ name: String) throws -> ExportFile {
   private func rows() throws -> ExportFile.Rows { try store.writer.read(AccountStore.exportRows) }
   private func queued() throws -> Int { try store.outbox(limit: nil).count }
 
-  @Test(arguments: ["full", "opposite", "empty", "ahead"])
+  @Test(arguments: ["full", "opposite", "empty", "ahead", "legacy"])
   func theSameFileGivesTheSameChangesAsTheWeb(name: String) throws {
     let file = try file(name)
     let changes = try changesFromRows(file.rows, exportedAt: file.exportedAt)
@@ -130,17 +130,39 @@ private func file(_ name: String) throws -> ExportFile {
     #expect(try store.efforts().isEmpty)
   }
 
-  @Test func effortsFillOnlySessionsWithNone() throws {
-    let file = try file("full")
-    let given = try #require(file.rows.efforts?.first { $0.floor != nil })
-    let filled = try AccountStore.inMemory(userId: "u2")
-    _ = try filled.importFile(file)
-    #expect(try filled.effort(workoutId: given.workoutId)?.floor == given.floor)
-    #expect(try filled.efforts().count == 1, "an effort with no floor fills nothing")
+  private func effortOf(_ id: String) throws -> (floor: Int?, at: String?)? {
+    try rows().workouts.first { $0.id == id }.map { ($0.effort, $0.effortAt) }
+  }
 
-    try store.giveEffort(workoutId: given.workoutId, floor: 2)
+  private func queuedEfforts() throws -> [String] {
+    try store.outbox(limit: nil).compactMap {
+      if case .workout(let w) = $0.change, case .effort = w.edit { w.id } else { nil }
+    }
+  }
+
+  @Test func anOlderFilesEffortIsDatedAtItsSessionsEndAndQueued() throws {
+    let file = try file("legacy")
+    let (ended, open, own) = (file.rows.workouts[0], file.rows.workouts[1], file.rows.workouts[2])
+    let imported = try store.importFile(file)
+    #expect(try effortOf(ended.id)! == (4, ended.endedAt))
+    #expect(try effortOf(open.id)! == (nil, nil), "an open session has no end to date by")
+    #expect(try effortOf(own.id)! == (3, own.effortAt), "a row's own effort is never replaced")
+    #expect(try queuedEfforts().sorted() == [ended.id, own.id].sorted())
+    #expect(imported.efforts == 2)
+    #expect(try store.efforts().isEmpty, "no draft: the effort is the session's own")
+  }
+
+  @Test func anOlderFileNeverReplacesALaterEffort() throws {
+    let file = try file("legacy")
+    let ended = file.rows.workouts[0]
     _ = try store.importFile(file)
-    #expect(try store.effort(workoutId: given.workoutId)?.floor == 2)
+    try store.giveEffort(workoutId: ended.id, floor: 2)
+    try store.settleEffort(workoutId: ended.id, at: "2026-11-20T08:00:00.000Z")
+    let waiting = try queued()
+    let again = try store.importFile(file)
+    #expect(try effortOf(ended.id)?.floor == 2)
+    #expect(again.written == 0 && again.efforts == 0)
+    #expect(try queued() == waiting)
   }
 
   @Test func aRenamedCreatineKeepsItsKind() throws {
@@ -181,26 +203,16 @@ private func file(_ name: String) throws -> ExportFile {
     }
     file = read
     _ = try store.importFile(file)
-    #expect(try store.effort(workoutId: given.workoutId)?.floor == given.floor)
+    #expect(try effortOf(given.workoutId)?.floor == given.floor)
   }
 
-  @Test func anEffortLeftWithNoFloorIsNeverFilled() throws {
-    let file = try file("full")
-    let given = try #require(file.rows.efforts?.first { $0.floor != nil })
-    let start = try #require(
-      changesFromRows(file.rows, exportedAt: file.exportedAt).first {
-        if case .workout(let w) = $0, w.id == given.workoutId, case .start = w.edit {
-          true
-        } else {
-          false
-        }
-      })
-    _ = try store.importChanges([start])
-    try store.giveEffort(workoutId: given.workoutId, floor: nil)
-    try store.settleEffort(workoutId: given.workoutId, at: Fixture.time(40))
+  @Test func aFloorOffTheScaleIsNoEffort() throws {
+    var file = try file("legacy")
+    let ended = file.rows.workouts[0]
+    file.rows.efforts = [.init(workoutId: ended.id, floor: 6), .init(workoutId: ended.id, floor: 0)]
     let imported = try store.importFile(file)
-    #expect(try store.effort(workoutId: given.workoutId)?.floor == nil)
-    #expect(imported.efforts == 0)
+    #expect(try effortOf(ended.id)?.floor == nil)
+    #expect(imported.refused == 0 && imported.efforts == 1, "only the row's own effort")
   }
 
   @Test func aPlanSlotKeepsAKeyOfALaterVersion() throws {
@@ -231,7 +243,7 @@ private func file(_ name: String) throws -> ExportFile {
     let plan = try JSONDecoder().decode([Slot].self, from: Data(text.utf8))
     let change = Change.workout(
       WorkoutChange(id: id, at: "2099-01-01T00:00:00.000Z", edit: .plan(plan)))
-    _ = try store.importChanges([change], efforts: [])
+    _ = try store.importChanges([change])
     let written = try #require(try rows().workouts.first { $0.id == id })
     let onDisk = String(decoding: try JSONEncoder().encode(written.plan), as: UTF8.self)
     #expect(onDisk.contains(#""extra":2"#))

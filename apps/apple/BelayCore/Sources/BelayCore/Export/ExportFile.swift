@@ -47,7 +47,8 @@ public struct ExportFile: Codable, Sendable, Equatable {
     }
   }
 
-  /// The effort felt on a session, kept by this phone only: no write time of its own.
+  /// The effort felt on a session, as a file from before the effort was a session's field lists
+  /// it: no write time of its own. Read, never written.
   public struct Effort: Codable, Sendable, Equatable {
     public var workoutId: String
     /// Nil: none given, or a number no floor is (a fraction), which fills nothing.
@@ -94,7 +95,7 @@ public struct ExportFile: Codable, Sendable, Equatable {
     public var activeProgram: ActiveProgramRow?
     public var target: TargetRow?
     public var profile: ProfileRow?
-    /// Absent from a file another app wrote.
+    /// Only in a file from before the effort was a session's field: read, never written.
     public var efforts: [Effort]?
 
     private enum CodingKeys: String, CodingKey {

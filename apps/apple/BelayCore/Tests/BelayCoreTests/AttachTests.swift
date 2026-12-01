@@ -884,6 +884,50 @@ extension AttachTests {
     #expect(try account().effort(workoutId: both)?.floor == 5)
   }
 
+  @Test func theAccountHoldsTheLocalEffortsOnce() async throws {
+    let w = try session()
+    try local.giveEffort(workoutId: w, floor: 3)
+    try local.settleEffort(workoutId: w, at: Fixture.time(40))
+    let instance = try AttachInstance()
+    let attach = try await sent(instance)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+
+    let row = try #require(try rows(account()).workouts.first { $0.id == w })
+    #expect(row.effort == 3 && row.effortAt == Fixture.time(40))
+    #expect(try rows(instance.server).workouts.first { $0.id == w }?.effort == 3)
+    #expect(try account().outbox(limit: nil).isEmpty)
+  }
+
+  @Test func theEffortsTableMovesOnlyThisPhonesBookkeeping() async throws {
+    let w = try session()
+    try local.giveEffort(workoutId: w, floor: 3)
+    try local.settleEffort(workoutId: w, at: Fixture.time(40))
+    try local.markEffortRelated(workoutId: w, floor: 3, at: Fixture.time(45))
+    let instance = try AttachInstance()
+    let attach = try await sent(instance)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+
+    #expect(
+      try account().effort(workoutId: w)
+        == SessionEffort(workoutId: w, floor: 3, settled: true, relatedAt: Fixture.time(45), relatedFloor: 3))
+    // Settling again on the account finds the effort already its own: nothing queued twice.
+    try account().settleEndedEfforts(except: nil, at: Fixture.time(90))
+    #expect(try account().outbox(limit: nil).isEmpty)
+  }
+
+  @Test func anEffortOnlyTheAccountHoldsIsNoOverlap() async throws {
+    let w = try session()
+    let instance = try AttachInstance()
+    _ = try instance.server.importChanges(
+      try changesFromRows(try rows(local), exportedAt: Fixture.time(60))
+        + [.workout(WorkoutChange(id: w, at: Fixture.time(50), edit: .effort(4)))])
+    let attach = try await sent(instance)
+    #expect(try rows(account()).workouts.first { $0.id == w }?.effort == 4)
+
+    let plan = try attach.plan(local: local, userId: "u1")
+    #expect(!plan.overlap.contains { $0.field == "effort" })
+  }
+
   @Test func aCopyCutBeforeTheEraseRepeatsAndTheAccountStoreStays() async throws {
     let w = try session()
     try local.giveEffort(workoutId: w, floor: 2)

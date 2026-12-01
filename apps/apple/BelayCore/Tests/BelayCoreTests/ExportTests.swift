@@ -25,7 +25,7 @@ private let vectors: ExportVectors = {
 private func json(_ data: Data) throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: data) }
 
 @Suite struct ExportTests {
-  @Test(arguments: ["full", "opposite", "empty"])
+  @Test(arguments: ["full", "opposite", "empty", "legacy"])
   func aFileWrittenByTheWebIsReadAndWrittenBackEqual(name: String) throws {
     let written = try #require(vectors.files[name])
     let file = try JSONDecoder().decode(ExportFile.self, from: JSONEncoder().encode(written))
@@ -39,12 +39,13 @@ private func json(_ data: Data) throws -> JSONValue { try JSONDecoder().decode(J
     #expect(ExportFile.name(at: at, language: c.lang, timeZone: paris) == c.name)
   }
 
-  @Test func theStoreIsWrittenWithItsEffortsAndNoDeviceState() throws {
+  @Test func theStoreIsWrittenWithItsEffortInItsRowAndNoDeviceState() throws {
     let store = try AccountStore.inMemory(userId: "u1")
     let w = Fixture.id(1)
     try store.applyServer(
       sent: [], response: Fixture.response(workouts: [Fixture.workoutRow(w, ended: Fixture.time(30))]))
     try store.giveEffort(workoutId: w, floor: 4)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let now = try #require(ISO8601DateFormatter.withMilliseconds.date(from: "2026-11-20T08:00:00.000Z"))
     let built = try store.buildExport(
       source: .local(id: "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d99"), appVersion: "1.4.0", language: "fr", now: now)
@@ -55,7 +56,8 @@ private func json(_ data: Data) throws -> JSONValue { try JSONDecoder().decode(J
     #expect(file.source == .local(id: "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d99"))
     #expect(file.lastSync == nil)
     #expect(file.rows.workouts.map(\.id) == [w])
-    #expect(file.rows.efforts == [ExportFile.Effort(workoutId: w, floor: 4)])
+    #expect(file.rows.workouts.first?.effort == 4)
+    #expect(file.rows.efforts == nil, "writes no efforts list")
     #expect(built.name.hasPrefix("Belay \u{2014} tes données \u{2014} "))
     #expect(!built.behind)
     // Every unwritten field is there as null, as the shared schema asks.
@@ -63,6 +65,7 @@ private func json(_ data: Data) throws -> JSONValue { try JSONDecoder().decode(J
       case .array(let workouts)? = rows["workouts"], case .object(let row)? = workouts.first
     else { Issue.record("no workout in the file"); return }
     #expect(row["planAt"] == .null && rows["profile"] == .null && top["lastSync"] == .null)
+    #expect(rows["efforts"] == nil)
   }
 
   @Test func aSignedInDeviceIsBehindWhileChangesWaitOrNoSyncLanded() throws {
@@ -177,7 +180,7 @@ private func json(_ data: Data) throws -> JSONValue { try JSONDecoder().decode(J
     #expect(rows.activeProgram == written.activeProgram, "activeProgram")
     #expect(rows.target == written.target, "target")
     #expect(rows.profile == written.profile, "profile")
-    #expect(rows.efforts == [ExportFile.Effort(workoutId: ended.id, floor: 4)], "efforts")
+    #expect(rows.efforts == nil, "a draft stays on the phone; no efforts list")
 
     let source = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Vectors/export-ios.json")
     if ProcessInfo.processInfo.environment["BELAY_WRITE_VECTORS"] == "1" { try built.data.write(to: source) }

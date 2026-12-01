@@ -128,7 +128,8 @@ extension AccountStore {
       activeProgram: try Rows.single(ActiveProgramRow.self, db, "activeProgram"),
       target: try Rows.single(TargetRow.self, db, "target"),
       profile: try Rows.single(ProfileRow.self, db, "profile"),
-      efforts: try efforts(db).map { ExportFile.Effort(workoutId: $0.workoutId, floor: $0.floor) })
+      // The effort is written in its session's row: no efforts list in a file of this app's.
+      efforts: nil)
   }
 
   static func queued(_ db: Database) throws -> Int {

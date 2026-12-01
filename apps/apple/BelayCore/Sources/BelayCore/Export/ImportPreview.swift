@@ -115,8 +115,10 @@ extension AccountStore {
         let key = Self.key(kind, row)
         guard let held = ours[key] else { continue }
         for field in Set(held.keys).union(row.keys).sorted() where !Self.isTime(field) {
-          let time = Self.timeKey(row, field)
-          if let time, row[time] is NSNull { continue }
+          // A time the file holds as null, or lacks while this side has one, means the file never
+          // wrote the value: a row from before the field existed.
+          let time = Self.timeKey(row, field) ?? Self.timeKey(held, field)
+          if let time, row[time] == nil || row[time] is NSNull { continue }
           if try Self.canonical(held[field]) != Self.canonical(row[field]) {
             let keepsFile = try Self.canonical(kept[key]?[field]) == Self.canonical(row[field])
             values.append(ImportOverlap(kind: kind, key: key, field: field, keepsFile: keepsFile))
