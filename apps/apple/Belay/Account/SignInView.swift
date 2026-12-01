@@ -72,11 +72,11 @@ struct SignInView: View {
                 }
             }
             .listRowBackground(Color.surface)
-            FootRow { submitButton }
         }
         .belayList()
         .navigationTitle(Text("Connexion", tableName: "Account"))
-        .footActions { submitButton }
+        // Pinned at every size: the screen holds only an address field.
+        .safeAreaBar(edge: .bottom) { FootBar { submitButton } }
         // The notice comes next, before any sign-in; going back from it is « Refuser ».
         .navigationDestination(isPresented: Binding(
             get: { !account.opensTheApp && account.consentAsk != nil },
