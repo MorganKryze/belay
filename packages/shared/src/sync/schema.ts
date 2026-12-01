@@ -18,6 +18,7 @@ import {
   isSteps,
 } from "../training/activities";
 import {
+  isEffort,
   isExerciseNotes,
   isNote,
   isPlan,
@@ -265,6 +266,13 @@ export const WorkoutChangeSchema = z.discriminatedUnion("field", [
     id: z.uuid(),
     field: z.literal("note"),
     value: z.nullable(note),
+    at,
+  }),
+  z.object({
+    kind: z.literal("workout"),
+    id: z.uuid(),
+    field: z.literal("effort"),
+    value: z.nullable(z.custom<number>(isEffort)),
     at,
   }),
   z.object({
@@ -567,6 +575,9 @@ export const WorkoutRowSchema = z.object({
   endedAtAt: writtenAt,
   note: z.nullable(z.string()),
   noteAt: writtenAt,
+  // Absent from an older server's row.
+  effort: z.optional(z.nullable(z.int())),
+  effortAt: z.optional(writtenAt),
   exerciseNotes: z.record(z.string(), z.string()),
   exerciseNotesAt: writtenAt,
   removed: z.boolean(),

@@ -139,6 +139,8 @@ describe("a session through /api/sync", () => {
         endedAtAt: null,
         note: null,
         noteAt: null,
+        effort: null,
+        effortAt: null,
         exerciseNotes: {},
         exerciseNotesAt: null,
         removed: false,
