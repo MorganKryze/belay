@@ -186,4 +186,54 @@ final class SeancesAfterwardsTests: XCTestCase {
         XCTAssertTrue(rows(app).firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(rows(app).matching(yesterday).count, 2, "the session sits under Tuesday")
     }
+
+    // MARK: Walk
+
+    /// One picture per step, kept in the result and written to BELAY_CAPTURE, at the default size
+    /// and at AX5: the entry, the sheet, the editor empty, its refusal, its sets, the session saved.
+    func testLoggingAPastSessionWalk() throws {
+        guard let folder = ProcessInfo.processInfo.environment["BELAY_CAPTURE"] else {
+            throw XCTSkip("captures only on demand")
+        }
+        for (size, more) in [
+            ("default", [String]()), ("ax5", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
+        ] {
+            func shoot(_ step: String) throws {
+                let name = "\(step)-\(size)"
+                let picture = XCUIScreen.main.screenshot()
+                let attachment = XCTAttachment(screenshot: picture)
+                attachment.name = name
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                try picture.pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+            }
+            let app = launch("pastSession", extra: more)
+            app.openHistory()
+            let entry = element(app, "history-log")
+            XCTAssertTrue(app.swipeUpUntil(entry), "Historique offers « Saisir une séance »")
+            try shoot("1-entry")
+            entry.tap()
+            XCTAssertTrue(element(app, "log-date").waitForExistence(timeout: 5), "the sheet opens")
+            try shoot("2-sheet")
+            let open = element(app, "log-open")
+            XCTAssertTrue(app.swipeUpUntil(open))
+            open.tap()
+            XCTAssertTrue(app.navigationBars["Séance B"].waitForExistence(timeout: 5), "the editor opens on B")
+            let save = element(app, "afterwards-save")
+            try shoot("3-editor-empty")
+            XCTAssertTrue(app.swipeUpUntil(save, swipes: 20))
+            save.tap()
+            XCTAssertTrue(app.alerts["Ajoute au moins une série"].waitForExistence(timeout: 5), "the save says why")
+            try shoot("4-refusal")
+            app.alerts.buttons["OK"].tap()
+            addSet(app, kg: "60")
+            addSet(app, kg: nil)
+            try shoot("5-editor-sets")
+            XCTAssertTrue(app.swipeUpUntil(save, swipes: 20))
+            save.tap()
+            XCTAssertTrue(rows(app).firstMatch.waitForExistence(timeout: 5), "back on Historique")
+            try shoot("6-saved")
+            app.terminate()
+        }
+    }
 }
