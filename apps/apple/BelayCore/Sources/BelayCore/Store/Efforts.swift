@@ -34,33 +34,39 @@ extension AccountStore {
     try update(workoutId) { $0.floor = floor }
   }
 
-  /// The summary was left at `at`: the draft, given or not, becomes the session's effort.
+  /// The summary was left at `at`: the draft, given or not, becomes the session's effort. A time
+  /// no reader takes settles nothing.
   public func settleEffort(workoutId: String, at: String) throws {
     try writer.write { db in
       let effort =
         try Self.effort(db, workoutId: workoutId)
         ?? SessionEffort(workoutId: workoutId, floor: nil, settled: false, relatedAt: nil)
-      try Self.settle(db, effort, at: at)
+      _ = try Self.settle(db, effort, at: at)
     }
   }
 
   /// Settles every effort left unsettled on a session that has ended, but `except`'s, still on
   /// screen: a summary closed by the app's end, or by a write that failed, would otherwise hold
-  /// its effort back for good.
-  public func settleEndedEfforts(except: String?, at: String) throws {
+  /// its effort back for good. Returns whether a change was queued.
+  @discardableResult
+  public func settleEndedEfforts(except: String?, at: String) throws -> Bool {
     try writer.write { db in
+      var queued = false
       for effort in try Self.efforts(db) where !effort.settled && effort.workoutId != except {
         guard try Rows.get(WorkoutRow.self, db, "workouts", id: effort.workoutId)?.endedAt != nil
         else { continue }
-        try Self.settle(db, effort, at: at)
+        if try Self.settle(db, effort, at: at) { queued = true }
       }
+      return queued
     }
   }
 
   /// Marks `effort` settled and, in the same write, records its floor as the session's effort
   /// at `at`, unless the session already holds that floor (none over none included): settling
-  /// twice, or leaving a summary untouched, queues nothing.
-  private static func settle(_ db: Database, _ effort: SessionEffort, at: String) throws {
+  /// twice, or leaving a summary untouched, queues nothing. The time is queued as the contract
+  /// writes it; one no reader takes leaves the draft as it is. Returns whether it queued.
+  private static func settle(_ db: Database, _ effort: SessionEffort, at: String) throws -> Bool {
+    guard let at = Instant.date(at).map(Instant.string) else { return false }
     var settled = effort
     settled.settled = true
     try db.execute(
@@ -68,8 +74,9 @@ extension AccountStore {
       arguments: [effort.workoutId, Rows.encode(settled)])
     guard let row = try Rows.get(WorkoutRow.self, db, "workouts", id: effort.workoutId),
       row.effort != effort.floor
-    else { return }
+    else { return false }
     try record(db, .workout(WorkoutChange(id: effort.workoutId, at: at, edit: .effort(effort.floor))))
+    return true
   }
 
   /// Health holds a score mirroring `floor`, the session's effort, since `at`.

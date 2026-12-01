@@ -1,3 +1,4 @@
+import Foundation
 import GRDB
 import Testing
 
@@ -23,14 +24,15 @@ import Testing
 
   /// A store as the build before this one left it: `ended` sessions ended at minute 30, the
   /// efforts it kept on this phone, and a pull well under way.
-  private func upgraded(_ db: DatabaseQueue, efforts: [SessionEffort], held: [String: Int] = [:], open: [String] = [])
-    throws
-  {
+  private func upgraded(
+    _ db: some DatabaseWriter, efforts: [SessionEffort], held: [String: Int] = [:], open: [String] = [],
+    endedAt: String = Fixture.time(30)
+  ) throws {
     try Schema.migrator.migrate(db, upTo: "v5")
     try db.write { db in
       for effort in efforts {
         var row = Fixture.workoutRow(
-          effort.workoutId, ended: open.contains(effort.workoutId) ? nil : Fixture.time(30))
+          effort.workoutId, ended: open.contains(effort.workoutId) ? nil : endedAt)
         if let floor = held[effort.workoutId] { (row.effort, row.effortAt) = (floor, Fixture.time(35)) }
         try Rows.put(db, "workouts", id: effort.workoutId, row)
         try db.execute(
@@ -106,5 +108,63 @@ import Testing
     try Schema.migrator.migrate(db)
     #expect(try db.read(AccountStore.cursor) == "0")
     #expect(try db.read(AccountStore.lastSync) == nil)
+  }
+
+  /// A session's end kept in another ISO form is queued as the contract writes a time.
+  @Test func anEndInAnotherFormIsQueuedAsTheContractWritesIt() throws {
+    let db = try DatabaseQueue()
+    let id = Fixture.id(1)
+    let end = Fixture.time(30)
+    let other = end.replacingOccurrences(of: ".000Z", with: "+00:00")
+    try #require(other != end)
+    try upgraded(
+      db, efforts: [SessionEffort(workoutId: id, floor: 3, settled: true, relatedAt: nil)], endedAt: other)
+    try Schema.migrator.migrate(db)
+    #expect(try queued(db) == [WorkoutChange(id: id, at: end, edit: .effort(3))])
+  }
+
+  /// A step killed partway leaves no marker and no change; run again, it queues each effort once.
+  @Test func aStepKilledPartwayQueuesOnceWhenRunAgain() throws {
+    let db = try DatabaseQueue()
+    try upgraded(db, efforts: [SessionEffort(workoutId: Fixture.id(1), floor: 3, settled: true, relatedAt: nil)])
+    try db.write {
+      try $0.execute(
+        sql: "CREATE TRIGGER refuse BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'refused'); END")
+    }
+    #expect(throws: (any Error).self) { try Schema.migrator.migrate(db) }
+    #expect(try db.read { try Schema.migrator.appliedIdentifiers($0) }.contains("v6") == false)
+    #expect(try queued(db).isEmpty)
+
+    try db.write { try $0.execute(sql: "DROP TRIGGER refuse") }
+    try Schema.migrator.migrate(db)
+    #expect(try queued(db).count == 1)
+  }
+
+  /// The pull that starts over after the step brings the row without the effort: the queued
+  /// effort stays on top, and a relaunch queues no second one.
+  @Test func aPullFromTheStartKeepsTheQueuedEffort() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let origin = URL(string: "https://belay.example")!
+    let url = AccountStore.fileURL(userId: "u1", origin: origin, in: folder)
+    let id = Fixture.id(1)
+    do {
+      let old = try DatabasePool(path: url.path)
+      try upgraded(old, efforts: [SessionEffort(workoutId: id, floor: 3, settled: true, relatedAt: nil)])
+      try old.close()
+    }
+    let queuedEffort = WorkoutChange(id: id, at: Fixture.time(30), edit: .effort(3))
+    do {
+      let store = try AccountStore.open(userId: "u1", origin: origin, in: folder)
+      #expect(try store.cursor() == "0")
+      let server = Fixture.workoutRow(id, ended: Fixture.time(30))
+      try store.applyServer(sent: [], response: Fixture.response(workouts: [server]))
+      let row = try store.history().workouts.first { $0.id == id }
+      #expect(row?.effort == 3)
+      #expect(try Fixture.changes(store) == [.workout(queuedEffort)])
+    }
+    let again = try AccountStore.open(userId: "u1", origin: origin, in: folder)
+    #expect(try Fixture.changes(again) == [.workout(queuedEffort)])
   }
 }

@@ -160,4 +160,33 @@ import Testing
     try store.giveEffort(workoutId: workoutId, floor: 1)
     #expect(try store.effort(workoutId: workoutId)?.floor == 1)
   }
+
+  /// The app asks for a sync only when a settle queued something.
+  @Test func theEndedSettleSaysWhetherItQueued() throws {
+    let store = try AccountStore.inMemory(userId: "u")
+    try endedSession(store, workoutId)
+    try store.giveEffort(workoutId: workoutId, floor: 2)
+    #expect(try store.settleEndedEfforts(except: nil, at: Fixture.time(50)))
+    // A draft left without a floor settles, and queues nothing.
+    let untouched = Fixture.id(9)
+    try endedSession(store, untouched)
+    try store.giveEffort(workoutId: untouched, floor: nil)
+    #expect(try store.settleEndedEfforts(except: nil, at: Fixture.time(51)) == false)
+    #expect(try store.effort(workoutId: untouched)?.settled == true)
+  }
+
+  /// A settle's time in another ISO form is queued as the contract writes it; one no reader
+  /// takes settles nothing and queues nothing.
+  @Test func aSettleTimeIsQueuedAsTheContractWritesIt() throws {
+    let store = try AccountStore.inMemory(userId: "u")
+    try endedSession(store, workoutId)
+    try store.giveEffort(workoutId: workoutId, floor: 2)
+    try store.settleEffort(workoutId: workoutId, at: "not a time")
+    #expect(try queuedEfforts(store).isEmpty)
+    #expect(try store.effort(workoutId: workoutId)?.settled == false)
+
+    let at = Fixture.time(50)
+    try store.settleEffort(workoutId: workoutId, at: at.replacingOccurrences(of: ".000Z", with: "+00:00"))
+    #expect(try queuedEfforts(store) == [WorkoutChange(id: workoutId, at: at, edit: .effort(2))])
+  }
 }

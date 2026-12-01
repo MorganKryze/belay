@@ -137,12 +137,14 @@ enum Schema {
     // before, kept on this phone only, becomes that session's effort, dated at the session's end
     // (when it was felt, and never later than an edit made elsewhere), and only where the row
     // holds none. The step runs once, in one transaction with its changes, so a relaunch or a
-    // kill never queues one twice. The pull starts over to bring down the efforts given elsewhere.
+    // kill never queues one twice. A floor whose session holds no end (its end refused and
+    // reverted) is left on the phone: the draft keeps no time to date it with. The pull starts over to bring down the efforts given elsewhere.
     migrator.registerMigration("v6") { db in
       for effort in try AccountStore.efforts(db) where effort.settled {
         guard let floor = effort.floor,
           let row = try Rows.get(WorkoutRow.self, db, "workouts", id: effort.workoutId),
-          let endedAt = row.endedAt, row.effort == nil, row.effortAt == nil
+          let endedAt = row.endedAt.flatMap(Instant.date).map(Instant.string),
+          row.effort == nil, row.effortAt == nil
         else { continue }
         try AccountStore.record(
           db, .workout(WorkoutChange(id: row.id, at: endedAt, edit: .effort(floor))))

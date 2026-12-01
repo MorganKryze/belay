@@ -489,8 +489,7 @@ final class TrainingModel {
     /// will show it again, so its effort is settled as it stands.
     private func settleEndedEfforts(except workoutId: String?) {
         do {
-            try store.settleEndedEfforts(except: workoutId, at: Instant.string(now()))
-            didWrite()
+            if try store.settleEndedEfforts(except: workoutId, at: Instant.string(now())) { didWrite() }
         } catch {
             Self.log.error("efforts not settled: \(AccountStore.logLabel(error), privacy: .public)")
         }
