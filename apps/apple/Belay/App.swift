@@ -168,14 +168,15 @@ private struct StoreProblemView: View {
             Text("Tes séances ne s’ouvrent pas sur ce téléphone. Réessaie.", tableName: "Account")
                 .foregroundStyle(.ink)
                 .listRowBackground(Color.surface)
+            FootRow { retry }
         }
         .belayList()
-        .safeAreaBar(edge: .bottom) {
-            FootBar {
-                PrimaryButton(title: "Réessayer", place: .foot, tableName: "Account", action: account.openStore)
-                    .accessibilityIdentifier("store-retry")
-            }
-        }
+        .footActions { retry }
+    }
+
+    private var retry: some View {
+        PrimaryButton(title: "Réessayer", place: .foot, tableName: "Account", action: account.openStore)
+            .accessibilityIdentifier("store-retry")
     }
 }
 

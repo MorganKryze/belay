@@ -74,18 +74,11 @@ struct LogSessionSheet: View {
                     duration
                 }
                 .listRowBackground(Color.surface)
-                Section {
-                    PrimaryButton(title: "Saisir les séries", tableName: "Seances") {
-                        dismiss()
-                        open(session.code, date, shown)
-                    }
-                    .accessibilityIdentifier("log-open")
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(.all, 0)
+                FootRow { openButton }
             }
             .belayList()
             .sheetWithoutBar()
+            .footActions { openButton }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { dismiss() }.accessibilityIdentifier("log-close")
@@ -93,6 +86,15 @@ struct LogSessionSheet: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    /// « Saisir les séries »: the editor, where the sets are entered.
+    private var openButton: some View {
+        PrimaryButton(title: "Saisir les séries", place: .foot, tableName: "Seances") {
+            dismiss()
+            open(session.code, date, shown)
+        }
+        .accessibilityIdentifier("log-open")
     }
 
     /// The letters side by side up to four sessions, a menu past that, from the planned one.

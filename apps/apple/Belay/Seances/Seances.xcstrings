@@ -312,16 +312,6 @@
         }
       }
     },
-    "Annuler" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancel"
-          }
-        }
-      }
-    },
     "Aucun programme" : {
       "localizations" : {
         "en" : {

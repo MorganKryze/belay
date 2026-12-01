@@ -104,31 +104,55 @@ struct ConsentView: View {
                     .accessibilityIdentifier("consent-withdraw")
             }
             .listRowBackground(Color.surface)
+            FootRow { foot }
         }
         .belayList()
-        .safeAreaBar(edge: .bottom) { foot }
+        .footActions { foot }
     }
 
     private var foot: some View {
-        FootBar {
-            VStack(spacing: 2) {
-                PrimaryButton(
-                    title: account.accepting ? "Un instant…" : "J’accepte", place: .foot, tableName: "Account"
-                ) {
-                    Task { await account.acceptConsent() }
-                }
-                .disabled(account.accepting)
-                .accessibilityIdentifier("consent-accept")
-                Button {
-                    Task { await account.refuseConsent() }
-                } label: {
-                    Text("Refuser", tableName: "Account")
+        VStack(spacing: 2) {
+            PrimaryButton(
+                title: account.accepting ? "Un instant…" : "J’accepte", place: .foot, tableName: "Account"
+            ) {
+                Task { await account.acceptConsent() }
+            }
+            .disabled(account.accepting)
+            .accessibilityIdentifier("consent-accept")
+            Button {
+                Task { await account.refuseConsent() }
+            } label: {
+                Text("Refuser", tableName: "Account")
+                    .font(.headline)
+                    .foregroundStyle(.ink)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .disabled(account.accepting)
+            .accessibilityIdentifier("consent-refuse")
+        }
+    }
+
+    /// A retry, and a way out unless the account is already in the app.
+    @ViewBuilder private var retryFoot: some View {
+        VStack(spacing: 2) {
+            PrimaryButton(
+                title: account.accepting ? "Un instant…" : "Réessayer", place: .foot, tableName: "Account"
+            ) {
+                Task { await account.retryConsent() }
+            }
+            .disabled(account.accepting)
+            .accessibilityIdentifier("consent-retry")
+            // Nothing was read, so nothing is decided: no tap forgotten, no one signed out.
+            // An account already in the app has no way around its notice: a retry only.
+            if ask.next != .record {
+                Button(action: account.dismissConsent) {
+                    Text("Annuler", tableName: "Account")
                         .font(.headline)
                         .foregroundStyle(.ink)
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.plain)
-                .disabled(account.accepting)
                 .accessibilityIdentifier("consent-refuse")
             }
         }
@@ -149,33 +173,10 @@ struct ConsentView: View {
                 .accessibilityIdentifier("consent-unreachable")
             }
             .listRowBackground(Color.surface)
+            FootRow { retryFoot }
         }
         .belayList()
-        .safeAreaBar(edge: .bottom) {
-            FootBar {
-                VStack(spacing: 2) {
-                    PrimaryButton(
-                        title: account.accepting ? "Un instant…" : "Réessayer", place: .foot, tableName: "Account"
-                    ) {
-                        Task { await account.retryConsent() }
-                    }
-                    .disabled(account.accepting)
-                    .accessibilityIdentifier("consent-retry")
-                    // Nothing was read, so nothing is decided: no tap forgotten, no one signed out.
-                    // An account already in the app has no way around its notice: a retry only.
-                    if ask.next != .record {
-                        Button(action: account.dismissConsent) {
-                            Text("Annuler", tableName: "Account")
-                                .font(.headline)
-                                .foregroundStyle(.ink)
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("consent-refuse")
-                    }
-                }
-            }
-        }
+        .footActions { retryFoot }
     }
 
     /// « Gérée par <operator> · <contact> », each as the instance serves it; the contact is a link

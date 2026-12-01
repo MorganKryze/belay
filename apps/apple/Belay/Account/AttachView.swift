@@ -127,19 +127,11 @@ struct AttachView: View {
                 }
             }
             .listRowBackground(Color.surface)
+            FootRow { addressFoot }
         }
         .belayList()
         .navigationTitle(Text("Connecter à un serveur", tableName: "Account"))
-        .safeAreaBar(edge: .bottom) {
-            FootBar {
-                PrimaryButton(
-                    title: flow.checking ? "Vérification…" : "Continuer", place: .foot, tableName: "Account",
-                    action: submit
-                )
-                .disabled(flow.checking || address.trimmingCharacters(in: .whitespaces).isEmpty)
-                .accessibilityIdentifier("attach-submit")
-            }
-        }
+        .footActions { addressFoot }
         .onChange(of: address) { old, typed in
             if typed.contains(where: \.isNewline) {
                 address = typed.filter { !$0.isNewline }
@@ -201,20 +193,11 @@ struct AttachView: View {
                 }
             }
             .listRowBackground(Color.surface)
+            FootRow { previewFoot }
         }
         .belayList()
         .navigationTitle(Text("Avant d’envoyer", tableName: "Account"))
-        .safeAreaBar(edge: .bottom) {
-            FootBar {
-                VStack(spacing: 2) {
-                    PrimaryButton(title: "Envoyer", place: .foot, tableName: "Account") {
-                        Task { await flow.send() }
-                    }
-                    .accessibilityIdentifier("attach-send")
-                    secondary("Pas maintenant", id: "attach-not-now") { flow.leave() }
-                }
-            }
-        }
+        .footActions { previewFoot }
     }
 
     // MARK: Sending
@@ -237,6 +220,48 @@ struct AttachView: View {
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityIdentifier("attach-progress")
         .navigationBarBackButtonHidden()
+    }
+
+    // MARK: Foot actions
+
+    /// The address step's « Continuer ».
+    @ViewBuilder private var addressFoot: some View {
+        PrimaryButton(
+            title: flow.checking ? "Vérification…" : "Continuer", place: .foot, tableName: "Account",
+            action: submit
+        )
+        .disabled(flow.checking || address.trimmingCharacters(in: .whitespaces).isEmpty)
+        .accessibilityIdentifier("attach-submit")
+    }
+
+    /// « Envoyer » or « Pas maintenant ».
+    @ViewBuilder private var previewFoot: some View {
+        VStack(spacing: 2) {
+            PrimaryButton(title: "Envoyer", place: .foot, tableName: "Account") {
+                Task { await flow.send() }
+            }
+            .accessibilityIdentifier("attach-send")
+            secondary("Pas maintenant", id: "attach-not-now") { flow.leave() }
+        }
+    }
+
+    /// Keep, export or abandon the refused changes.
+    @ViewBuilder private var refusedFoot: some View {
+        VStack(spacing: 2) {
+            PrimaryButton(title: "Les garder sur ce téléphone", place: .foot, tableName: "Account") {
+                flow.leave()
+            }
+            .accessibilityIdentifier("attach-keep")
+            secondary("Exporter", id: "attach-export") { exporting = true }
+            Button(role: .destructive) { abandoning = true } label: {
+                Text("Abandonner ces saisies", tableName: "Account")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.danger)
+            .accessibilityIdentifier("attach-abandon")
+        }
     }
 
     // MARK: Outcomes
@@ -262,28 +287,11 @@ struct AttachView: View {
             }
             .listRowBackground(Color.surface)
             .accessibilityIdentifier("attach-refused")
+            FootRow { refusedFoot }
         }
         .belayList()
         .navigationTitle(Text("Saisies refusées", tableName: "Account"))
-        .safeAreaBar(edge: .bottom) {
-            FootBar {
-                VStack(spacing: 2) {
-                    PrimaryButton(title: "Les garder sur ce téléphone", place: .foot, tableName: "Account") {
-                        flow.leave()
-                    }
-                    .accessibilityIdentifier("attach-keep")
-                    secondary("Exporter", id: "attach-export") { exporting = true }
-                    Button(role: .destructive) { abandoning = true } label: {
-                        Text("Abandonner ces saisies", tableName: "Account")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.danger)
-                    .accessibilityIdentifier("attach-abandon")
-                }
-            }
-        }
+        .footActions { refusedFoot }
         .alert(Text("Abandonner ces saisies\u{202F}?", tableName: "Account"), isPresented: $abandoning) {
             Button(role: .cancel) {} label: { Text("Annuler", tableName: "Account") }
             Button(role: .destructive) { Task { await flow.send(abandoning: true) } } label: {
@@ -301,17 +309,6 @@ struct AttachView: View {
             Text("L’envoi reprendra à la prochaine ouverture", tableName: "Account"),
             Text("Tes données restent sur ce téléphone en attendant.", tableName: "Account")
         )
-        .safeAreaBar(edge: .bottom) {
-            FootBar {
-                VStack(spacing: 2) {
-                    PrimaryButton(title: "Réessayer maintenant", place: .foot, tableName: "Account") {
-                        Task { await flow.send() }
-                    }
-                    .accessibilityIdentifier("attach-retry")
-                    secondary("Plus tard", id: "attach-plus-tard") { flow.leave() }
-                }
-            }
-        }
     }
 
     private func outcome(symbol: String, id: String, _ title: Text, _ detail: Text?) -> some View {
@@ -329,14 +326,24 @@ struct AttachView: View {
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(id)
+            FootRow { outcomeFoot(id) }
         }
-        .safeAreaBar(edge: .bottom) {
-            if id != "attach-later" {
-                FootBar {
-                    PrimaryButton(title: "OK", place: .foot, tableName: "Account") { flow.leave() }
-                        .accessibilityIdentifier("attach-ok")
+        .footActions { outcomeFoot(id) }
+    }
+
+    /// « OK » under an outcome; the send that waits for the next launch offers its own two.
+    @ViewBuilder private func outcomeFoot(_ id: String) -> some View {
+        if id == "attach-later" {
+            VStack(spacing: 2) {
+                PrimaryButton(title: "Réessayer maintenant", place: .foot, tableName: "Account") {
+                    Task { await flow.send() }
                 }
+                .accessibilityIdentifier("attach-retry")
+                secondary("Plus tard", id: "attach-plus-tard") { flow.leave() }
             }
+        } else {
+            PrimaryButton(title: "OK", place: .foot, tableName: "Account") { flow.leave() }
+                .accessibilityIdentifier("attach-ok")
         }
     }
 

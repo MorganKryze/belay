@@ -119,6 +119,11 @@ struct AfterwardsEditor: View {
         var id: String { item.id }
     }
 
+    private var saveButton: some View {
+        PrimaryButton(title: "Enregistrer", place: .foot, tableName: "Seances", action: save)
+            .accessibilityIdentifier("afterwards-save")
+    }
+
     var body: some View {
         let plan = training.afterwardsPlan(code: code, date: date)
         List {
@@ -140,6 +145,7 @@ struct AfterwardsEditor: View {
                 }
                 .listRowBackground(Color.surface)
             }
+            FootRow { saveButton }
         }
         .belayList()
         .navigationTitle(SessionText.short(code))
@@ -148,16 +154,12 @@ struct AfterwardsEditor: View {
         .navigationBarBackButtonHidden()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: { Text("Annuler", tableName: "Seances") }
+                // The system's cancel: a bar's text would keep one size at every text size.
+                Button(role: .cancel) { dismiss() }
                     .accessibilityIdentifier("afterwards-cancel")
             }
         }
-        .safeAreaBar(edge: .bottom) {
-            FootBar {
-                PrimaryButton(title: "Enregistrer", place: .foot, tableName: "Seances", action: save)
-                    .accessibilityIdentifier("afterwards-save")
-            }
-        }
+        .footActions { saveButton }
         .sheet(item: $sheet) { shown in
             CorrectSheet(
                 set: shown.item, exercise: training.exerciseName(shown.item.exerciseId), correcting: draft,

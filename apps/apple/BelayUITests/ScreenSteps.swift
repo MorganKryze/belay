@@ -27,11 +27,11 @@ extension XCUIApplication {
     /// The app on `fixture`, in French, with the device in `appearance` and the text at the
     /// system's default size or, `largest`, at AX5, the largest of the accessibility sizes.
     static func fixture(
-        _ fixture: String, appearance: XCUIDevice.Appearance, largest: Bool
+        _ fixture: String, appearance: XCUIDevice.Appearance, largest: Bool, more: [String] = []
     ) -> XCUIApplication {
         XCUIDevice.shared.appearance = appearance
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture]
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-BelayFixture", fixture] + more
         if largest {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
@@ -39,11 +39,29 @@ extension XCUIApplication {
         return app
     }
 
+    /// A foot action once its screen shows: at the accessibility sizes it ends the list, built
+    /// only when scrolled near, so the screen is swiped up until it takes a tap.
+    func reachFoot(_ foot: XCUIElement, timeout: TimeInterval = 10) -> Bool {
+        if foot.waitForExistence(timeout: timeout), foot.isHittable { return true }
+        return swipeUpUntil(foot, swipes: 20)
+    }
+
+    /// At the accessibility sizes a screen's foot action sits at the end of its scroll: swiped to,
+    /// it takes a tap, and a swipe back down moves it with the content instead of leaving it pinned.
+    func footScrolls(_ foot: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(swipeUpUntil(foot, swipes: 20), "the foot action is reached by scrolling", file: file, line: line)
+        let reached = foot.frame
+        swipeDown(velocity: .slow)
+        // Scrolled away, the list may drop the row: gone counts as moved, as a pinned bar never is.
+        XCTAssertTrue(!foot.exists || foot.frame.minY != reached.minY, "the foot action scrolls with the content", file: file, line: line)
+        XCTAssertTrue(swipeUpUntil(foot, swipes: 20), "the foot action is reached again", file: file, line: line)
+    }
+
     /// Accueil's « Voir la séance », then the preview of session `title`.
     /// Accepts the instance's notice, which each sign-in asks first.
     func acceptNotice(file: StaticString = #filePath, line: UInt = #line) {
         let accept = descendants(matching: .any).matching(identifier: "consent-accept").firstMatch
-        XCTAssertTrue(accept.waitForExistence(timeout: 10), "the notice comes before the sign-in", file: file, line: line)
+        XCTAssertTrue(reachFoot(accept), "the notice comes before the sign-in", file: file, line: line)
         accept.tap()
     }
 
