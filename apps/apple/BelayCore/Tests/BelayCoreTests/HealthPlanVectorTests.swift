@@ -18,8 +18,21 @@ private struct HealthFile: Decodable, Sendable {
     let written: [String: HealthWritten]
     let allowed: Bool
     let owner: String
+    let history: String
     let now: Int64
     let result: [HealthObject]
+    var testDescription: String { name }
+  }
+  struct Counts: Decodable, Sendable, Equatable {
+    let sessions: Int
+    let weighings: Int
+  }
+  struct CountsCase: Decodable, Sendable, CustomTestStringConvertible {
+    let name: String
+    let turnedOnAt: Int64?
+    let written: [String: HealthWritten]
+    let weights: [WeightRow]
+    let result: Counts
     var testDescription: String { name }
   }
   struct Span: Decodable, Sendable, Equatable {
@@ -58,6 +71,7 @@ private struct HealthFile: Decodable, Sendable {
     let weights: [WeightRow]?
     let allowed: Bool
     let owner: String
+    let history: String
     let now: Int64
     let result: [HealthObject]
     var testDescription: String { name }
@@ -95,6 +109,7 @@ private struct HealthFile: Decodable, Sendable {
   let workouts: [WorkoutRow]
   let sets: [SetRow]
   let planHealth: [PlanCase]
+  let historyCounts: [CountsCase]
   let finishedSpan: [SpanCase]
   let versionOf: [VersionCase]
   let ownerOf: [OwnerCase]
@@ -121,7 +136,8 @@ struct HealthPlanVectorTests {
     let file = try HealthFile.load()
     let input = HealthPlanInput(
       workouts: file.workouts, sets: file.sets, on: c.on, turnedOnAt: c.turnedOnAt,
-      written: c.written, allowed: c.allowed, now: c.now, owner: c.owner)
+      written: c.written, allowed: c.allowed, now: c.now, owner: c.owner,
+      everything: c.history != "no")
     #expect(BelayCore.planHealth(input) == c.result)
   }
 
@@ -138,8 +154,17 @@ struct HealthPlanVectorTests {
     let input = HealthPlanInput(
       workouts: [], sets: [], on: true, turnedOnAt: c.turnedOnAt, written: c.written,
       allowed: false, now: c.now, owner: c.owner, weights: c.weights ?? file.weights,
-      allowedWeighIns: c.allowed, timeZone: paris)
+      allowedWeighIns: c.allowed, timeZone: paris, everything: c.history != "no")
     #expect(BelayCore.planHealth(input) == c.result)
+  }
+
+  @Test(arguments: try HealthFile.load().historyCounts)
+  fileprivate func historyCounts(_ c: HealthFile.CountsCase) throws {
+    let file = try HealthFile.load()
+    let counts = BelayCore.historyCounts(
+      workouts: file.workouts, sets: file.sets, weights: c.weights, turnedOnAt: c.turnedOnAt,
+      written: c.written, timeZone: paris)
+    #expect(HealthFile.Counts(sessions: counts.sessions, weighings: counts.weighings) == c.result)
   }
 
   @Test(arguments: try HealthFile.load().sampleTime)

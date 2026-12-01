@@ -94,6 +94,17 @@ func afterOutcome(_ o: HealthObject, _ outcome: HealthOutcome, kept: HealthWritt
   }
 }
 
+/// How far a run sending the history is: the objects Health answered of the plan's.
+public struct HealthProgress: Sendable, Equatable {
+  public var done: Int
+  public var total: Int
+
+  public init(done: Int, total: Int) {
+    self.done = done
+    self.total = total
+  }
+}
+
 private let log = Logger(subsystem: "cloud.libresoftware.belay", category: "health")
 
 /// One run for the account of `store`, whose `ownerOf` is `owner`, where the person is in
@@ -101,20 +112,26 @@ private let log = Logger(subsystem: "cloud.libresoftware.belay", category: "heal
 /// only: the phone then holds what the other devices wrote, so a day's steps typed on the web is
 /// seen before Health's figure could replace it (R4). The caller runs one at a time (`HealthRuns`);
 /// cancelled, the run stops before the next object. Returns how many weigh-ins and days of
-/// steps it imported, which the sync then sends.
+/// steps it imported, which the sync then sends. While the history is asked, `progress` hears
+/// how far its plan is, then nil once the run is over.
 @discardableResult
 public func runHealth(
   store: AccountStore, writer: any HealthWriting, owner: String, now: Date,
-  timeZone: TimeZone = .current, imports: Bool = false
+  timeZone: TimeZone = .current, imports: Bool = false,
+  progress: (@MainActor @Sendable (HealthProgress?) -> Void)? = nil
 ) async -> Int {
+  let count: Int
   do {
-    return try await HealthRun(
-      store: store, writer: writer, owner: owner, now: now, timeZone: timeZone
+    count = try await HealthRun(
+      store: store, writer: writer, owner: owner, now: now, timeZone: timeZone,
+      progress: progress
     ).run(imports: imports)
   } catch {
     log.error("health run stopped: \(AccountStore.logLabel(error), privacy: .public)")
-    return 0
+    count = 0
   }
+  await progress?(nil)
+  return count
 }
 
 /// A moved weigh-in whose removal Santé failed this many runs goes back to the account's plan:
@@ -127,6 +144,7 @@ private struct HealthRun {
   let owner: String
   let now: Date
   let timeZone: TimeZone
+  let progress: (@MainActor @Sendable (HealthProgress?) -> Void)?
 
   func run(imports: Bool) async throws -> Int {
     let settings = try store.healthSettings()
@@ -193,12 +211,27 @@ private struct HealthRun {
         turnedOnAt: settings.turnedOnAt, written: written, allowed: access.workouts == .allowed,
         now: Instant.milliseconds(now), owner: owner, weights: try store.weights(),
         allowedWeighIns: access.weighIns == .allowed,
-        timeZone: timeZone))
+        timeZone: timeZone, everything: settings.history != .no)
+    ).filter {
+      switch $0 {
+      case .weighing(_, let date, _, _, _), .weighingRemoved(_, let date):
+        !heldElsewhere.contains(date)
+      case .workout, .workoutRemoved: true
+      }
+    }
+    // While the history is asked, the person sees how far it is; it is sent once a run took
+    // every object of it, with no type refused, for the turn-on that asked it.
+    let sendingHistory = settings.history == .asked
+    let total = plan.count
+    if sendingHistory, total > 0 { await progress?(HealthProgress(done: 0, total: total)) }
+    // Objects Health left for a later run.
+    var pending = 0
     // A type whose writing iOS withdrew during the run: the rest of it waits for a run that
     // finds it back.
     var refused = false
     var refusedWeighIns = false
-    for object in plan {
+    for (index, object) in plan.enumerated() {
+      if sendingHistory, index > 0 { await progress?(HealthProgress(done: index, total: total)) }
       // Turned off meanwhile, or off and on again, or the account signed out (the attach's seal
       // waits for this): nothing more of this plan goes. Checked here only, so what Health
       // already answered is always recorded before the run stops.
@@ -210,18 +243,21 @@ private struct HealthRun {
       let outcome: HealthOutcome
       switch object {
       case .weighing(_, let date, let kg, let at, let version):
-        guard !refusedWeighIns, !heldElsewhere.contains(date) else { continue }
+        guard !refusedWeighIns else { continue }
         outcome = await writer.saveWeighIn(
           kg: kg, at: at, syncId: weighingSyncId(owner: owner, date: date), version: version)
       case .weighingRemoved(_, let date):
-        guard !refusedWeighIns, !heldElsewhere.contains(date) else { continue }
+        guard !refusedWeighIns else { continue }
         outcome = await writer.deleteWeighIn(syncId: weighingSyncId(owner: owner, date: date))
       case .workout, .workoutRemoved:
         guard !refused else { continue }
         guard
           let answer = try await writeWorkout(
             object, id: id, syncId: syncId, held: written[key], access)
-        else { continue }
+        else {
+          pending += 1
+          continue
+        }
         outcome = answer
       }
       if let kept = afterOutcome(object, outcome, kept: written[key]) {
@@ -231,6 +267,8 @@ private struct HealthRun {
           try store.recordHealthWritten(key, kept)
         }
         written[key] = kept
+      } else if outcome != .denied {
+        pending += 1
       }
       if outcome == .denied {
         log.info("health refused a type")
@@ -242,6 +280,10 @@ private struct HealthRun {
       if outcome == .failed || outcome == .unavailable {
         log.info("health answered \(outcome.rawValue, privacy: .public)")
       }
+    }
+    if sendingHistory, total > 0 { await progress?(HealthProgress(done: total, total: total)) }
+    if sendingHistory, pending == 0, !refused, !refusedWeighIns {
+      try store.markHistorySent(turnedOnAt: settings.turnedOnAt)
     }
     return written
   }

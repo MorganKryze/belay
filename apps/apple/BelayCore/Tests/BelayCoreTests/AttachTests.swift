@@ -1200,8 +1200,11 @@ extension AttachTests {
     _ = try instance.server.importChanges([
       .weight(WeightChange(date: day, weightKg: 71.5, at: Fixture.time(600)))
     ])
+    try local.askHealthHistory()
     let attach = try await sent(instance)
     #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+    // The history's state moves with the rest of the phone's Health settings.
+    #expect(try account().healthSettings().history == .asked)
 
     _ = await runHealth(store: try account(), writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
     _ = await runHealth(store: try account(), writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)

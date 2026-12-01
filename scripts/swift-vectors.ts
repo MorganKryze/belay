@@ -126,6 +126,7 @@ import {
   finishedSpan,
   IMPORT_STAMP_MS,
   ownerOf,
+  historyCounts,
   planHealth,
   sampleTime,
   sessionKey,
@@ -138,6 +139,7 @@ import {
   SETTINGS_KEY,
   type HealthImport,
   type HealthSample,
+  type HealthSettings,
   type Written,
 } from "../apps/web/src/native/health";
 import { earliestPerDay, importWeighings } from "../apps/web/src/native/health-import";
@@ -3972,8 +3974,8 @@ function unitVectors() {
   };
 }
 
-// Which workouts Health should hold. Only the session part runs on the phone here: no history
-// sent, no weigh-in, so those settings stay at their defaults.
+// Which workouts Health should hold, with the history not asked, asked or sent, and what asking it
+// would add (`historyCounts`). Only the session part of the plan runs here: no weigh-in.
 function healthVectors() {
   const NOW = Date.parse("2026-10-10T12:00:00.000Z");
   const own = (n: number) => seedId(0x7000 + n);
@@ -4015,11 +4017,21 @@ function healthVectors() {
     endedAt: "1899-12-30T11:00:00.000Z",
   });
   const backwards = row(9, { endedAt: "2026-10-09T17:00:00.000Z" });
+  // Logged afterwards once the switch was on (`later`), for a day before it: noon to 13:00.
+  const afterwards = row(10, {
+    startedAt: "2026-10-05T10:00:00.000Z",
+    startedAtAt: "2026-10-09T20:00:00.000Z",
+    endedAt: "2026-10-05T11:00:00.000Z",
+    endedAtAt: "2026-10-09T20:00:00.000Z",
+  });
   const workouts = [finished, open, removed, emptied, moved, long, ahead, old, backwards];
   const sets = [
     ...workouts.filter((w) => w !== emptied).map((w, i) => setOf(w, i)),
     setOf(emptied, 20, true),
   ];
+  // Its set copies one, so the ids the other files count up stay as they were.
+  sets.push({ ...sets[0]!, id: own(0x1a0), workoutId: afterwards.id });
+  workouts.push(afterwards);
   const span = (w: Row) => ({ startedAt: ms(w.startedAt), endedAt: ms(w.endedAt!) });
   const kept = (state: "workout" | "skipped", w: Row, version: number, over = {}): Written => ({
     state,
@@ -4042,6 +4054,7 @@ function healthVectors() {
       written: Record<string, Written>;
       allowed: boolean;
       owner: string;
+      history?: HealthSettings["history"];
     },
   ][] = [
     [
@@ -4142,6 +4155,61 @@ function healthVectors() {
       { on: true, turnedOnAt: null, written: {}, allowed: true, owner: ownerOf("u1") },
     ],
     [
+      "turned on after the sessions, the history asked",
+      {
+        on: true,
+        turnedOnAt: later,
+        written: {},
+        allowed: true,
+        owner: ownerOf("u1"),
+        history: "asked",
+      },
+    ],
+    [
+      "turned on after the sessions, the history sent",
+      {
+        on: true,
+        turnedOnAt: later,
+        written: {},
+        allowed: true,
+        owner: ownerOf("u1"),
+        history: "sent",
+      },
+    ],
+    [
+      "the history asked, one written",
+      {
+        on: true,
+        turnedOnAt: later,
+        written: wrote([[moved, kept("workout", finished, 4)]]),
+        allowed: true,
+        owner: ownerOf("u1"),
+        history: "asked",
+      },
+    ],
+    [
+      "the history asked, Health off",
+      {
+        on: false,
+        turnedOnAt: later,
+        written: {},
+        allowed: true,
+        owner: ownerOf("u1"),
+        history: "asked",
+      },
+    ],
+    [
+      "the history asked, writing not allowed",
+      {
+        on: true,
+        turnedOnAt: later,
+        written: {},
+        allowed: false,
+        owner: ownerOf("u1"),
+        history: "asked",
+      },
+    ],
+    [
       "another owner",
       { on: true, turnedOnAt: on, written: {}, allowed: true, owner: ownerOf("u2") },
     ],
@@ -4149,6 +4217,7 @@ function healthVectors() {
   const planCases = cases.map(([name, c]) => ({
     name,
     ...c,
+    history: c.history ?? "no",
     now: NOW,
     result: planHealth({
       workouts: workouts as never,
@@ -4157,7 +4226,7 @@ function healthVectors() {
       settings: {
         on: c.on,
         turnedOnAt: c.turnedOnAt,
-        history: "no",
+        history: c.history ?? "no",
         importOn: false,
         importSince: null,
       },
@@ -4189,7 +4258,51 @@ function healthVectors() {
     userId,
     result: ownerOf(userId),
   }));
+  // What asking the history would add: none, one of each, many, and with no time turned on.
+  const weighed = (date: string, weightKg: number | null) => ({
+    date,
+    weightKg,
+    at: `${date}T06:00:00.000Z`,
+  });
+  const weights = [
+    weighed("2026-09-20", 80.6),
+    weighed("2026-10-05", 80.1),
+    weighed("2026-10-06", null),
+    weighed("2026-10-08", 410),
+    weighed("2026-10-09", 79.5),
+    weighed("2026-10-10", 79.4),
+  ];
+  const allButFinished = wrote(every.filter(([w]) => w !== finished));
+  const countCases: [string, number | null, Record<string, Written>, typeof weights][] = [
+    ["nothing before the switch", on, {}, weights.slice(2)],
+    [
+      "one of each",
+      later,
+      {
+        ...allButFinished,
+        [weighingKey("2026-09-20")]: { state: "weighing", version: 1, kg: 80.6 },
+      },
+      weights.slice(0, 5),
+    ],
+    ["many", later, {}, weights],
+    ["each one written before", later, wrote(every), []],
+    ["no time turned on", null, {}, weights],
+  ];
+  const counts = countCases.map(([name, turnedOnAt, written, w]) => ({
+    name,
+    turnedOnAt,
+    written,
+    weights: w,
+    result: historyCounts({
+      workouts: workouts as never,
+      sets: sets as never,
+      weights: w,
+      settings: { on: true, turnedOnAt, history: "no", importOn: false, importSince: null },
+      written,
+    }),
+  }));
   return {
+    historyCounts: counts,
     bounds: { earliest: EARLIEST, day: DAY, sessionKey: sessionKey("x") },
     workouts,
     sets,
@@ -4237,9 +4350,25 @@ async function weighInVectors() {
       allowed: boolean;
       owner: string;
       now: number;
+      history?: HealthSettings["history"];
     },
   ][] = [
     ["new since the switch", { turnedOnAt: on, written: {}, allowed: true, owner, now: NOW }],
+    [
+      "turned on after, the history asked",
+      {
+        turnedOnAt: ms("2026-10-08T12:00:00.000Z"),
+        written: {},
+        allowed: true,
+        owner,
+        now: NOW,
+        history: "asked",
+      },
+    ],
+    [
+      "turned on after, the history not asked",
+      { turnedOnAt: ms("2026-10-08T12:00:00.000Z"), written: {}, allowed: true, owner, now: NOW },
+    ],
     ["each one written before", { turnedOnAt: on, written: every, allowed: true, owner, now: NOW }],
     [
       "a changed value",
@@ -4343,6 +4472,7 @@ async function weighInVectors() {
   const planCases = cases.map(([name, c]) => ({
     name,
     ...c,
+    history: c.history ?? "no",
     result: planHealth({
       workouts: [],
       sets: [],
@@ -4350,7 +4480,7 @@ async function weighInVectors() {
       settings: {
         on: true,
         turnedOnAt: c.turnedOnAt,
-        history: "no",
+        history: c.history ?? "no",
         importOn: false,
         importSince: null,
       },
