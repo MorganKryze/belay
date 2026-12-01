@@ -50,7 +50,9 @@ final class SeancesAfterwardsTests: XCTestCase {
     private func addSet(_ app: XCUIApplication, kg: String?) {
         let add = element(app, "afterwards-add-0")
         // At the largest sizes a refused save leaves the scroll at its foot, below the first exercise.
-        XCTAssertTrue(app.swipeUpUntil(add) || app.swipeDownUntil(add, swipes: 20))
+        // The button must sit clear of the bars and the list must have stopped: a tap on a list
+        // still gliding after a swipe only stops it, and no sheet opens.
+        XCTAssertTrue(app.swipeUntilClear(add, up: false) || app.swipeUntilClear(add, up: true))
         add.tap()
         let field = element(app, "correct-kg")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the set's sheet opens")
