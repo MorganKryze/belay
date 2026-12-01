@@ -273,6 +273,53 @@ describe("a session on the phone", () => {
     expect((await readRejected(db)).map((r) => r.reason)).toEqual(["refused", "unknown_exercise"]);
   });
 
+  it("keeps a pulled effort with its time", async () => {
+    await applyServer(db, [], answer({ workouts: [workoutRow({ effort: 4, effortAt: LATER })] }));
+    expect((await readHistory(db)).workouts).toEqual([workoutRow({ effort: 4, effortAt: LATER })]);
+    // A pull that comes back with a later effort takes it.
+    await applyServer(
+      db,
+      [],
+      answer({ workouts: [workoutRow({ effort: null, effortAt: LATEST })] }),
+    );
+    expect((await readHistory(db)).workouts[0]).toMatchObject({ effort: null, effortAt: LATEST });
+  });
+
+  it("a note written after an effort keeps it", async () => {
+    await recordChanges(db, [
+      start(),
+      { kind: "workout", id: W, field: "effort", value: 3, at: LATER },
+      { kind: "workout", id: W, field: "note", value: "dure", at: LATEST },
+    ]);
+    expect((await readHistory(db)).workouts).toEqual([
+      workoutRow({ effort: 3, effortAt: LATER, note: "dure", noteAt: LATEST }),
+    ]);
+  });
+
+  it("a refused effort reverts only without a later edit", async () => {
+    await recordChanges(db, [start()]);
+    await applyServer(db, await readOutbox(db), answer({}));
+    await recordChanges(db, [{ kind: "workout", id: W, field: "effort", value: 3, at: AT }]);
+    const sent = await readOutbox(db);
+    await recordChanges(db, [{ kind: "workout", id: W, field: "effort", value: 5, at: LATER }]);
+    await applyServer(db, sent, answer({ rejected: [{ index: 0, reason: "refused" }] }));
+    expect((await readHistory(db)).workouts[0]).toMatchObject({ effort: 5, effortAt: LATER });
+
+    await recordChanges(db, [{ kind: "workout", id: W, field: "note", value: "dure", at: LATER }]);
+    await applyServer(db, await readOutbox(db), answer({}));
+    await recordChanges(db, [{ kind: "workout", id: W, field: "effort", value: 2, at: LATEST }]);
+    await applyServer(
+      db,
+      await readOutbox(db),
+      answer({ rejected: [{ index: 0, reason: "refused" }] }),
+    );
+    expect((await readHistory(db)).workouts[0]).toMatchObject({
+      effort: null,
+      effortAt: null,
+      note: "dure",
+    });
+  });
+
   it("leaves a removed session's sets in place, for the shared rules to leave out", async () => {
     await recordChanges(db, [start()]);
     await recordSet(db, input(S1), LATER, active());

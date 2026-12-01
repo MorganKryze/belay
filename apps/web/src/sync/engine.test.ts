@@ -588,6 +588,29 @@ describe("a held contract", () => {
     expect(engine.status()).toBe("instance-ahead");
   });
 
+  it("holds a queue holding an effort while the instance is behind, and sends none of it", async () => {
+    const W = "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d80";
+    const effort: Change = {
+      kind: "workout",
+      id: W,
+      field: "effort",
+      value: 4,
+      at: "2026-10-07T17:05:00.000Z",
+    };
+    await recordChange(db, weight("2026-10-07", 80));
+    await recordChange(db, effort);
+    const send = vi.fn<Send>(async () => ok(empty("5")));
+    const engine = engineWith(send, { checkVersion: async () => "instance-behind" });
+    const stop = engine.start();
+    await vi.waitFor(() => expect(engine.status()).toBe("instance-behind"));
+    await engine.sync();
+    await engine.refresh();
+    expect(send).not.toHaveBeenCalled();
+    expect((await readOutbox(db)).map((e) => e.change)).toContainEqual(effort);
+    expect(await readOutbox(db)).toHaveLength(2);
+    stop();
+  });
+
   it("keeps a held status when the phone goes offline", async () => {
     const send = vi.fn<Send>(async () => ok(empty("5")));
     const engine = engineWith(send, { checkVersion: async () => "instance-behind" });

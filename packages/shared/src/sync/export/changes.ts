@@ -297,6 +297,13 @@ export function changesFromRows(rows: ExportRows, exportedAt: string): Change[] 
       at,
     }));
     field(r.noteAt, (at) => ({ kind: "workout", id: r.id, field: "note", value: r.note, at }));
+    field(r.effortAt ?? null, (at) => ({
+      kind: "workout",
+      id: r.id,
+      field: "effort",
+      value: r.effort ?? null,
+      at,
+    }));
     field(r.exerciseNotesAt, (at) => ({
       kind: "workout",
       id: r.id,
