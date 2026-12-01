@@ -56,7 +56,7 @@ private func json(_ data: Data) throws -> JSONValue { try JSONDecoder().decode(J
     #expect(file.lastSync == nil)
     #expect(file.rows.workouts.map(\.id) == [w])
     #expect(file.rows.efforts == [ExportFile.Effort(workoutId: w, floor: 4)])
-    #expect(built.name.hasPrefix("Belay — tes données — "))
+    #expect(built.name.hasPrefix("Belay \u{2014} tes données \u{2014} "))
     #expect(!built.behind)
     // Every unwritten field is there as null, as the shared schema asks.
     guard case .object(let top) = try json(built.data), case .object(let rows)? = top["rows"],

@@ -171,7 +171,8 @@ public struct ExportFile: Codable, Sendable, Equatable {
     return try encoder.encode(self)
   }
 
-  /// « Belay — tes données — 26 nov. 2026.json »: what the file holds and when, in the app's
+  /// « Belay, tes données, 26 nov. 2026 » joined by em dashes, with « .json »: what the file holds
+  /// and when, in the app's
   /// language, the date as the app writes it. The extension lets the share sheet and the import
   /// know the file.
   public static func name(at date: Date, language: String, timeZone: TimeZone = .current) -> String
@@ -189,7 +190,9 @@ public struct ExportFile: Codable, Sendable, Equatable {
       ]
     }
     let day = formatter.string(from: date)
-    return french ? "Belay — tes données — \(day).json" : "Belay — your data — \(day).json"
+    let dash = " \u{2014} "  // the web's separator, so one file gets one name on every app
+    return french
+      ? "Belay\(dash)tes données\(dash)\(day).json" : "Belay\(dash)your data\(dash)\(day).json"
   }
 }
 
