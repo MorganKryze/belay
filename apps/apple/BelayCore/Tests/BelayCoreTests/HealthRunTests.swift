@@ -767,6 +767,73 @@ private actor FakeHealth: HealthWriting {
     #expect(await health.saved.count == calls.2)
   }
 
+
+  private func effortChanges(_ store: AccountStore) throws -> [(floor: Int?, at: String)] {
+    try Fixture.changes(store).compactMap {
+      if case .workout(let c) = $0, case .effort(let floor) = c.edit { (floor, c.at) } else { nil }
+    }
+  }
+
+  @Test func aPulledEffortOnASessionThisPhoneNeverSummarisedSurvivesTheNextLaunch() async throws {
+    let store = try storeOn()
+    let health = FakeHealth()
+    try finished(store, w)
+    try pulled(store, w, effort: 4, at: 50)
+    await run(store, health)
+    #expect(await health.related.map(\.score) == [8])
+
+    try store.settleEndedEfforts(except: nil, at: Fixture.time(70))
+    await run(store, health)
+
+    #expect(try store.history().workouts.first { $0.id == w }?.effort == 4)
+    #expect(try effortChanges(store).isEmpty)
+    #expect(await health.deleted.isEmpty)
+    #expect(await health.related.count == 1)
+  }
+
+  @Test func aSettledFloorWhoseSessionEndsAgainLaterIsQueuedOnceDatedAtThatEnd() throws {
+    let store = try AccountStore.inMemory(userId: userId)
+    try finished(store, w)
+    try store.giveEffort(workoutId: w, floor: 3)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
+    // The queue went out; the account sends the session back from before its effort, ended
+    // again later.
+    try store.writer.write { try $0.execute(sql: "DELETE FROM outbox") }
+    var row = try #require(try store.history().workouts.first { $0.id == w })
+    row.effort = nil
+    row.effortAt = nil
+    row.endedAt = Fixture.time(60)
+    row.endedAtAt = Fixture.time(60)
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [row]))
+    #expect(try store.history().workouts.first { $0.id == w }?.effort == nil)
+
+    try store.settleEndedEfforts(except: nil, at: Fixture.time(70))
+    try store.settleEndedEfforts(except: nil, at: Fixture.time(80))
+
+    let queued = try effortChanges(store)
+    #expect(queued.count == 1)
+    #expect(queued.first?.floor == 3 && queued.first?.at == Fixture.time(60))
+    #expect(try store.history().workouts.first { $0.id == w }?.effort == 3)
+  }
+
+  @Test func aScoreRelatedBeforeItsFloorWasKeptIsNeitherWrittenAgainNorLeftBehind() async throws {
+    let store = try storeOn()
+    let health = FakeHealth()
+    try await related(store, health, floor: 2)
+    // A store from before the related floor was kept: the entry holds no such key.
+    try await store.writer.write { db in
+      guard var effort = try AccountStore.effort(db, workoutId: w) else { return }
+      effort.relatedFloor = nil
+      try db.execute(
+        sql: "UPDATE efforts SET row = ? WHERE workoutId = ?", arguments: [Rows.encode(effort), w])
+    }
+    await run(store, health)
+    #expect(await health.related.count == 1)
+
+    try pulled(store, w, effort: 5, at: 50)
+    await run(store, health)
+    #expect(await health.related.map(\.score) == [4, 10])
+  }
   @Test func v3OpensOnAFileTheV2SchemaMade() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }

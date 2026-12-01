@@ -47,15 +47,23 @@ extension AccountStore {
 
   /// Settles every effort left unsettled on a session that has ended, but `except`'s, still on
   /// screen: a summary closed by the app's end, or by a write that failed, would otherwise hold
-  /// its effort back for good. Returns whether a change was queued.
+  /// its effort back for good. A settled floor whose session's row holds no effort at all is queued
+  /// again, dated at that end. Returns whether a change was queued.
   @discardableResult
   public func settleEndedEfforts(except: String?, at: String) throws -> Bool {
     try writer.write { db in
       var queued = false
-      for effort in try Self.efforts(db) where !effort.settled && effort.workoutId != except {
-        guard try Rows.get(WorkoutRow.self, db, "workouts", id: effort.workoutId)?.endedAt != nil
+      for effort in try Self.efforts(db) where effort.workoutId != except {
+        guard let row = try Rows.get(WorkoutRow.self, db, "workouts", id: effort.workoutId),
+          let endedAt = row.endedAt
         else { continue }
-        if try Self.settle(db, effort, at: at) { queued = true }
+        if !effort.settled {
+          if try Self.settle(db, effort, at: at) { queued = true }
+        } else if effort.floor != nil, row.effort == nil, row.effortAt == nil {
+          // A settled floor the session's row lost (sent back from before its effort): queued
+          // again at the session's end. A clear made anywhere carries its time, so is never this.
+          if try Self.settle(db, effort, at: endedAt) { queued = true }
+        }
       }
       return queued
     }
@@ -81,7 +89,7 @@ extension AccountStore {
 
   /// Health holds a score mirroring `floor`, the session's effort, since `at`.
   public func markEffortRelated(workoutId: String, floor: Int, at: String) throws {
-    try update(workoutId) {
+    try update(workoutId, mark: true) {
       $0.relatedAt = at
       $0.relatedFloor = floor
     }
@@ -89,7 +97,7 @@ extension AccountStore {
 
   /// Health holds no score for the session any more.
   public func markEffortUnrelated(workoutId: String) throws {
-    try update(workoutId) {
+    try update(workoutId, mark: true) {
       $0.relatedAt = nil
       $0.relatedFloor = nil
     }
@@ -113,12 +121,16 @@ extension AccountStore {
       .map { try Rows.decode(SessionEffort.self, $0) }
   }
 
-  /// One write: the row read, changed and put back, so two edits never lose each other.
-  private func update(_ workoutId: String, _ change: @Sendable (inout SessionEffort) -> Void) throws {
+  /// One write: the row read, changed and put back, so two edits never lose each other. An entry
+  /// created for Health's `mark` is settled: it holds no draft, and a later settle would otherwise
+  /// queue its empty floor over the session's synced effort.
+  private func update(
+    _ workoutId: String, mark: Bool = false, _ change: @Sendable (inout SessionEffort) -> Void
+  ) throws {
     try writer.write { db in
       var effort =
         try Self.effort(db, workoutId: workoutId)
-        ?? SessionEffort(workoutId: workoutId, floor: nil, settled: false, relatedAt: nil)
+        ?? SessionEffort(workoutId: workoutId, floor: nil, settled: mark, relatedAt: nil)
       change(&effort)
       try db.execute(
         sql: "INSERT OR REPLACE INTO efforts (workoutId, row) VALUES (?, ?)",
