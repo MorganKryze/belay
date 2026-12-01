@@ -99,7 +99,7 @@ describe("migration 0011", () => {
   it("refuses an effort off 1 to 5 in the database itself", async () => {
     const user = newId();
     await owner.execute(sql`insert into users (id, oidc_issuer, oidc_sub, display_name)
-      values (${user}, ${issuer}, 'effort-check', 'P')`);
+      values (${user}, ${issuer}, ${user}, 'P')`);
     const row = (effort: number | null) =>
       owner.insert(workouts).values({
         id: newId(),

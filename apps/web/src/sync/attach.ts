@@ -1,4 +1,5 @@
 import { newId } from "@belay/shared";
+import { askVersionGap } from "@/lib/contract";
 import { fitBatch } from "@belay/shared/sync/batch";
 import {
   changesFromRows,
@@ -568,6 +569,10 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
     if (ours) await endAttachSession();
     return null;
   }
+  // An instance of another contract version gets nothing: the mark, the token and the store stay,
+  // and a launch after the update resumes. One that does not answer goes on, the run handles it.
+  const gap = await askVersionGap(origin);
+  if (gap === "instance-behind" || gap === "instance-ahead") return null;
   const local = await openAccountDb(localId, { local: true });
   const account = await openAccountDb(mark.account);
   const run: Run = {

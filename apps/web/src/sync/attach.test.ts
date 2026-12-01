@@ -793,6 +793,28 @@ describe("the launch's resume", () => {
     account = await openAccountDb(USER);
   });
 
+  for (const [side, api] of [
+    ["behind", 1],
+    ["ahead", 3],
+  ] as const)
+    it(`a launch resume sends nothing to an instance ${side} and keeps the mark and the session`, async () => {
+      await stopOffline();
+      closeBoth();
+      const forget = forgetting();
+      const spy = vi.fn(async (url: unknown) =>
+        String(url).endsWith("/api/instance")
+          ? new Response(JSON.stringify({ api }), { status: 200 })
+          : new Response("{}", { status: 500 }),
+      );
+      vi.stubGlobal("fetch", spy);
+      expect(await resumeAttach()).toBeNull();
+      expect(synced(spy)).toBe(0);
+      expect(forget).not.toHaveBeenCalled();
+      expect(readAttach()).toMatchObject({ state: "offline" });
+      local = await openAccountDb(LOCAL, { local: true });
+      account = await openAccountDb(USER);
+    });
+
   it("an offline launch resume keeps the session for the next one", async () => {
     await stopOffline();
     closeBoth();
@@ -948,7 +970,7 @@ describe("the launch's resume", () => {
     });
     const spy = fetched();
     expect(await resumeAttach()).toBeNull();
-    expect(spy).not.toHaveBeenCalled();
+    expect(synced(spy)).toBe(0);
     expect(localStorage.getItem("belay.attach")).toBeNull();
     local = await openAccountDb(LOCAL, { local: true });
     account = await openAccountDb(USER);
@@ -988,8 +1010,8 @@ describe("the launch's resume", () => {
     vi.stubGlobal("fetch", spy);
     expect(await resumeAttach()).toEqual({ kind: "stopped", reason: "failed" });
     expect(spy.mock.calls.length).toBeGreaterThan(1);
-    // One batch, then the pull's 20 rounds.
-    expect(spy.mock.calls.length).toBeLessThanOrEqual(21);
+    // The version probe, one batch, then the pull's 20 rounds.
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(22);
     expect(readAttach()).toMatchObject({ state: "failed" });
     local = await openAccountDb(LOCAL, { local: true });
     account = await openAccountDb(USER);

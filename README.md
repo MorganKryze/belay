@@ -178,7 +178,8 @@ The apps sign in to any Belay instance and need nothing set on it: see
 
 This release raises the sync contract to version 2: update the instance and
 every app the same day. Until both sides speak the same version, an app keeps
-what you log on the device and says which side needs the update.
+what you log on the device: nothing is sent or lost, and it catches up after
+the update.
 
 ## Quick start
 
