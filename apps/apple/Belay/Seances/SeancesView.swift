@@ -28,6 +28,8 @@ struct SeancesView: View {
     @State private var opened: ActivityRow?
     /// Exercices' search, kept while the app runs as the segment is.
     @State private var query = ""
+    /// The rhythm sheet's choices while it shows.
+    @State private var rhythm: RhythmChoices?
     /// « Saisir une séance »'s choices while its sheet shows.
     @State private var logging: LogChoices?
     @Environment(\.push) private var push
@@ -53,8 +55,8 @@ struct SeancesView: View {
             case .programme:
                 ProgrammeSection(
                     state: training.programmeState, programs: training.programs,
-                    activeId: training.activeProgramId, openPreview: openPreview
-                ) { choosing = true }
+                    activeId: training.activeProgramId, openPreview: openPreview,
+                    choose: { choosing = true }, changeRhythm: { rhythm = training.rhythmChoices() })
             case .historique:
                 if training.canLog { logEntry }
                 HistorySection(weeks: training.weeks) { opened = $0 }
@@ -81,6 +83,7 @@ struct SeancesView: View {
                 }
             }
         }
+        .sheet(item: $rhythm) { RhythmSheet(training: training, choices: $0) }
         .sheet(isPresented: $choosing) {
             ProgramChoiceSheet(programs: training.programs, activeId: training.activeProgramId) { id in
                 choose(id)

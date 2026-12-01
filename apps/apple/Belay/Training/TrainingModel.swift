@@ -263,6 +263,31 @@ final class TrainingModel {
         refresh()
     }
 
+    /// What the rhythm sheet opens on, or nil without a live active program rotating a session.
+    func rhythmChoices() -> RhythmChoices? {
+        guard let snapshot = last else { return nil }
+        let programs = snapshot.programs
+        let rotation = rotationOf(programs)
+        guard !rotation.isEmpty, let program = programs.programs.first(where: { $0.id == programs.activeId && !$0.removed })
+        else { return nil }
+        // The mode as the program runs, which the save compares with, and seven days.
+        var opened = program.schedule
+        opened.mode = fixedWeek(programs, rotation: rotation) == nil ? .rotation : .fixed
+        opened.days = (0..<7).map { $0 < opened.days.count ? opened.days[$0] : nil }
+        let proposal = proposeWeek(
+            snapshot.history.workouts, rotation: rotation, today: toISODate(now(), timeZone: timeZone),
+            activeAt: programs.activeAt, timeZone: timeZone)
+        return RhythmChoices(
+            programId: program.id, rotation: rotation, opened: opened, proposal: proposal)
+    }
+
+    /// Saves the rhythm sheet's schedule against the one it opened on, as one change sent on the
+    /// next sync, or nothing when it is the same.
+    func setSchedule(programId: String, schedule: Schedule, opened: Schedule) throws {
+        if try history.setSchedule(programId: programId, schedule: schedule, opened: opened) { didWrite() }
+        refresh()
+    }
+
     /// Starts the next session, or takes up the one already open, here or elsewhere; its id.
     func start() throws -> String {
         let snapshot = try store.read()

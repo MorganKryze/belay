@@ -11,6 +11,8 @@ struct ProgrammeSection: View {
     let openPreview: (String) -> Void
     /// Opens « Programme actif ».
     let choose: () -> Void
+    /// Opens the rhythm sheet.
+    let changeRhythm: () -> Void
 
     var body: some View {
         if let state, state.program != nil, let active = programs.first(where: { $0.id == activeId }) {
@@ -37,7 +39,7 @@ struct ProgrammeSection: View {
             .listRowBackground(Color.surface)
             Section {
                 ActiveProgramRow(program: active, action: choose)
-                RhythmRow(rhythm: state.rhythm)
+                if !state.sessions.isEmpty { RhythmRow(rhythm: state.rhythm, action: changeRhythm) }
             } footer: {
                 Text("Les exercices du programme se modifient sur ordinateur.", tableName: "Seances")
                     .foregroundStyle(.muted)
@@ -202,19 +204,29 @@ private struct ActiveProgramRow: View {
     }
 }
 
-/// « Rythme », said in words. Changing it stays on the computer for now, so the row opens nothing.
+/// « Rythme », said in words; it opens the rhythm sheet.
 private struct RhythmRow: View {
     let rhythm: Rhythm
+    let action: () -> Void
 
     var body: some View {
-        TiledRow(
-            tile: DomainTile(domain: .rest, symbol: "moon.zzz.fill", side: 36, corner: 10), title: Text("Rythme", tableName: "Seances"),
-            line: Text(words)
-        ) {
-            EmptyView()
+        Button(action: action) {
+            TiledRow(
+                tile: DomainTile(domain: .rest, symbol: "moon.zzz.fill", side: 36, corner: 10),
+                title: Text("Rythme", tableName: "Seances"), line: Text(words)
+            ) {
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.muted)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(String(localized: "Rythme", table: "Seances")), \(words)")
+        .accessibilityHint(Text("Change le rythme", tableName: "Seances"))
+        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("rhythm")
     }
 

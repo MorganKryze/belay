@@ -411,6 +411,21 @@ final class AccessibilityAuditTests: XCTestCase {
         }
     }
 
+    /// The rhythm sheet on fixed days, its save reached by scrolling at AX5.
+    func testRhythmSheetPassesTheAudit() {
+        eachConfiguration("fresh") { app, place in
+            app.tab("Séances")
+            let rhythm = element(app, "rhythm")
+            XCTAssertTrue(app.swipeUpUntil(rhythm), "« Rythme » is reached")
+            rhythm.tap()
+            let mode = app.segmentedControls["rhythm-mode"]
+            XCTAssertTrue(mode.waitForExistence(timeout: 5), "the rhythm sheet opens")
+            mode.buttons["Jours fixes"].tap()
+            check(app, "rhythm sheet", at: place)
+            if place.largest { app.footScrolls(element(app, "rhythm-save")) }
+        }
+    }
+
     /// Réglages and its Unités audited; the Thème menu and the sign-out question asserted.
     func testReglagesPassesTheAudit() {
         eachConfiguration("fresh") { app, place in

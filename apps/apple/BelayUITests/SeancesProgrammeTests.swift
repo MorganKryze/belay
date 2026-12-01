@@ -114,8 +114,7 @@ final class SeancesProgrammeTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Séance C"].waitForExistence(timeout: 5), "and opens it")
     }
 
-    /// « Programme actif » names the program and opens the sheet, the active one ticked; the
-    /// rhythm row opens nothing.
+    /// « Programme actif » names the program and opens the sheet, the active one ticked.
     func testActiveProgramRowOpensSheet() {
         let app = seances("fixedWeek")
         XCTAssertTrue(app.staticTexts["Haut / Bas"].waitForExistence(timeout: 5), "the sessions under the program's name")
@@ -254,6 +253,104 @@ final class SeancesProgrammeTests: XCTestCase {
         let active = element(app, "programme-active")
         XCTAssertTrue(app.swipeUpUntil(active))
         XCTAssertGreaterThanOrEqual(active.frame.height, 44)
+    }
+
+    // MARK: Rythme
+
+    /// The rhythm sheet, opened from Programme's « Rythme » row.
+    private func rhythmSheet(_ app: XCUIApplication) {
+        let rhythm = element(app, "rhythm")
+        XCTAssertTrue(app.swipeUpUntil(rhythm), "« Rythme » is reached")
+        rhythm.tap()
+        XCTAssertTrue(app.sheetTitle("Rythme du programme").waitForExistence(timeout: 5), "the rhythm sheet opens")
+    }
+
+    private func chooseFixed(_ app: XCUIApplication) {
+        let mode = app.segmentedControls["rhythm-mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        mode.buttons["Jours fixes"].tap()
+    }
+
+    /// A day's choice in the sheet: the letters and « Repos » side by side up to three sessions.
+    private func day(_ app: XCUIApplication, _ index: Int) -> XCUIElement {
+        app.segmentedControls["rhythm-day.\(index)"]
+    }
+
+    /// From a rotation, fixed days are proposed and saved; the week strip then shows them, and the
+    /// row's words follow, across a relaunch.
+    func testRhythmSavesFixedDaysToTheWeek() {
+        let app = seances("fresh")
+        rhythmSheet(app)
+        XCTAssertTrue(
+            app.staticTexts["Les séances s’enchaînent dans l’ordre, quel que soit le jour. Pas de jour de repos prévu."].exists,
+            "it opens on the rotation")
+        chooseFixed(app)
+        XCTAssertTrue(day(app, 0).waitForExistence(timeout: 5), "a choice per day")
+        XCTAssertTrue(day(app, 0).buttons["A"].isSelected, "the starting week puts A on Monday")
+        XCTAssertTrue(day(app, 1).buttons["Repos"].isSelected, "Tuesday rests")
+        let save = element(app, "rhythm-save")
+        XCTAssertTrue(app.reachFoot(save))
+        save.tap()
+        XCTAssertTrue(app.sheetTitle("Rythme du programme").waitForNonExistence(timeout: 5), "the save closes the sheet")
+        XCTAssertTrue(app.swipeDownUntil(app.staticTexts["Ta semaine"]), "the week strip shows")
+        XCTAssertEqual(element(app, "week.0").label.hasSuffix("séance A"), true, element(app, "week.0").label)
+        let again = seances("keep")
+        let rhythm = element(again, "rhythm")
+        XCTAssertTrue(again.swipeUpUntil(rhythm))
+        XCTAssertEqual(rhythm.label, "Rythme, 3 séances par semaine", "the row's words follow the week")
+    }
+
+    /// Past three sessions each day is a menu row, which offers the rest and every session.
+    func testRhythmFourSessionsShowAMenuPerDay() {
+        let app = seances("rotation4")
+        rhythmSheet(app)
+        chooseFixed(app)
+        let menu = element(app, "rhythm-day.0")
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "a menu for Monday")
+        XCTAssertFalse(day(app, 0).exists, "no letters side by side")
+        menu.tap()
+        XCTAssertTrue(app.buttons["Repos"].firstMatch.waitForExistence(timeout: 5), "the menu offers the rest")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "D · ")).firstMatch.exists, "and D")
+    }
+
+    /// A fixed week of rest days is not saved: the sheet says to choose a day and stays.
+    func testRhythmEmptyFixedWeekSaysChooseADay() {
+        let app = seances("fresh")
+        rhythmSheet(app)
+        chooseFixed(app)
+        for index in [0, 2, 4] {
+            let row = day(app, index)
+            XCTAssertTrue(app.swipeUpUntil(row), "day \(index) is reached")
+            row.buttons["Repos"].tap()
+        }
+        let save = element(app, "rhythm-save")
+        XCTAssertTrue(app.reachFoot(save))
+        save.tap()
+        XCTAssertTrue(
+            app.staticTexts["Choisis au moins un jour de séance."].waitForExistence(timeout: 5), "the sheet says why")
+        XCTAssertTrue(app.sheetTitle("Rythme du programme").exists, "and stays open")
+    }
+
+    /// With sessions done on the same weekdays, the proposal says it comes from them; with none, it
+    /// says a tap changes a day.
+    func testRhythmProposalSaysItComesFromTheSessions() {
+        let app = seances("weeks")
+        rhythmSheet(app)
+        chooseFixed(app)
+        XCTAssertTrue(
+            app.staticTexts["Proposé d’après tes dernières semaines. Un tap change un jour."].waitForExistence(timeout: 5),
+            "the week is learned")
+        let fresh = seances("fresh")
+        rhythmSheet(fresh)
+        chooseFixed(fresh)
+        XCTAssertTrue(fresh.staticTexts["Un tap change un jour."].waitForExistence(timeout: 5), "the starting week")
+    }
+
+    /// With an empty rotation there is no rhythm to change: no row.
+    func testNoRhythmRowWithAnEmptyRotation() {
+        let app = seances("rotation0")
+        XCTAssertTrue(element(app, "programme-active").waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, "rhythm").exists)
     }
 
     /// Once Séances scrolls, no compact title and no bar.
