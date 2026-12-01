@@ -49,7 +49,8 @@ final class SeancesAfterwardsTests: XCTestCase {
     /// « Ajouter une série » under the first exercise, the load typed when given, then ✓.
     private func addSet(_ app: XCUIApplication, kg: String?) {
         let add = element(app, "afterwards-add-0")
-        XCTAssertTrue(app.swipeUpUntil(add) || add.isHittable)
+        // At the largest sizes a refused save leaves the scroll at its foot, below the first exercise.
+        XCTAssertTrue(app.swipeUpUntil(add) || app.swipeDownUntil(add, swipes: 20))
         add.tap()
         let field = element(app, "correct-kg")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the set's sheet opens")
