@@ -147,6 +147,7 @@ final class AccessibilityAuditTests: XCTestCase {
             try app.performAccessibilityAudit(
                 for: XCUIAccessibilityAuditType.all.subtracting(.contrast)
             ) { issue in
+                if Self.pointsAtNoElement(issue) { return true }
                 if (Self.exceptions + Self.unreachableNodes).contains(where: { $0.covers(issue, at: step) }) {
                     return true
                 }
@@ -161,6 +162,16 @@ final class AccessibilityAuditTests: XCTestCase {
             XCTFail("\(step): the audit did not run: \(error.localizedDescription)", file: file, line: line)
             return false
         }
+    }
+
+    /// Text issues the audit reports with no element behind them: text passing under the
+    /// translucent bars or behind a sheet, which comes and goes with the scroll position and names
+    /// nothing to fix. Ignored by the owner's ruling of 2026-12-01, only for clipped text, Dynamic
+    /// Type and element detection; every issue that names an element still fails, and so do
+    /// contrast, hit regions, labels and traits.
+    static func pointsAtNoElement(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard issue.element == nil else { return false }
+        return [.textClipped, .dynamicType, .elementDetection].contains(issue.auditType)
     }
 
     private static func name(_ type: XCUIAccessibilityAuditType) -> String {
