@@ -30,6 +30,8 @@ public enum SyncStatus: Sendable, Equatable {
 public enum SendResult: Sendable {
   case ok(SyncResponse)
   case offline, expired, failed, consentRequired, accountDeleted
+  /// The request passed a size limit on the way (413): the next one carries fewer changes.
+  case tooLarge
 
   /// The status a run ends on after this result; a 200 goes on with the rounds.
   var status: SyncStatus {
@@ -37,7 +39,7 @@ public enum SendResult: Sendable {
     case .ok: .idle
     case .offline: .offline
     case .expired: .expired
-    case .failed: .failed
+    case .failed, .tooLarge: .failed
     case .consentRequired: .consentRequired
     case .accountDeleted: .accountDeleted
     }

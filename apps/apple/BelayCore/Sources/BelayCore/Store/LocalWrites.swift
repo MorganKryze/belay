@@ -13,7 +13,8 @@ extension AccountStore {
   public func recordChanges(_ changes: [Change], active: ActiveUpdate) throws {
     try Self.check(changes)
     try writer.write { db in
-      for change in changes { try Self.record(db, change) }
+      var batch = Set<String>()
+      for change in changes { try Self.record(db, change, batch: &batch) }
       try Self.update(db, active: active)
     }
   }
@@ -110,14 +111,26 @@ extension AccountStore {
     }
   }
 
+  /// An import's or an attach's changes, body kinds included, each with its own day: the file was
+  /// read whole before, and lands as its preview showed, whatever this device's date.
+  static func checkImport(_ changes: [Change]) throws {
+    guard changes.allSatisfy(isImportable) else { throw StoreError.invalidChange }
+  }
+
   /// Applied here and queued as the bytes it is sent as.
   static func record(_ db: Database, _ written: Change) throws {
+    var batch = Set<String>()
+    try record(db, written, batch: &batch)
+  }
+
+  /// As `record`, one of a batch: `batch` gathers the slot times it wrote.
+  static func record(_ db: Database, _ written: Change, batch: inout Set<String>) throws {
     var change = written
     if case .workout(var workout) = written, case .start(let start) = workout.edit {
       workout.edit = .start(try withSessionName(db, start))
       change = .workout(workout)
     }
-    try applyLocal(db, change)
+    try applyLocal(db, change, batch: &batch)
     try Rows.enqueue(db, change)
   }
 
@@ -191,6 +204,8 @@ extension AccountStore {
       }
     case .activeProgram:
       return try Rows.single(ActiveProgramRow.self, db, "activeProgram")?.at
+    case .program, .programSession, .programSlot:
+      return try programLocalAt(db, change)
     case .weight, .measure, .intake, .supplementLog, .annotation, .profile, .target, .supplement,
       .activity, .steps:
       return try bodyLocalAt(db, change)
@@ -199,6 +214,12 @@ extension AccountStore {
 
   /// Writes what a change says into this device's copy, the way the server merges it.
   static func applyLocal(_ db: Database, _ change: Change) throws {
+    var batch = Set<String>()
+    try applyLocal(db, change, batch: &batch)
+  }
+
+  /// As `applyLocal`, one change of a batch: `batch` gathers the slot times written so far.
+  static func applyLocal(_ db: Database, _ change: Change, batch: inout Set<String>) throws {
     switch change {
     case .workout(let c):
       let row = try Rows.get(WorkoutRow.self, db, "workouts", id: c.id)
@@ -214,7 +235,7 @@ extension AccountStore {
       guard var row else { return }
       switch c.edit {
       case .start: return
-      case .plan(let plan): (row.plan, row.planAt) = (plan, c.at)
+      case .plan(let plan): (row.plan, row.planAt, row.serverPlan) = (plan, c.at, ServerPlan())
       case .startedAt(let time): (row.startedAt, row.startedAtAt) = (time, c.at)
       case .ended(let time): (row.endedAt, row.endedAtAt) = (time, c.at)
       case .note(let note): (row.note, row.noteAt) = (note, c.at)
@@ -248,6 +269,9 @@ extension AccountStore {
       try Rows.putSet(db, row)
     case .activeProgram(let c):
       try Rows.putSingle(db, "activeProgram", ActiveProgramRow(programId: c.programId, at: c.at))
+    case .program, .programSession, .programSlot:
+      // Built on the row the screen shows, it is never refused: if it is, nothing is kept.
+      if try applyProgram(db, change, batch: &batch) == .refused { throw StoreError.invalidChange }
     case .weight, .measure, .intake, .supplementLog, .annotation, .profile, .target, .supplement,
       .activity, .steps:
       try applyBody(db, change)
@@ -262,7 +286,7 @@ extension Change {
     case .workout(let c): c.id
     case .set(let c): c.workoutId
     case .activeProgram, .weight, .measure, .intake, .supplementLog, .annotation, .profile, .target,
-      .supplement, .activity, .steps:
+      .supplement, .activity, .steps, .program, .programSession, .programSlot:
       nil
     }
   }

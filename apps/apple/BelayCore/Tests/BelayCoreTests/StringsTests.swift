@@ -339,6 +339,19 @@ private func literal(_ code: [Character], from start: Int) -> ([LiteralPart], In
     }
   }
 
+  /// What the app writes to a file is « your data », never a format: no text in any catalog, in
+  /// French or in English, names JSON, CSV or a `.json` file.
+  @Test func noStringNamesAFileFormat() throws {
+    let format = try Regex(#"(?i)\b(json|csv)\b|\.json"#)
+    for url in try catalogs() {
+      for entry in try entries(of: url) {
+        for text in [entry.key] + entry.french.values + (entry.english?.values ?? []) {
+          #expect(text.firstMatch(of: format) == nil, "\(url.lastPathComponent): \(text)")
+        }
+      }
+    }
+  }
+
   /// A plural in one language is a plural in the other, each with its `one` and `other` forms,
   /// whether the whole text is plural or only a part written through `substitutions`.
   @Test func pluralsHaveEveryForm() throws {
@@ -440,6 +453,56 @@ private func literal(_ code: [Character], from start: Int) -> ([LiteralPart], In
           "While your account exists, then 0 days at most in the backups.",
           "While your account exists, then 1 day at most in the backups.",
           "While your account exists, then 2 days at most in the backups.",
+        ]
+      ),
+      "Reglages.xcstrings: %lld saisies attendent d’être envoyées.": (
+        [
+          "0 saisie attend d’être envoyée.", "1 saisie attend d’être envoyée.",
+          "2 saisies attendent d’être envoyées.",
+        ],
+        ["0 entries wait to be sent.", "1 entry waits to be sent.", "2 entries wait to be sent."]
+      ),
+      "Reglages.xcstrings: %lld saisies importées.": (
+        ["0 saisie importée.", "1 saisie importée.", "2 saisies importées."],
+        ["0 entries imported.", "1 entry imported.", "2 entries imported."]
+      ),
+      "Reglages.xcstrings: %lld efforts importés.": (
+        ["0 effort importé.", "1 effort importé.", "2 efforts importés."],
+        ["0 efforts imported.", "1 effort imported.", "2 efforts imported."]
+      ),
+      "Reglages.xcstrings: L’effort de %lld séances arrive avec ce fichier.": (
+        [
+          "L’effort de 0 séance arrive avec ce fichier.", "L’effort de 1 séance arrive avec ce fichier.",
+          "L’effort de 2 séances arrive avec ce fichier.",
+        ],
+        [
+          "The effort of 0 sessions comes with this file.", "The effort of 1 session comes with this file.",
+          "The effort of 2 sessions comes with this file.",
+        ]
+      ),
+      "Reglages.xcstrings: %lld jours": (["0 jour", "1 jour", "2 jours"], ["0 days", "1 day", "2 days"]),
+      "Reglages.xcstrings: %lld valeurs existent des deux côtés : la plus récente est gardée.": (
+        [
+          "0 valeur existe des deux côtés : la plus récente est gardée.",
+          "1 valeur existe des deux côtés : la plus récente est gardée.",
+          "2 valeurs existent des deux côtés : la plus récente est gardée.",
+        ],
+        [
+          "0 values exist on both sides: the later one is kept.",
+          "1 value exists on both sides: the later one is kept.",
+          "2 values exist on both sides: the later one is kept.",
+        ]
+      ),
+      "Reglages.xcstrings: %lld saisies du fichier ne passent pas sur cet appareil : elles restent de côté.": (
+        [
+          "0 saisie du fichier ne passe pas sur cet appareil : elle reste de côté.",
+          "1 saisie du fichier ne passe pas sur cet appareil : elle reste de côté.",
+          "2 saisies du fichier ne passent pas sur cet appareil : elles restent de côté.",
+        ],
+        [
+          "0 entries in the file do not fit this device: they are left out.",
+          "1 entry in the file does not fit this device: it is left out.",
+          "2 entries in the file do not fit this device: they are left out.",
         ]
       ),
       "Reglages.xcstrings: %lld jours marqués": (

@@ -42,6 +42,8 @@ final class AccountModel {
             case reconnect
             /// An account signed in before consent was asked, which the instance now holds back.
             case record
+            /// « Connecter à un serveur » in local mode: the sign-in that attaches this iPhone's data.
+            case attach
         }
 
         let instance: Instance
@@ -100,6 +102,21 @@ final class AccountModel {
     private let path = NWPathMonitor()
 
     private let session: StoredSession
+    private let secrets: SecretStore
+    /// An attach a stop cut short, going on beside the launch; an erase cancels it and waits for it.
+    private var resuming: Task<Void, Never>?
+    /// The attach's finish holds the local store: no screen opens it until the unseal.
+    private(set) var sealed = false
+    /// « Connecter à un serveur » under way in local mode: its screen covers the app while non-nil.
+    private(set) var attach: AttachFlow?
+    /// An attach resumed at the launch is running beside the screens.
+    private(set) var resumingAttach = false
+
+    /// The notice the app's own sheets show: the attach's is shown in its own screen.
+    var appConsent: ConsentAsk? { consentAsk?.next == .attach ? nil : consentAsk }
+
+    /// An attach is under way, from its screen or resumed at launch: no séance starts meanwhile.
+    var attaching: Bool { (attach?.running ?? false) || resumingAttach || sealed }
     /// The consents tapped on this phone, kept until each instance records them.
     private let consent: ConsentKeeper
     private let http: HTTPClient
@@ -125,6 +142,7 @@ final class AccountModel {
         health: any HealthWriting = HealthKitWriter(), watch: any WatchPublishing = NoWatch()
     ) {
         session = StoredSession(store: secrets, defaults: defaults)
+        self.secrets = secrets
         consent = ConsentKeeper(defaults: defaults)
         self.http = http
         self.sheet = sheet
@@ -169,6 +187,175 @@ final class AccountModel {
         path.start(queue: .main)
         // A session kept from an earlier launch learns what the instance says of it now.
         recheck()
+        endSignInCutShort()
+        resumeAttach()
+    }
+
+    /// An attach a stop cut short goes on in local mode, detached from the launch: the screens
+    /// open first, and its finish seals them out of the local store while it moves and erases it.
+    private func resumeAttach() {
+        guard case .local(let local) = state, let mark = AttachMarks(defaults: defaults).read(),
+              let instance = Instance(storedOrigin: mark.origin) else { return }
+        let attach = makeAttach(at: instance)
+        let finish = attachFinish(at: instance, from: local)
+        resumingAttach = true
+        resuming = Task.detached { [weak self] in
+            let result = await attach.resume(localId: local.id, finish: finish)
+            await self?.resumeEnded()
+            guard result == .done else { return }
+            await self?.attached(userId: mark.account, at: instance, from: local)
+        }
+    }
+
+    /// An attach's sign-in a kill cut before its preview: that session ends, logged out. Only a
+    /// local phone signs in for an attach; one signed in since keeps its session.
+    private func endSignInCutShort() {
+        let marks = AttachMarks(defaults: defaults)
+        guard let origin = marks.signingIn() else { return }
+        guard case .local = state, let instance = Instance(storedOrigin: origin) else { return marks.clearSigningIn() }
+        let attach = makeAttach(at: instance)
+        Task.detached { await attach.endSignInCutShort() }
+    }
+
+    private func resumeEnded() { resumingAttach = false }
+
+    /// The attach's steps on `instance`, with the keychain's token for it alone.
+    func makeAttach(at instance: Instance) -> Attach {
+        let (secrets, folder) = (secrets, storeFolder)
+        // UserDefaults is documented thread-safe.
+        nonisolated(unsafe) let defaults = defaults
+        return Attach(
+            marks: AttachMarks(defaults: defaults), folder: folder,
+            session: AttachSession(
+                instance: instance, client: http,
+                token: { StoredSession(store: secrets, defaults: defaults).token(origin: $0.absoluteString) },
+                forget: { try? StoredSession(store: secrets, defaults: defaults).drop() }))
+    }
+
+    /// What the app does around the attach's sealed finish.
+    func attachFinish(at instance: Instance, from local: LocalAccount) -> AttachFinish {
+        let secrets = secrets
+        let (instanceKey, localKey) = (StoredInstance.key, StoredLocal.key)
+        // UserDefaults is documented thread-safe.
+        nonisolated(unsafe) let defaults = defaults
+        return AttachFinish(
+            seal: { [weak self] in
+                let closed = await self?.seal() ?? true
+                return (closed: closed, unseal: { [weak self] in await self?.unseal() })
+            },
+            adopt: { userId in
+                // The account's instance and token stay; offline, the next launch opens it.
+                defaults.set(instance.origin.absoluteString, forKey: instanceKey)
+                let kept = StoredSession(store: secrets, defaults: defaults)
+                kept.remember(userId: userId, displayName: kept.displayName ?? "", media: kept.media)
+            },
+            // Only while it is still this store's: a local account started meanwhile keeps its id.
+            forgetLocal: { if defaults.string(forKey: localKey) == local.id { defaults.removeObject(forKey: localKey) } })
+    }
+
+    /// « Connecter à un serveur »: the attach's screen, which says at once when a séance is open.
+    func beginAttach() {
+        guard case .local(let local) = state, attach == nil, !sealed, !resumingAttach else { return }
+        let open = ((try? store?.activeSession()) ?? nil) != nil
+        attach = AttachFlow(account: self, local: local, busy: open)
+    }
+
+    /// The attach's screen goes; whatever it left to end, it ended first.
+    func closeAttach() {
+        consentAsk = nil
+        attach = nil
+    }
+
+    /// The address checked, its notice read for the attach's sign-in.
+    func askAttachConsent(at instance: Instance, for flow: AttachFlow) async {
+        readingNotice = true
+        await askConsent(at: instance, then: .attach)
+        readingNotice = false
+        // The screen closed while the notice was read: no notice outlives it.
+        if attach !== flow, consentAsk?.next == .attach { consentAsk = nil }
+    }
+
+    func checkAddress(_ address: String) async -> Result<Instance, InstanceError> {
+        await Instance.check(address, using: http)
+    }
+
+    /// The attach's sign-in, local mode kept: the token is kept for the instance, nothing else.
+    /// The attach's mark is written before the token is kept: a kill from here to the preview ends
+    /// that session at the next launch.
+    func authorizeAttach(at instance: Instance, marking attach: Attach) async -> Result<String, SignInFailure> {
+        switch await SignInFlow.authorize(at: instance, using: http, open: openSheet) {
+        case .failure(let failure):
+            consent.forget(at: instance)
+            return .failure(failure)
+        case .success(let token):
+            attach.markSignIn()
+            do {
+                try session.keep(origin: instance.origin.absoluteString, token: token)
+            } catch {
+                await logout(token: token, at: instance, using: http)
+                await attach.cancel(userId: nil, keeper: consent)
+                return .failure(.failed)
+            }
+            return .success(token)
+        }
+    }
+
+    /// The name the instance gives, kept so the finish adopts it; the screens stay local's.
+    func rememberForAttach(_ me: Me) {
+        session.remember(userId: me.id, displayName: me.displayName, media: me.media)
+    }
+
+    var consentKeeper: ConsentKeeper { consent }
+
+    /// The attach's run, the screens' local store and its finish.
+    func runAttach(
+        _ attach: Attach, at instance: Instance, userId: String, consent: AttachConsent?, abandoning: Bool,
+        progress: @escaping @Sendable (Int, Int) -> Void
+    ) async -> AttachResult {
+        guard case .local(let local) = state else { return .stopped(.failed) }
+        let finish = attachFinish(at: instance, from: local)
+        let result = abandoning
+            ? await attach.abandonRefused(localId: local.id, userId: userId, finish: finish, progress: progress)
+            : await attach.run(localId: local.id, userId: userId, consent: consent, finish: finish, progress: progress)
+        if result == .done { attached(userId: userId, at: instance, from: local) }
+        return result
+    }
+
+    /// The local store is gone into the account: the app opens it, unless the phone left that
+    /// local account meanwhile (an erase): it stays where it is.
+    private func attached(userId: String, at instance: Instance, from local: LocalAccount) {
+        sealed = false
+        guard case .local(let now) = state, now == local else { return }
+        guard let token = session.token(origin: instance.origin.absoluteString) else {
+            state = .signedOut(nil)
+            return
+        }
+        displayName = session.displayName
+        media = session.media
+        state = .signedIn(Account(userId: userId, instance: instance, token: token))
+    }
+
+    /// Whether the store's connections closed: when not, the attach moves and erases nothing.
+    private func seal() async -> Bool {
+        sealed = true
+        // The screens, the lock screen and a Health run all hold this one instance: closing its
+        // connections, not just dropping the reference, makes every write they still try throw
+        // rather than land after the sealed read. The Health run stops first, a save Health has
+        // already answered recorded, so it moves with the store.
+        healthRuns.cancel()
+        await healthRuns.idle()
+        var closed = true
+        if let store, !store.close() {
+            Self.log.error("local store not closed for the attach")
+            closed = false
+        }
+        closeStore()
+        return closed
+    }
+
+    private func unseal() {
+        sealed = false
+        openStore()
     }
 
     /// The tools' memory of the account whose store is open, beside that store; nil while none is.
@@ -227,19 +414,30 @@ final class AccountModel {
     func eraseLocal() {
         guard case .local(let local) = state else { return }
         erasedLocal = true
-        // Closes the store first: an open connection would write its side files back.
+        // The one instance the screens share is closed, not just dropped: an open connection
+        // would write its side files back under the old name.
+        store?.close()
         state = .signedOut(nil)
-        // Marked before the id goes, so a launch only ever sweeps what an erase marked; a kill
-        // after the marking is finished by the next launch's sweep.
-        do {
-            try AccountStore.markLocalForErase(id: local.id, in: storeFolder)
-        } catch {
-            // The id stays: the next launch opens what was not marked rather than lose it unseen.
-            Self.log.error("local files not marked: \(AccountStore.logLabel(error), privacy: .public)")
+        // An export file left by a share sheet still up goes with the rest.
+        ExportFolder(holder: local.id).sweep()
+        // Marked and the id dropped before any await: a kill right after « Effacer » never opens
+        // this store again. Nothing marked: the id stays, and the next launch opens the store.
+        guard LocalErase.begin(id: local.id, in: storeFolder, defaults: defaults, key: StoredLocal.key) else {
+            Self.log.error("local files not marked")
             return
         }
-        defaults.removeObject(forKey: StoredLocal.key)
-        AccountStore.removeMarkedForErase(in: storeFolder)
+        // An attach going on held this store: it is cancelled and ended first, then the erase
+        // takes its turn among the attach's steps for the mark and the marked files.
+        let resumed = resuming
+        resuming = nil
+        resumed?.cancel()
+        let folder = storeFolder
+        // UserDefaults is documented thread-safe.
+        nonisolated(unsafe) let defaults = defaults
+        Task {
+            await resumed?.value
+            await LocalErase.end(in: folder, defaults: defaults)
+        }
     }
 
     /// Opens the signed-in account's store and syncs it; on failure the app says so and offers to
@@ -280,6 +478,7 @@ final class AccountModel {
 
     /// The local account's store, with no sync: nothing is sent, so its queue is never drained.
     private func openLocal(_ local: LocalAccount) {
+        guard !sealed else { return }
         do {
             store = try AccountStore.openLocal(id: local.id, in: storeFolder)
         } catch {
@@ -322,6 +521,62 @@ final class AccountModel {
     func loop(_ exerciseId: String) async -> URL? {
         guard let loops, case .signedIn(let account) = state else { return nil }
         return await loops.fetch(exerciseId, token: account.token, at: account.instance, media: media)
+    }
+
+    /// Where an export says its rows come from: the instance and the account, or the local id.
+    var exportSource: ExportFile.Source? {
+        switch state {
+        case .signedIn(let account):
+            var origin = account.instance.origin.absoluteString
+            if origin.hasSuffix("/") { origin.removeLast() }
+            return .instance(origin: origin, account: account.userId)
+        case .local(let local): return .local(id: local.id)
+        case .signedOut, .signingIn: return nil
+        }
+    }
+
+    /// How fresh this phone's copy is, said before an export; nil with no store open.
+    func exportFreshness() throws -> ExportFreshness? {
+        guard let store else { return nil }
+        return try store.exportFreshness(local: isLocal)
+    }
+
+    /// The file of this phone's store, built offline: no request goes out, in local mode none can.
+    /// Where this account's export waits for the share sheet.
+    var exportFolder: ExportFolder {
+        switch state {
+        case .signedIn(let account): ExportFolder(holder: account.userId)
+        case .local(let local): ExportFolder(holder: local.id)
+        case .signedOut, .signingIn: ExportFolder()
+        }
+    }
+
+    func buildExport() throws -> BuiltExport? {
+        guard let store, let source = exportSource else { return nil }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let language = Locale.preferredLanguages.first?.hasPrefix("fr") == false ? "en" : "fr"
+        return try store.buildExport(source: source, appVersion: version, language: language)
+    }
+
+    /// What a picked file would bring, nothing written: nil with no store open.
+    func previewImport(_ file: ExportFile) throws -> ImportPreview? {
+        guard let store else { return nil }
+        return try store.previewImport(file, here: exportSource)
+    }
+
+    /// The file written in one write through the same merge, then the sync follows; in local mode
+    /// nothing is fetched or sent.
+    func importFile(_ file: ExportFile) throws -> Imported? {
+        guard let store else { return nil }
+        let imported = try store.importFile(file)
+        didWrite()
+        return imported
+    }
+
+    /// « Synchroniser d’abord »: one sync now, its end awaited.
+    func syncNow() async {
+        guard let engine else { return }
+        await engine.sync()
     }
 
     /// After a write to the store: the sync follows once writes pause.
@@ -632,6 +887,7 @@ final class AccountModel {
         let notice = await Instance.notice(at: instance, using: http)
         switch (next, state) {
         case (.signIn, .signedOut): break
+        case (.attach, .local): break
         case (.reconnect, .signedIn(let account)), (.record, .signedIn(let account)):
             guard account.instance == instance else { return }
         default: return
@@ -670,6 +926,7 @@ final class AccountModel {
         consentAsk = nil
         consent.forget(at: ask.instance)
         if ask.next == .record { await signOut() }
+        if ask.next == .attach { attach?.refused() }
     }
 
     /// The instance did not serve its notice: asked again.
@@ -687,6 +944,7 @@ final class AccountModel {
         case .reconnect: await renew()
         // The engine sends the kept tap before its run, then the queue goes.
         case .record: if let engine { await engine.sync() }
+        case .attach: await attach?.signIn(at: instance)
         }
     }
 
@@ -799,6 +1057,8 @@ final class AccountModel {
     /// are marked: a kill, or a mark that fails, is finished by a later launch.
     private func eraseDeleted(_ account: Account, elsewhere: Bool) {
         let instance = account.instance
+        // An export file left by a share sheet still up goes with the account's data, and only it.
+        ExportFolder(holder: account.userId).sweep()
         DeletedAccountErase.begin(userId: account.userId, origin: instance.origin, defaults: defaults)
         // The phone moved on meanwhile, to a sign-out or another account: only this account's own
         // files go, and nothing of the session or the screen now in place.

@@ -19,6 +19,12 @@ public enum Bounds {
   /// Counted in UTF-16 units, as the web counts them.
   public static let noteMax = 500
   public static let sessionNameMax = 40
+  /// A program's name, counted as a session's.
+  public static let programNameMax = 60
+  /// A program session's or slot's place, within its program or section.
+  public static let positionMax = 999
+  /// A schedule's days, Monday first.
+  public static let scheduleDays = 7
   /// The plan's size as PostgreSQL writes it as text.
   public static let planMaxBytes = 16 * 1024
   /// The bounds of a slot of a plan.
@@ -33,6 +39,8 @@ public enum Bounds {
   public static let minTime = "1900-01-01T00:00:00.000Z"
   /// The most changes one sync request carries; the rest go in the next round.
   public static let maxChanges = 500
+  /// The largest sync request the server takes, in bytes (`MAX_BODY_BYTES`); past it, 413.
+  public static let maxBodyBytes = 256 * 1024
   /// The sync contract this build speaks; an instance on another one is not sent to.
   public static let apiVersion = 1
   /// How far ahead of its own clock the server takes a session's time, in milliseconds.

@@ -34,7 +34,7 @@ public import Foundation
   }
 
   /// Returns once no run is going nor waiting.
-  func idle() async {
+  public func idle() async {
     while let task = running?.task { await task.value }
   }
 

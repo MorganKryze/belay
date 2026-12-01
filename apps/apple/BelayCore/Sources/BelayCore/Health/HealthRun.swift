@@ -117,6 +117,10 @@ public func runHealth(
   }
 }
 
+/// A moved weigh-in whose removal Santé failed this many runs goes back to the account's plan:
+/// two samples for a day beat one this account can neither edit nor delete.
+let movedRemovalTries = 5
+
 private struct HealthRun {
   let store: AccountStore
   let writer: any HealthWriting
@@ -151,6 +155,38 @@ private struct HealthRun {
   {
     let history = try store.history()
     var written = try store.healthWritten()
+    // Weigh-ins another account wrote into Santé (moved by an attach) go first, each removed
+    // under its own id; a day whose sample Santé still holds is not written again under this
+    // account's, so Santé never holds two weigh-ins for one day.
+    var heldElsewhere: Set<String> = []
+    for (key, kept) in written {
+      guard let syncId = foreignWeighIn(key) else { continue }
+      written[key] = nil
+      let day = String(key.suffix(10))
+      // A day the local store had already removed is only dropped.
+      guard case .weighing(let version, _) = kept else {
+        try store.forgetHealthWritten(key)
+        continue
+      }
+      var outcome: HealthOutcome?
+      if !Task.isCancelled, access.weighIns == .allowed {
+        outcome = await writer.deleteWeighIn(syncId: syncId)
+      }
+      if outcome != .removed {
+        let tries = try store.movedRemovalTries(key) + (outcome == .failed ? 1 : 0)
+        if tries < movedRemovalTries {
+          if outcome == .failed { try store.recordMovedRemovalTries(key, tries) }
+          heldElsewhere.insert(day)
+          continue
+        }
+        log.warning("a moved weigh-in Santé would not remove stays")
+      }
+      // The day becomes this account's: an entry of its own naming no sample, so the plan writes
+      // it whatever the account's turn-on, and compares no value.
+      let own = weighingKey(day)
+      try store.handBackMoved(key, own: own, version: version)
+      if written[own] == nil { written[own] = .removed(version: version) }
+    }
     let plan = planHealth(
       HealthPlanInput(
         workouts: history.workouts, sets: history.sets, on: true,
@@ -163,8 +199,9 @@ private struct HealthRun {
     var refused = false
     var refusedWeighIns = false
     for object in plan {
-      // Turned off meanwhile, or off and on again, or the account signed out: nothing more of
-      // this plan goes.
+      // Turned off meanwhile, or off and on again, or the account signed out (the attach's seal
+      // waits for this): nothing more of this plan goes. Checked here only, so what Health
+      // already answered is always recorded before the run stops.
       guard !Task.isCancelled, try store.healthSettings().writes == settings.writes else {
         return written
       }
@@ -173,11 +210,11 @@ private struct HealthRun {
       let outcome: HealthOutcome
       switch object {
       case .weighing(_, let date, let kg, let at, let version):
-        guard !refusedWeighIns else { continue }
+        guard !refusedWeighIns, !heldElsewhere.contains(date) else { continue }
         outcome = await writer.saveWeighIn(
           kg: kg, at: at, syncId: weighingSyncId(owner: owner, date: date), version: version)
       case .weighingRemoved(_, let date):
-        guard !refusedWeighIns else { continue }
+        guard !refusedWeighIns, !heldElsewhere.contains(date) else { continue }
         outcome = await writer.deleteWeighIn(syncId: weighingSyncId(owner: owner, date: date))
       case .workout, .workoutRemoved:
         guard !refused else { continue }

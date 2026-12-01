@@ -164,6 +164,44 @@ extension AccountStore {
     try writer.write { try Self.putHealthWritten($0, key, value) }
   }
 
+  /// Health no longer holds anything under `key`: its entry goes.
+  func forgetHealthWritten(_ key: String) throws {
+    try writer.write { try $0.execute(sql: "DELETE FROM healthWritten WHERE key = ?", arguments: [key]) }
+  }
+
+  /// How many runs Santé failed to remove a moved weigh-in kept under `key`.
+  func movedRemovalTries(_ key: String) throws -> Int {
+    try writer.read { db in
+      guard let row = try Data.fetchOne(db, sql: "SELECT row FROM healthWritten WHERE key = ?", arguments: [key]),
+        let object = try JSONSerialization.jsonObject(with: row) as? [String: Any]
+      else { return 0 }
+      return object["tries"] as? Int ?? 0
+    }
+  }
+
+  /// Kept beside the entry's own fields, which its decoding never reads.
+  func recordMovedRemovalTries(_ key: String, _ tries: Int) throws {
+    try writer.write { db in
+      guard let row = try Data.fetchOne(db, sql: "SELECT row FROM healthWritten WHERE key = ?", arguments: [key]),
+        var object = try JSONSerialization.jsonObject(with: row) as? [String: Any]
+      else { return }
+      object["tries"] = tries
+      try db.execute(
+        sql: "UPDATE healthWritten SET row = ? WHERE key = ?",
+        arguments: [try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), key])
+    }
+  }
+
+  /// A moved weigh-in's day becomes this account's own, in one write: the moved entry goes, and
+  /// one naming no sample stands under `own`, so the plan writes the day whatever the turn-on.
+  func handBackMoved(_ key: String, own: String, version: Int64) throws {
+    try writer.write { db in
+      try db.execute(sql: "DELETE FROM healthWritten WHERE key = ?", arguments: [key])
+      guard try Self.healthWritten(db, key: own) == nil else { return }
+      try Self.putHealthWritten(db, own, .removed(version: version))
+    }
+  }
+
   /// A session's workout Health saved. A save replaces the workout object, and the effort related
   /// to the one replaced does not follow, so in the same write the effort is no longer related:
   /// the run relates it to the new workout.

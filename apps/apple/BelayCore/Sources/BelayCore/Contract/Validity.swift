@@ -62,6 +62,100 @@ public func isValid(_ change: Change, now: Date, timeZone: TimeZone) -> Bool {
   case .steps(let c):
     return Instant.isCanonical(c.at) && isDay(c.date, now, timeZone)
       && (c.value.map(isSteps) ?? true)
+  case .program(let c):
+    guard Instant.isCanonical(c.at), isId(c.id) else { return false }
+    switch c.edit {
+    case .create(let name, let schedule):
+      return (name.map(isProgramName) ?? true) && isSchedule(schedule)
+    case .name(let name): return name.map(isProgramName) ?? true
+    case .schedule(let schedule): return isSchedule(schedule)
+    case .removed: return true
+    }
+  case .programSession(let c):
+    guard Instant.isCanonical(c.at), isId(c.id) else { return false }
+    switch c.edit {
+    case .create(let name, let programId, let position):
+      return (name.map(isSessionName) ?? true) && isPlace(programId, position)
+    case .name(let name): return name.map(isSessionName) ?? true
+    case .place(let programId, let position): return isPlace(programId, position)
+    case .removed: return true
+    }
+  case .programSlot(let c):
+    return Instant.isCanonical(c.at) && isId(c.id) && isValid(c.edit)
+  }
+}
+
+// The programs' rules, as the shared stored-program rules hold them.
+
+/// A program's name: 1 to 60 units, nothing `trim()` would take away, no control character.
+public func isProgramName(_ name: String) -> Bool { isName(name, max: Bounds.programNameMax) }
+
+/// A session's or slot's place: 0 to 999.
+public func isPosition(_ position: Int) -> Bool { (0...Bounds.positionMax).contains(position) }
+
+/// In turn or on fixed days, a session id or nil for each of the seven days.
+public func isSchedule(_ schedule: Schedule) -> Bool {
+  [Schedule.Mode.rotation, .fixed].contains(schedule.mode)
+    && schedule.days.count == Bounds.scheduleDays
+    && schedule.days.allSatisfy { $0.map(isId) ?? true }
+}
+
+/// A program, or none (set aside), and a position there.
+private func isPlace(_ programId: String?, _ position: Int) -> Bool {
+  (programId.map(isId) ?? true) && isPosition(position)
+}
+
+/// The slot values a change sets one at a time.
+enum SlotField { case reps, sets, rir, rest, warmups, group }
+
+/// One value within a slot's bounds, judged on a valid slot that differs by that value alone, in
+/// the measure given (nil: repetitions). The shared rule's default measure is seconds: a rep range
+/// and warm-ups say theirs, the other values are bounded alike in either.
+func isSlotValue(_ field: SlotField, _ value: SlotValue, measure: Measure? = .seconds) -> Bool {
+  var slot = Slot(
+    exerciseId: "ds:0001", sets: 1, repRange: [1, 1], rirTarget: [0, 0], restSec: 0,
+    warmupSets: 0, isMain: false, groupKey: nil, measure: measure)
+  switch (field, value) {
+  case (.reps, .range(let range)): slot.repRange = range
+  case (.rir, .range(let range)): slot.rirTarget = range
+  case (.sets, .count(let n)): slot.sets = n
+  case (.rest, .count(let n)): slot.restSec = n
+  case (.warmups, .count(let n)): slot.warmupSets = n
+  case (.group, .key(let key)): slot.groupKey = key
+  default: return false
+  }
+  return isSlot(slot)
+}
+
+enum SlotValue {
+  case range([Int])
+  case count(Int)
+  case key(String?)
+}
+
+private func isValid(_ edit: ProgramSlotChange.Edit) -> Bool {
+  // Only the measures this version knows: nil (repetitions) or seconds.
+  let isMeasure = { (m: Measure?) in m.map { $0 == .seconds } ?? true }
+  switch edit {
+  case .create(let c):
+    // The server refuses a timed slot created with warm-ups.
+    return isId(c.sessionId) && isPosition(c.position) && isSlot(c.slot)
+      && (c.slot.measure != .seconds || c.slot.warmupSets == 0)
+  case .exercise(let exerciseId, let measure, let repRange, let warmupSets):
+    return isExerciseId(exerciseId) && isMeasure(measure)
+      && isSlotValue(.reps, .range(repRange), measure: measure)
+      && isSlotValue(.warmups, .count(warmupSets), measure: measure)
+  case .reps(let range, let measure):
+    return isMeasure(measure) && isSlotValue(.reps, .range(range), measure: measure)
+  case .warmups(let count, let measure):
+    return isMeasure(measure) && isSlotValue(.warmups, .count(count), measure: measure)
+  case .sets(let n): return isSlotValue(.sets, .count(n))
+  case .rir(let range): return isSlotValue(.rir, .range(range))
+  case .rest(let n): return isSlotValue(.rest, .count(n))
+  case .group(let key): return isSlotValue(.group, .key(key))
+  case .rule(let rule): return rule.map { $0 == .noClimbing } ?? true
+  case .position(let position): return isPosition(position)
+  case .main, .removed: return true
   }
 }
 
@@ -276,11 +370,13 @@ func jsTrim(_ text: String) -> String {
 }
 
 /// 1 to 40 units, nothing `trim()` would take away, no control character.
-func isSessionName(_ name: String) -> Bool {
+func isSessionName(_ name: String) -> Bool { isName(name, max: Bounds.sessionNameMax) }
+
+private func isName(_ name: String, max: Int) -> Bool {
   guard let first = name.unicodeScalars.first, let last = name.unicodeScalars.last else {
     return false
   }
-  return name.utf16.count <= Bounds.sessionNameMax && !isJSSpace(first) && !isJSSpace(last)
+  return name.utf16.count <= max && !isJSSpace(first) && !isJSSpace(last)
     && !name.unicodeScalars.contains { $0.properties.generalCategory == .control }
 }
 
@@ -302,7 +398,7 @@ private func isRange(_ range: [Int], _ bounds: ClosedRange<Int>) -> Bool {
     && range[1] <= bounds.upperBound
 }
 
-private func isSlot(_ slot: Slot) -> Bool {
+func isSlot(_ slot: Slot) -> Bool {
   isExerciseId(slot.exerciseId)
     && (1...Bounds.slotSets).contains(slot.sets)
     && isRange(slot.repRange, 1...(slot.measure == .seconds ? Bounds.slotSeconds : Bounds.slotReps))

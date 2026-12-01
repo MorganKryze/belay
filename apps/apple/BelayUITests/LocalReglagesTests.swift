@@ -28,18 +28,17 @@ final class LocalReglagesTests: XCTestCase {
         let words = [
             ("fr", "Utilisation locale", "Connecter à un serveur", "Effacer les données de cet appareil",
              "Tes données restent sur cet iPhone\u{202F}: rien n’est envoyé. Elles suivent la sauvegarde de ton iPhone (iCloud ou ordinateur).",
-             "Confidentialité", "Bientôt sur l’iPhone\u{202F}: en attendant, tes données restent ici."),
+             "Confidentialité"),
             ("en", "Use locally", "Connect to a server", "Erase this device’s data",
              "Your data stays on this iPhone: nothing is sent. It follows your iPhone’s backup (iCloud or computer).",
-             "Privacy", "Coming to iPhone soon: until then, your data stays here."),
+             "Privacy"),
         ]
-        for (language, line, connect, erase, notice, privacy, soon) in words {
+        for (language, line, connect, erase, notice, privacy) in words {
             let app = XCUIApplication.fixture("local", english: language == "en")
             compte(app)
             XCTAssertTrue(element(app, "local-line").label.contains(line), language)
-            XCTAssertEqual(element(app, "local-connect").label, "\(connect), \(soon)", "the reason is said and shown")
-            XCTAssertTrue(app.staticTexts[soon].exists, "the reason is a visible line, not a hint")
-            XCTAssertFalse(element(app, "local-connect").isEnabled, "the row stays off")
+            XCTAssertTrue(element(app, "local-connect").label.contains(connect), language)
+            XCTAssertTrue(element(app, "local-connect").isEnabled, "the row opens the attach")
             XCTAssertEqual(element(app, "local-erase").label, erase)
             XCTAssertEqual(element(app, "local-notice").label, notice)
             XCTAssertTrue(element(app, "local-privacy").label.contains(privacy), language)
@@ -66,6 +65,13 @@ final class LocalReglagesTests: XCTestCase {
             alert.staticTexts[
                 "Rien ne pourra être récupéré. Exporte-les d’abord pour les garder. Ce que Belay a écrit dans Santé y reste."
             ].exists, "it says nothing comes back and Santé keeps its part")
+        // « Exporter d’abord » opens the export and erases nothing.
+        alert.buttons["Exporter d’abord"].firstMatch.tap()
+        XCTAssertTrue(element(app, "export-share").waitForExistence(timeout: 5), "the export opens")
+        app.swipeDown(velocity: .fast)
+        XCTAssertNotEqual(files.value as? String, "files·0 id·no")
+        element(app, "local-erase").tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["Annuler"].tap()
         XCTAssertTrue(element(app, "local-erase").waitForExistence(timeout: 5), "Annuler stays in Réglages")
         XCTAssertNotEqual(files.value as? String, "files·0 id·no")

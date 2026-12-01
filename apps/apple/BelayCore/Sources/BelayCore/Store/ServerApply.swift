@@ -23,7 +23,7 @@ extension AccountStore {
   /// takes back what they showed, takes the server's rows, then puts back on top the changes
   /// queued meanwhile unless the server holds a later write, and keeps the cursor. Kinds the
   /// store does not keep are not even read.
-  public func applyServer(sent: [OutboxEntry], response: SyncResponse) throws {
+  public func applyServer(sent: [OutboxEntry], response: SyncResponse, now: Date = Date()) throws {
     try writer.write { db in
       for entry in sent {
         try db.execute(sql: "DELETE FROM outbox WHERE id = ?", arguments: [entry.id])
@@ -67,8 +67,13 @@ extension AccountStore {
       if let profile = response.profile { try Rows.putSingle(db, "profile", profile) }
       // Only after the rows: a change queued while the request was out is newer than what the
       // server sent, and must stay what the screen shows.
+      // A slot change merges as on the server, the queue as one batch: one written for another
+      // measure than the server's row stays out, as the server will refuse it.
+      var batch = Set<String>()
       for entry in try Self.outbox(db, limit: nil) {
-        if isNewer(entry.change.at, try Self.localAt(db, entry.change)) {
+        if case .programSlot = entry.change {
+          _ = try Self.applyProgram(db, entry.change, batch: &batch)
+        } else if isNewer(entry.change.at, try Self.localAt(db, entry.change)) {
           try Self.applyLocal(db, entry.change)
         }
       }
@@ -86,6 +91,13 @@ extension AccountStore {
       try db.execute(
         sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('cursor', ?)",
         arguments: [response.cursor])
+      // Nothing more to pull and nothing left to send: the store holds what the server holds, as
+      // of now. The export says how fresh it is from this.
+      if !response.hasMore, try Self.queued(db) == 0 {
+        try db.execute(
+          sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('lastSync', ?)",
+          arguments: [ISO8601DateFormatter.withMilliseconds.string(from: now)])
+      }
     }
   }
 
@@ -133,6 +145,7 @@ extension AccountStore {
       }
     // As the web does: the pointer goes, the starting one shows until the server's comes back.
     case .activeProgram: try Rows.clearSingle(db, "activeProgram")
+    case .program, .programSession, .programSlot: try revertProgram(db, change)
     case .weight, .measure, .intake, .supplementLog, .annotation, .profile, .target, .supplement,
       .activity, .steps:
       try revertBody(db, change)
@@ -157,6 +170,9 @@ extension Change {
     case .supplement(let c): c.at
     case .activity(let c): c.at
     case .steps(let c): c.at
+    case .program(let c): c.at
+    case .programSession(let c): c.at
+    case .programSlot(let c): c.at
     }
   }
 }

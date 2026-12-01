@@ -5,7 +5,8 @@ import { EMPTY_PROFILE, type Profile } from "@belay/shared/body/profile";
 import { isCreatineName } from "@belay/shared/body/supplements";
 import { DEFAULT_TARGET, type TargetRange } from "@belay/shared/body/target";
 import type { Weighing } from "@belay/shared/body/weighings";
-import { isNewer, mergeSlotInBatch } from "@belay/shared/sync/merge";
+import { isNewer } from "@belay/shared/sync/merge";
+import { mergeProgramRow, programFieldAt, seedProgramRow } from "@belay/shared/sync/program-merge";
 import type {
   ActiveProgramRow,
   ActivityRow,
@@ -39,8 +40,6 @@ import {
   type Program,
   type ProgramSession,
   type ProgramSlot,
-  SEED,
-  SLOT_FIELDS,
   type StoredPrograms,
   withSeed,
 } from "@belay/shared/training/stored-program";
@@ -282,28 +281,6 @@ type ProgramRowOf = {
   programSession: ProgramSessionRow;
   programSlot: ProgramSlotRow;
 };
-// The fields each kind's changes write one at a time, each with its time (`${field}At`), the
-// removal too.
-const PROGRAM_FIELDS = {
-  program: ["name", "schedule"],
-  programSession: ["name", "place"],
-  programSlot: [...Object.keys(SLOT_FIELDS), "exercise", "rule", "position"],
-};
-const unwritten = (kind: ProgramKind) =>
-  Object.fromEntries([...PROGRAM_FIELDS[kind], "removed"].map((f) => [`${f}At`, null]));
-// A row as the server writes it at its creation or seeds it: every field unwritten until a change
-// of its own, as a session's start; a slot with no measure counts repetitions.
-const created = (kind: ProgramKind, record: { id: string; measure?: "seconds" | null }) => ({
-  removed: false,
-  ...record,
-  ...unwritten(kind),
-  ...(kind === "programSlot" && { measure: record.measure ?? null }),
-});
-function seedRow(kind: ProgramKind, id: string): object | undefined {
-  const seed = { program: SEED.programs, programSession: SEED.sessions, programSlot: SEED.slots };
-  const record = (seed[kind] as readonly { id: string }[]).find((r) => r.id === id);
-  return record && created(kind, record);
-}
 // A program row as this device holds it: written here or received, else the starting row with
 // every field unwritten, as the server seeds it.
 async function programRow<K extends ProgramKind>(
@@ -312,7 +289,7 @@ async function programRow<K extends ProgramKind>(
   id: string,
 ): Promise<ProgramRowOf[K] | undefined> {
   const stored = (await tx.objectStore(PROGRAM_STORE[kind]).get(id)) as ProgramRowOf[K] | undefined;
-  return stored ?? (seedRow(kind, id) as ProgramRowOf[K] | undefined);
+  return stored ?? (seedProgramRow(kind, id) as ProgramRowOf[K] | undefined);
 }
 
 // The time of the field a change writes, as this device holds it; null: never written here.
@@ -382,9 +359,7 @@ export async function localAt(tx: WriteTx, change: Change): Promise<string | nul
     case "program":
     case "programSession":
     case "programSlot": {
-      const row = (await programRow(tx, change.kind, change.id)) as Fields | undefined;
-      if (change.field === "create") return row ? change.at : null; // written once
-      return (row?.[`${change.field}At`] as string | null | undefined) ?? null;
+      return programFieldAt(await programRow(tx, change.kind, change.id), change);
     }
   }
 }
@@ -554,30 +529,15 @@ export async function applyLocal(
   }
 }
 
-// A creation writes its row once; a field change writes its value and time, a slot's merged as on
-// the server (mergeSlotInBatch). "kept": nothing written, the row holding a later time or the
-// change already. Null: the server refuses it, a rep range or warm-ups written for another
-// measure than the slot's. A row this device holds nowhere is left alone.
+// A program change through the shared merge (mergeProgramRow), its row read and written here.
 export async function applyProgram(
   tx: WriteTx,
   change: ProgramChange | ProgramSessionChange | ProgramSlotChange,
   batch: BatchTimes,
 ): Promise<"written" | "kept" | null> {
-  const row = await programRow(tx, change.kind, change.id);
-  const { kind, field, at, ...values } = change;
-  let next: object | null | undefined;
-  if (field === "create") next = row ?? created(kind, values);
-  else if (change.kind === "programSlot")
-    next = row && mergeSlotInBatch(row as ProgramSlotRow, change, batch);
-  else
-    next = row && {
-      ...row,
-      ...("value" in values ? { [field]: values.value } : values),
-      [`${field}At`]: at,
-    };
-  if (next === null) return null;
-  if (!next || next === row) return "kept";
-  await tx.objectStore(PROGRAM_STORE[kind]).put(next as never);
+  const next = mergeProgramRow(await programRow(tx, change.kind, change.id), change, batch);
+  if (next === null || next === "kept") return next;
+  await tx.objectStore(PROGRAM_STORE[change.kind]).put(next as never);
   return "written";
 }
 

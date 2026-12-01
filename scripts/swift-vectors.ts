@@ -13,6 +13,12 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ANNOTATION_LABEL_MAX, isAnnotationLabel } from "../packages/shared/src/body/annotations";
 import {
+  type ExportFile,
+  exportFileName,
+  readExportFile,
+} from "../packages/shared/src/sync/export/format";
+import { changesFromRows } from "../packages/shared/src/sync/export/changes";
+import {
   identifierHref,
   identifierLabel,
   shortAuthors,
@@ -136,8 +142,22 @@ import {
 import { earliestPerDay, importWeighings } from "../apps/web/src/native/health-import";
 import type { WeightRow } from "../packages/shared/src/sync/schema";
 import { API_VERSION, MAX_CHANGES } from "../packages/shared/src/sync/limits";
-import { clampAt, isNewer, mergeFields } from "../packages/shared/src/sync/merge";
-import { ChangeSchema, type Change, SyncResponseSchema } from "../packages/shared/src/sync/schema";
+import { clampAt, isNewer, mergeFields, mergeSlotInBatch } from "../packages/shared/src/sync/merge";
+import {
+  ChangeSchema,
+  type Change,
+  type ProgramSlotChange,
+  type ProgramSlotRow,
+  SyncResponseSchema,
+} from "../packages/shared/src/sync/schema";
+import {
+  type AnyProgramChange,
+  createdProgramRow,
+  mergeProgramRow,
+  programFieldAt,
+  type ProgramKind,
+  seedProgramRow,
+} from "../packages/shared/src/sync/program-merge";
 import { isRecordable, isValidChange } from "../packages/shared/src/sync/valid";
 import { stepsToWrite } from "../packages/shared/src/training/steps-import";
 import {
@@ -266,6 +286,8 @@ import {
   type LetteredTemplate,
   MAX_ROTATION,
   nextInRotation,
+  POSITION_MAX,
+  PROGRAM_NAME_MAX,
   rotationOf,
   SEED,
   seedId,
@@ -376,6 +398,71 @@ const activeProgram = (over: Fields = {}) => ({
   at: AT,
   ...over,
 });
+// The programs, their sessions and slots: one field per change, a creation carrying every field.
+const PSESSION = "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08";
+const PSLOT = "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09";
+const week = (...days: (string | null)[]) => [...days, ...Array(7 - days.length).fill(null)];
+const rotation = { mode: "rotation", days: week() };
+const program = (over: Fields = {}) => ({
+  kind: "program",
+  id: PROGRAM,
+  field: "create",
+  name: "Force",
+  schedule: rotation,
+  at: AT,
+  ...over,
+});
+const field = (kind: string, id: string, name: string, value: unknown, over: Fields = {}) => ({
+  kind,
+  id,
+  field: name,
+  value,
+  at: AT,
+  ...over,
+});
+const programSession = (over: Fields = {}) => ({
+  kind: "programSession",
+  id: PSESSION,
+  field: "create",
+  name: null,
+  programId: PROGRAM,
+  position: 0,
+  at: AT,
+  ...over,
+});
+const place = (over: Fields = {}) => ({
+  kind: "programSession",
+  id: PSESSION,
+  field: "place",
+  programId: PROGRAM,
+  position: 1,
+  at: AT,
+  ...over,
+});
+const programSlot = (over: Fields = {}) => ({
+  kind: "programSlot",
+  id: PSLOT,
+  field: "create",
+  sessionId: PSESSION,
+  position: 0,
+  rule: null,
+  ...slot,
+  at: AT,
+  ...over,
+});
+const exercise = (over: Fields = {}) => ({
+  kind: "programSlot",
+  id: PSLOT,
+  field: "exercise",
+  exerciseId: TIMED,
+  measure: "seconds",
+  repRange: [20, 60],
+  warmupSets: 0,
+  at: AT,
+  ...over,
+});
+const slotField = (name: string, value: unknown, over: Fields = {}) =>
+  field("programSlot", PSLOT, name, value, over);
 const timedSet = { exerciseId: TIMED, reps: null, seconds: 45, rir: null };
 const warmupSet = { position: 0, warmup: true, rir: null, weightKg: 60 };
 
@@ -746,6 +833,135 @@ const changes: Record<string, unknown> = {
   }),
   "activeProgram: at without milliseconds": activeProgram({ at: "2026-11-06T09:30:00Z" }),
   "activeProgram: at not a time": activeProgram({ at: "yesterday" }),
+  // Programs: names, schedules and removals, each on its own.
+  "program: as the phone creates it": program(),
+  "program: created without a name": program({ name: null }),
+  "program: created with no name key": program({ name: undefined }),
+  "program: name at its bound": program({ name: text(PROGRAM_NAME_MAX) }),
+  "program: name one past": program({ name: text(PROGRAM_NAME_MAX + 1) }),
+  "program: name in emoji at its bound": program({ name: emoji(PROGRAM_NAME_MAX / 2) }),
+  "program: name in emoji one past": program({ name: emoji(PROGRAM_NAME_MAX / 2) + "x" }),
+  "program: name empty": program({ name: "" }),
+  "program: name ending in a space": program({ name: "Force " }),
+  "program: name with a control character": program({ name: "For\u0007ce" }),
+  "program: fixed days": program({
+    schedule: { mode: "fixed", days: week(PSESSION, null, PSESSION) },
+  }),
+  "program: a day in upper case": program({
+    schedule: { mode: "fixed", days: week(PSESSION.toUpperCase()) },
+  }),
+  "program: six days": program({ schedule: { mode: "rotation", days: week().slice(1) } }),
+  "program: unknown mode": program({ schedule: { mode: "weekly", days: week() } }),
+  "program: no schedule": program({ schedule: undefined }),
+  "program: id in upper case": program({ id: PROGRAM.toUpperCase() }),
+  "program: renamed": field("program", PROGRAM, "name", "Hypertrophie"),
+  "program: name cleared": field("program", PROGRAM, "name", null),
+  "program: renamed past the bound": field("program", PROGRAM, "name", text(PROGRAM_NAME_MAX + 1)),
+  "program: schedule changed": field("program", PROGRAM, "schedule", {
+    mode: "fixed",
+    days: week(null, PSESSION),
+  }),
+  "program: schedule of eight days": field("program", PROGRAM, "schedule", {
+    mode: "fixed",
+    days: [...week(), null],
+  }),
+  "program removed: true": field("program", PROGRAM, "removed", true),
+  "program removed: restored": field("program", PROGRAM, "removed", false),
+  "program removed: not a boolean": field("program", PROGRAM, "removed", "yes"),
+  "program: unknown field": field("program", PROGRAM, "colour", "red"),
+  "program: at not a time": program({ at: "yesterday" }),
+  // A session's program and its position travel together; null sets it aside.
+  "programSession: as the phone creates it": programSession(),
+  "programSession: set aside": programSession({ programId: null }),
+  "programSession: named at its bound": programSession({ name: text(SESSION_NAME_MAX) }),
+  "programSession: name one past": programSession({ name: text(SESSION_NAME_MAX + 1) }),
+  "programSession: name starting with a space": programSession({ name: " Jambes" }),
+  "programSession: position at its bound": programSession({ position: POSITION_MAX }),
+  "programSession: position one past": programSession({ position: POSITION_MAX + 1 }),
+  "programSession: position below zero": programSession({ position: -1 }),
+  "programSession: position not whole": programSession({ position: 1.5 }),
+  "programSession: program id in upper case": programSession({ programId: PROGRAM.toUpperCase() }),
+  "programSession: no program id": programSession({ programId: undefined }),
+  "programSession: renamed": field("programSession", PSESSION, "name", "Jambes"),
+  "programSession: name cleared": field("programSession", PSESSION, "name", null),
+  "programSession: moved": place(),
+  "programSession: moved aside": place({ programId: null, position: 4 }),
+  "programSession: moved past the bound": place({ position: POSITION_MAX + 1 }),
+  "programSession: moved with no position": place({ position: undefined }),
+  "programSession removed: true": field("programSession", PSESSION, "removed", true),
+  "programSession removed: not a boolean": field("programSession", PSESSION, "removed", 1),
+  "programSession: unknown field": field("programSession", PSESSION, "letter", "A"),
+  // A slot: created whole, then its exercise with its measure, or one value at a time.
+  "programSlot: as the phone creates it": programSlot(),
+  "programSlot: timed": programSlot({ ...timedSlot, warmupSets: 0 }),
+  "programSlot: timed with a warm-up": programSlot({ ...timedSlot, warmupSets: 1 }),
+  "programSlot: measure null": programSlot({ measure: null }),
+  "programSlot: unknown measure": programSlot({ measure: "kg" }),
+  "programSlot: in the no-climbing section": programSlot({ rule: "no_climbing" }),
+  "programSlot: no rule key": programSlot({ rule: undefined }),
+  "programSlot: unknown rule": programSlot({ rule: "rest" }),
+  "programSlot: added": programSlot({ added: true }),
+  "programSlot: skipped": programSlot({ skipped: false }),
+  "programSlot: in a group": programSlot({ groupKey: "A1" }),
+  "programSlot: group key with a dash": programSlot({ groupKey: "a-b" }),
+  "programSlot: no group key": programSlot({ groupKey: undefined }),
+  "programSlot: sets at their bound": programSlot({ sets: SLOT_BOUNDS.sets }),
+  "programSlot: sets one past": programSlot({ sets: SLOT_BOUNDS.sets + 1 }),
+  "programSlot: no set": programSlot({ sets: 0 }),
+  "programSlot: reps at their bound": programSlot({ repRange: [1, SLOT_BOUNDS.reps] }),
+  "programSlot: reps one past": programSlot({ repRange: [1, SLOT_BOUNDS.reps + 1] }),
+  "programSlot: range upside down": programSlot({ repRange: [12, 8] }),
+  "programSlot: rest at its bound": programSlot({ restSec: SLOT_BOUNDS.restSec }),
+  "programSlot: rest one past": programSlot({ restSec: SLOT_BOUNDS.restSec + 1 }),
+  "programSlot: warm-ups one past": programSlot({ warmupSets: MAX_WARMUPS + 1 }),
+  "programSlot: unknown exercise id shape": programSlot({ exerciseId: "ds:Bench" }),
+  "programSlot: position one past": programSlot({ position: POSITION_MAX + 1 }),
+  "programSlot: session id in upper case": programSlot({ sessionId: PSESSION.toUpperCase() }),
+  "programSlot: exercise timed": exercise(),
+  "programSlot: exercise in reps": exercise({
+    exerciseId: EXERCISE,
+    measure: null,
+    repRange: [8, 12],
+    warmupSets: 2,
+  }),
+  "programSlot: exercise with no measure key": exercise({ measure: undefined }),
+  "programSlot: exercise timed past the reps bound": exercise({
+    repRange: [20, SLOT_BOUNDS.seconds],
+  }),
+  "programSlot: exercise in reps past their bound": exercise({
+    measure: null,
+    repRange: [20, SLOT_BOUNDS.reps + 1],
+  }),
+  "programSlot: exercise id not one": exercise({ exerciseId: "bench" }),
+  "programSlot: reps": slotField("reps", [6, 10], { measure: null }),
+  "programSlot: reps timed": slotField("reps", [30, SLOT_BOUNDS.seconds], { measure: "seconds" }),
+  "programSlot: reps past their bound": slotField("reps", [30, SLOT_BOUNDS.reps + 1], {
+    measure: null,
+  }),
+  "programSlot: reps with no measure key": slotField("reps", [6, 10]),
+  "programSlot: reps from zero": slotField("reps", [0, 10], { measure: null }),
+  "programSlot: sets": slotField("sets", 5),
+  "programSlot: sets past their bound": slotField("sets", SLOT_BOUNDS.sets + 1),
+  "programSlot: rir": slotField("rir", [0, RIR_MAX]),
+  "programSlot: rir upside down": slotField("rir", [2, 1]),
+  "programSlot: rest": slotField("rest", 90),
+  "programSlot: rest below zero": slotField("rest", -1),
+  "programSlot: warm-ups": slotField("warmups", MAX_WARMUPS, { measure: null }),
+  "programSlot: warm-ups one past": slotField("warmups", MAX_WARMUPS + 1, { measure: null }),
+  "programSlot: warm-ups with no measure key": slotField("warmups", 1),
+  "programSlot: main": slotField("main", false),
+  "programSlot: main not a boolean": slotField("main", "yes"),
+  "programSlot: grouped": slotField("group", "B"),
+  "programSlot: ungrouped": slotField("group", null),
+  "programSlot: group key empty": slotField("group", ""),
+  "programSlot: into the no-climbing section": slotField("rule", "no_climbing"),
+  "programSlot: back to the normal section": slotField("rule", null),
+  "programSlot: unknown rule change": slotField("rule", "rest"),
+  "programSlot: moved": slotField("position", 3),
+  "programSlot: moved past the bound": slotField("position", POSITION_MAX + 1),
+  "programSlot removed: true": slotField("removed", true),
+  "programSlot removed: not a boolean": slotField("removed", null),
+  "programSlot: unknown field": slotField("note", "x"),
   // The body entries: a weigh-in on the 0.1 kg grid from 20 to 400 kg, null deleting the day's.
   "weight: as the phone writes it": weight(),
   "weight: deleted": weight({ weightKg: null }),
@@ -1360,6 +1576,254 @@ const cases = Object.entries(changes).map(([name, change]) => {
   return { name, valid, json };
 });
 
+// The program merge the web runs (packages/shared sync/program-merge, over apps/web sync/db.ts's
+// store), from an empty store over the starting program. Three paths: an import's, where a change
+// lands only where it is later than the field it writes; a recording's, with no time check and a
+// refusal refusing the whole batch; a replay's, the queue put back over the server's rows, a slot
+// change through the slot merge alone, any other only where it is later. Rows come out by id, as
+// the store holds them.
+type ProgramStores = Record<ProgramKind, Map<string, Fields>>;
+const at = (minutes: number) => iso(T0 + minutes * 60_000);
+const programStores = (): ProgramStores => ({
+  program: new Map(),
+  programSession: new Map(),
+  programSlot: new Map(),
+});
+const rowIn = (stores: ProgramStores, kind: ProgramKind, id: string) =>
+  stores[kind].get(id) ?? seedProgramRow(kind, id);
+// One change through the shared merge into `stores`; `gated`: only where later than the row.
+function mergeInto(stores: ProgramStores, change: Fields, batch: Set<string>, gated: boolean) {
+  const typed = change as unknown as AnyProgramChange;
+  const row = rowIn(stores, typed.kind, typed.id);
+  if (gated && !isNewer(typed.at, programFieldAt(row, typed))) return "kept";
+  const next = mergeProgramRow(row, typed, batch);
+  if (next && next !== "kept") stores[typed.kind].set(typed.id, next);
+  return next;
+}
+const recordable = (name: string, changes: Fields[]) => {
+  if (!changes.every((c) => isRecordable(c as Change, TODAY)))
+    throw new Error(`a program merge case the phone would not record: ${name}`);
+};
+const heldRows = (stores: ProgramStores) => {
+  const rows = (kind: ProgramKind) =>
+    [...stores[kind].values()].sort((a, b) => ((a.id as string) < (b.id as string) ? -1 : 1));
+  return {
+    programs: rows("program"),
+    sessions: rows("programSession"),
+    slots: rows("programSlot"),
+  };
+};
+// `refused` counts the changes the merge refuses.
+function programMerge(name: string, changes: Fields[]) {
+  recordable(name, changes);
+  const stores = programStores();
+  const batch = new Set<string>();
+  const refused = changes.filter((c) => mergeInto(stores, c, batch, true) === null).length;
+  return { name, changes: changes.map((c) => JSON.stringify(c)), refused, ...heldRows(stores) };
+}
+// As recordChanges writes them: `refused`, the whole batch refused and nothing kept.
+function recorded(changes: Fields[]) {
+  const stores = programStores();
+  const batch = new Set<string>();
+  const refused = changes.some((c) => mergeInto(stores, c, batch, false) === null);
+  return { refused, stores: refused ? programStores() : stores };
+}
+function programRecord(name: string, changes: Fields[]) {
+  recordable(name, changes);
+  const { refused, stores } = recorded(changes);
+  return { name, changes: changes.map((c) => JSON.stringify(c)), refused, ...heldRows(stores) };
+}
+// The changes recorded, then an answer carrying `server`'s rows, each a creation's row with the
+// fields given; the queue is replayed over them.
+function programReplay(
+  name: string,
+  changes: Fields[],
+  server: { kind: ProgramKind; row: Fields }[],
+) {
+  recordable(name, changes);
+  const { refused, stores } = recorded(changes);
+  if (refused) throw new Error(`a replay case the phone would not record: ${name}`);
+  const answer: Record<string, Fields[]> = { programs: [], programSessions: [], programSlots: [] };
+  const store = {
+    program: "programs",
+    programSession: "programSessions",
+    programSlot: "programSlots",
+  };
+  for (const { kind, row } of server) {
+    const full = { ...createdProgramRow(kind, row as { id: string }), ...row };
+    answer[store[kind]]!.push(full);
+    stores[kind].set(full.id as string, full);
+  }
+  const batch = new Set<string>();
+  for (const change of changes) mergeInto(stores, change, batch, change.kind !== "programSlot");
+  return {
+    name,
+    changes: changes.map((c) => JSON.stringify(c)),
+    answer: JSON.stringify({
+      cursor: "1",
+      workouts: [],
+      sets: [],
+      activities: [],
+      rejected: [],
+      hasMore: false,
+      ...answer,
+    }),
+    ...heldRows(stores),
+  };
+}
+const programMerges = [
+  programMerge("a creation written twice stays one row", [
+    program({ at: at(1) }),
+    program({ name: "Autre", at: at(2) }),
+  ]),
+  programMerge("an older time never wins", [
+    program({ at: at(1) }),
+    field("program", PROGRAM, "name", "Récent", { at: at(3) }),
+    field("program", PROGRAM, "name", "Ancien", { at: at(2) }),
+    field("program", PROGRAM, "schedule", { mode: "fixed", days: week(PSESSION) }, { at: at(2) }),
+  ]),
+  programMerge("a tombstone sticks", [
+    programSession({ at: at(1) }),
+    field("programSession", PSESSION, "removed", true, { at: at(3) }),
+    field("programSession", PSESSION, "removed", false, { at: at(2) }),
+    field("programSession", PSESSION, "name", "Jambes", { at: at(4) }),
+  ]),
+  programMerge("a change at the time held stays out", [
+    programSession({ at: at(1) }),
+    place({ position: 3, at: at(2) }),
+    place({ programId: null, position: 1, at: at(2) }),
+  ]),
+  programMerge("a session moved, then an older move", [
+    programSession({ at: at(1) }),
+    place({ position: 3, at: at(3) }),
+    place({ programId: null, position: 1, at: at(2) }),
+  ]),
+  programMerge("the starting program's rows", [
+    field("programSession", seedId(1), "name", "Haut", { at: at(1) }),
+    field("programSlot", seedId(0x101), "rest", 90, { at: at(1) }),
+    field("program", seedId(0x10), "removed", true, { at: at(1) }),
+  ]),
+  programMerge("a field of a row held nowhere", [
+    field("program", PROGRAM, "name", "Force", { at: at(2) }),
+    program({ name: "Avant", at: at(1) }),
+    slotField("sets", 4, { at: at(1) }),
+  ]),
+  programMerge("a slot changed of measure", [
+    programSlot({ at: at(1) }),
+    slotField("reps", [6, 10], { measure: null, at: at(2) }),
+    exercise({ at: at(3) }),
+    slotField("reps", [8, 12], { measure: null, at: at(4) }),
+    slotField("warmups", 2, { measure: "seconds", at: at(5) }),
+    slotField("sets", 5, { at: at(6) }),
+    slotField("removed", true, { at: at(7) }),
+    slotField("removed", false, { at: at(6) }),
+  ]),
+];
+const programRecords = [
+  programRecord("a refused slot change refuses the whole batch", [
+    programSession({ at: at(1) }),
+    programSlot({ at: at(1) }),
+    slotField("warmups", 1, { measure: "seconds", at: at(2) }),
+  ]),
+  programRecord("a recording checks no time", [
+    program({ at: at(3) }),
+    field("program", PROGRAM, "name", "Ancien", { at: at(2) }),
+    field("programSession", seedId(1), "name", "Haut", { at: at(1) }),
+  ]),
+];
+const serverProgram = {
+  kind: "program" as const,
+  row: { id: PROGRAM, name: "Force", schedule: rotation },
+};
+const serverSlot = (over: Fields) => ({
+  kind: "programSlot" as const,
+  row: { id: PSLOT, sessionId: PSESSION, position: 0, rule: null, ...slot, measure: null, ...over },
+});
+const programReplays = [
+  programReplay(
+    "a queued rename stays over an older server row",
+    [program({ at: at(1) }), field("program", PROGRAM, "name", "Neuf", { at: at(3) })],
+    [{ ...serverProgram, row: { ...serverProgram.row, nameAt: at(2) } }],
+  ),
+  programReplay(
+    "a later server write wins over the queue",
+    [program({ at: at(1) }), field("program", PROGRAM, "name", "Neuf", { at: at(3) })],
+    [{ ...serverProgram, row: { ...serverProgram.row, name: "Serveur", nameAt: at(4) } }],
+  ),
+  programReplay(
+    "a queued slot change replays through the slot merge alone",
+    [
+      programSession({ at: at(1) }),
+      programSlot({ at: at(1) }),
+      slotField("sets", 4, { at: at(2) }),
+      slotField("rest", 60, { at: at(5) }),
+      slotField("reps", [6, 10], { measure: null, at: at(2) }),
+    ],
+    [
+      serverSlot({
+        exerciseId: TIMED,
+        measure: "seconds",
+        repRange: [20, 60],
+        warmupSets: 0,
+        sets: 5,
+        setsAt: at(3),
+        exerciseAt: at(3),
+      }),
+    ],
+  ),
+];
+// The shared slot merge alone, one batch with no time check before it, as a queue replayed over
+// the server's rows: each step gives the row, "kept", or null when refused.
+function slotBatch(name: string, changes: Fields[]) {
+  let row = createdProgramRow("programSlot", {
+    id: PSLOT,
+    sessionId: PSESSION,
+    position: 0,
+    rule: null,
+    ...slot,
+  }) as unknown as ProgramSlotRow;
+  const start = row;
+  const written = new Set<string>();
+  const results = changes.map((change) => {
+    const next = mergeSlotInBatch(row, change as unknown as ProgramSlotChange, written);
+    if (next === row) return "kept";
+    if (next) row = next;
+    return next;
+  });
+  return { name, row: start, changes: changes.map((c) => JSON.stringify(c)), results };
+}
+const slotBatches = [
+  slotBatch("a tie inside the batch goes to the later change", [
+    exercise({ at: at(2) }),
+    slotField("reps", [20, 40], { measure: "seconds", at: at(2) }),
+    slotField("reps", [8, 12], { measure: null, at: at(3) }),
+    slotField("sets", 4, { at: at(1) }),
+    slotField("sets", 5, { at: at(1) }),
+  ]),
+  slotBatch("an older change stays out", [
+    slotField("rest", 60, { at: at(3) }),
+    slotField("rest", 90, { at: at(2) }),
+    slotField("warmups", 1, { measure: null, at: at(2) }),
+    slotField("group", "C", { at: at(2) }),
+    slotField("rule", "no_climbing", { at: at(2) }),
+    slotField("position", 2, { at: at(2) }),
+    slotField("main", false, { at: at(2) }),
+    slotField("rir", [0, 1], { at: at(2) }),
+  ]),
+  slotBatch("a timed slot takes no warm-up", [
+    exercise({ warmupSets: 0, at: at(2) }),
+    slotField("warmups", 1, { measure: "seconds", at: at(3) }),
+    exercise({ exerciseId: EXERCISE, measure: null, repRange: [5, 5], warmupSets: 3, at: at(4) }),
+    exercise({
+      exerciseId: "belay:dead-bug",
+      measure: null,
+      repRange: [9, 9],
+      warmupSets: 0,
+      at: at(5),
+    }),
+  ]),
+];
+
 const vectors = {
   bounds: {
     setKg: SET_KG,
@@ -1371,6 +1835,8 @@ const vectors = {
     maxWarmups: MAX_WARMUPS,
     noteMax: NOTE_MAX,
     sessionNameMax: SESSION_NAME_MAX,
+    programNameMax: PROGRAM_NAME_MAX,
+    positionMax: POSITION_MAX,
     planMaxBytes: PLAN_MAX_BYTES,
     slot: SLOT_BOUNDS,
     exerciseId: EXERCISE_ID.source,
@@ -1390,6 +1856,10 @@ const vectors = {
   changes: cases,
   ...merge,
   mergeBody,
+  programMerges,
+  programRecords,
+  programReplays,
+  slotBatches,
   bodyAnswer: JSON.stringify(bodyAnswer),
   ids,
   instants,
@@ -4517,6 +4987,529 @@ function bodyFigure() {
   };
 }
 
+// The export file: files the web writes, every kind with written and unwritten fields, one per
+// source, which the core reads and writes back equal; and the file's name on several days.
+function exportVectors() {
+  const T = (m: number) => new Date(Date.UTC(2026, 10, 20, 7, m)).toISOString();
+  const id = (n: number) => `0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d${String(n).padStart(2, "0")}`;
+  const plan = [...START_A];
+  const full: ExportFile = {
+    format: "belay-export",
+    version: 1,
+    exportedAt: T(50),
+    app: { platform: "web", version: "1.4.0" },
+    source: { kind: "instance", origin: "https://belay.example", account: id(1) },
+    lastSync: T(49),
+    rows: {
+      weights: [
+        { date: "2026-11-19", weightKg: 80.4, at: T(1) },
+        { date: "2026-11-20", weightKg: null, at: T(2) },
+      ],
+      measures: [
+        {
+          date: "2026-11-20",
+          waistCm: 84.5,
+          waistAt: T(3),
+          neckCm: null,
+          neckAt: null,
+          hipCm: null,
+          hipAt: T(4),
+        },
+        {
+          date: "2026-11-19",
+          waistCm: null,
+          waistAt: null,
+          neckCm: 38.5,
+          neckAt: T(3),
+          hipCm: 96,
+          hipAt: null,
+        },
+      ],
+      intake: [
+        { date: "2026-11-20", kcal: 2400, kcalAt: T(5), proteinG: null, proteinAt: null },
+        { date: "2026-11-19", kcal: null, kcalAt: null, proteinG: 150, proteinAt: T(5) },
+      ],
+      supplements: [
+        {
+          id: id(2),
+          name: "Créatine",
+          nameAt: T(6),
+          kind: "creatine",
+          removed: false,
+          removedAt: null,
+        },
+        {
+          id: id(11),
+          name: "Oméga 3",
+          nameAt: T(6),
+          kind: "other",
+          removed: true,
+          removedAt: T(7),
+        },
+      ],
+      supplementLogs: [
+        { supplementId: id(2), date: "2026-11-20", taken: true, at: T(7) },
+        { supplementId: id(2), date: "2026-11-19", taken: false, at: T(7) },
+      ],
+      annotations: [
+        {
+          id: id(3),
+          date: "2026-11-18",
+          type: "deload",
+          label: null,
+          fieldsAt: T(8),
+          removed: true,
+          removedAt: T(9),
+        },
+        {
+          id: id(12),
+          date: "2026-11-19",
+          type: "note",
+          label: "Vacances",
+          fieldsAt: T(8),
+          removed: false,
+          removedAt: null,
+        },
+      ],
+      steps: [
+        { date: "2026-11-20", steps: 8421, stepsAt: T(10) },
+        { date: "2026-11-19", steps: null, stepsAt: null },
+      ],
+      activities: [
+        {
+          id: id(4),
+          date: "2026-11-19",
+          type: "climbing",
+          durationMin: 90,
+          cardioType: null,
+          climbStyle: "boulder",
+          climbRuns: 12,
+          climbGrade: null,
+          climbColor: null,
+          fieldsAt: T(11),
+          removed: false,
+          removedAt: null,
+        },
+        {
+          id: id(13),
+          date: "2026-11-18",
+          type: "cardio",
+          durationMin: 30,
+          cardioType: "run",
+          climbStyle: null,
+          climbRuns: null,
+          climbGrade: null,
+          climbColor: null,
+          fieldsAt: T(11),
+          removed: true,
+          removedAt: T(12),
+        },
+        {
+          id: id(19),
+          date: "2026-11-17",
+          type: "climbing",
+          durationMin: 60,
+          cardioType: null,
+          climbStyle: null,
+          climbRuns: null,
+          climbGrade: "6b+",
+          climbColor: null,
+          fieldsAt: T(11),
+          removed: false,
+          removedAt: null,
+        },
+        {
+          id: id(20),
+          date: "2026-11-17",
+          type: "climbing",
+          durationMin: 60,
+          cardioType: null,
+          climbStyle: null,
+          climbRuns: null,
+          climbGrade: null,
+          climbColor: "blue",
+          fieldsAt: T(11),
+          removed: false,
+          removedAt: null,
+        },
+      ],
+      workouts: [
+        {
+          id: id(5),
+          sessionCode: "A",
+          sessionId: null,
+          sessionName: "Poussée",
+          plan,
+          planAt: null,
+          startedAt: T(12),
+          startedAtAt: null,
+          endedAt: T(40),
+          endedAtAt: T(40),
+          note: "Bonne séance",
+          noteAt: T(41),
+          exerciseNotes: { "0": "Prise serrée" },
+          exerciseNotesAt: T(42),
+          removed: false,
+          removedAt: null,
+        },
+        {
+          id: id(14),
+          sessionCode: "B",
+          sessionId: id(8),
+          sessionName: "Haut",
+          plan,
+          planAt: T(12),
+          startedAt: T(12),
+          startedAtAt: T(12),
+          endedAt: null,
+          endedAtAt: null,
+          note: null,
+          noteAt: null,
+          exerciseNotes: {},
+          exerciseNotesAt: null,
+          removed: true,
+          removedAt: T(43),
+        },
+      ],
+      sets: [
+        {
+          id: id(6),
+          workoutId: id(5),
+          slotIndex: 0,
+          position: 3,
+          exerciseId: plan[0]!.exerciseId,
+          warmup: false,
+          weightKg: 62.5,
+          reps: 8,
+          seconds: null,
+          rir: 2,
+          doneAt: T(15),
+          fieldsAt: T(15),
+          removed: false,
+          removedAt: null,
+        },
+        {
+          id: id(15),
+          workoutId: id(5),
+          slotIndex: 0,
+          position: 4,
+          exerciseId: HANG,
+          warmup: false,
+          weightKg: 0,
+          reps: null,
+          seconds: 30,
+          rir: null,
+          doneAt: T(16),
+          fieldsAt: T(16),
+          removed: true,
+          removedAt: T(17),
+        },
+      ],
+      programs: [
+        {
+          id: id(7),
+          name: "Mon programme",
+          nameAt: T(20),
+          schedule: { mode: "fixed", days: [id(8), null, null, null, null, null, null] },
+          scheduleAt: T(21),
+          removed: false,
+          removedAt: null,
+        },
+        {
+          id: id(16),
+          name: null,
+          nameAt: null,
+          schedule: { mode: "fixed", days: [null, null, null, null, null, null, null] },
+          scheduleAt: null,
+          removed: true,
+          removedAt: T(21),
+        },
+      ],
+      programSessions: [
+        {
+          id: id(8),
+          name: "Haut",
+          nameAt: T(22),
+          programId: id(7),
+          position: 0,
+          placeAt: T(22),
+          removed: false,
+          removedAt: null,
+        },
+        {
+          id: id(17),
+          name: null,
+          nameAt: null,
+          programId: null,
+          position: 1,
+          placeAt: null,
+          removed: true,
+          removedAt: T(22),
+        },
+      ],
+      programSlots: [
+        {
+          id: id(9),
+          sessionId: id(8),
+          position: 0,
+          positionAt: null,
+          exerciseId: plan[0]!.exerciseId,
+          measure: null,
+          exerciseAt: T(23),
+          repRange: [6, 8],
+          repsAt: null,
+          sets: 4,
+          setsAt: T(24),
+          rirTarget: [1, 2],
+          rirAt: null,
+          restSec: 150,
+          restAt: null,
+          warmupSets: 2,
+          warmupsAt: null,
+          isMain: true,
+          mainAt: null,
+          groupKey: null,
+          groupAt: null,
+          rule: "no_climbing",
+          ruleAt: T(25),
+          removed: false,
+          removedAt: null,
+        },
+        {
+          id: id(18),
+          sessionId: id(8),
+          position: 1,
+          positionAt: T(23),
+          exerciseId: plan[0]!.exerciseId,
+          measure: "seconds",
+          exerciseAt: null,
+          repRange: [8, 12],
+          repsAt: T(23),
+          sets: 3,
+          setsAt: null,
+          rirTarget: [2, 3],
+          rirAt: T(23),
+          restSec: 90,
+          restAt: T(23),
+          warmupSets: 0,
+          warmupsAt: T(23),
+          isMain: false,
+          mainAt: T(23),
+          groupKey: "a",
+          groupAt: T(23),
+          rule: null,
+          ruleAt: null,
+          removed: true,
+          removedAt: T(25),
+        },
+      ],
+      activeProgram: { programId: id(7), at: T(26) },
+      target: { minPct: 0.5, maxPct: 1, at: T(27) },
+      profile: {
+        formula: "male",
+        formulaAt: T(28),
+        birthYear: 1990,
+        birthYearAt: T(28),
+        heightCm: null,
+        heightAt: null,
+      },
+      efforts: [
+        { workoutId: id(5), floor: 4 },
+        { workoutId: id(6), floor: null },
+      ],
+    },
+  };
+  // The singletons hold one row: their other null pattern is a file of its own.
+  const opposite: ExportFile = {
+    ...full,
+    rows: {
+      ...full.rows,
+      activeProgram: { programId: id(7), at: null },
+      target: { minPct: 0.25, maxPct: 0.75, at: null },
+      profile: {
+        formula: null,
+        formulaAt: null,
+        birthYear: null,
+        birthYearAt: null,
+        heightCm: 178,
+        heightAt: T(29),
+      },
+    },
+  };
+  const empty: ExportFile = {
+    ...full,
+    app: { platform: "android", version: "1.4.0" },
+    source: { kind: "local", id: id(10) },
+    lastSync: null,
+    rows: {
+      weights: [],
+      measures: [],
+      intake: [],
+      supplements: [],
+      supplementLogs: [],
+      annotations: [],
+      steps: [],
+      activities: [],
+      workouts: [],
+      sets: [],
+      programs: [],
+      programSessions: [],
+      programSlots: [],
+      activeProgram: null,
+      target: null,
+      profile: null,
+    },
+  };
+  const files = { full, opposite, empty };
+  for (const [name, file] of Object.entries(files))
+    if (!readExportFile(JSON.stringify(file), "UTC", new Date(T(50))).ok)
+      throw new Error(
+        `the export vector ${name} is no valid file: ${JSON.stringify(readExportFile(JSON.stringify(file), "UTC", new Date(T(50))))}`,
+      );
+  // The changes each file gives through the web's own `changesFromRows`. `ahead` holds times
+  // later than the file (taken back to it), a creatine renamed past the word (its kind kept)
+  // and a plan slot with a key of a later version.
+  // A plan slot of a later version keeps its unknown key, as the web keeps it.
+  const later = full.rows.workouts.map((w, i) =>
+    i === 0 ? { ...w, plan: w.plan.map((s, j) => (j === 0 ? { ...s, extra: 1 } : s)) } : w,
+  );
+  const ahead: ExportFile = {
+    ...full,
+    rows: {
+      ...full.rows,
+      workouts: later,
+      weights: [{ date: "2026-11-19", weightKg: 80.4, at: T(55) }],
+      supplements: [
+        {
+          id: id(2),
+          name: "Ma poudre",
+          nameAt: T(6),
+          kind: "creatine",
+          removed: false,
+          removedAt: null,
+        },
+        {
+          id: id(11),
+          name: "Créatine HCl",
+          nameAt: T(6),
+          kind: "other",
+          removed: false,
+          removedAt: null,
+        },
+      ],
+    },
+  };
+  const changes = Object.fromEntries(
+    Object.entries({ ...files, ahead }).map(([name, file]) => [
+      name,
+      changesFromRows(file.rows, file.exportedAt),
+    ]),
+  );
+  // What the web's reader says of a damaged, foreign or newer file, read in Paris at T(50).
+  const raw = (file: unknown) => JSON.stringify(file);
+  const withRows = (rows: Record<string, unknown>) =>
+    raw({ ...full, rows: { ...full.rows, ...rows } });
+  const [weight] = full.rows.weights;
+  const [set] = full.rows.sets;
+  const [workout] = full.rows.workouts;
+  const [slot] = full.rows.programSlots;
+  const [supplement] = full.rows.supplements;
+  // A key left out, as JSON writes `undefined`.
+  const noWeights = { ...full.rows, weights: undefined };
+  const noTime = { ...full, exportedAt: undefined };
+  const texts: Record<string, string> = {
+    "a valid file": raw(full),
+    "an unknown key is left aside": raw({ ...full, extra: 1 }),
+    "no JSON": "{",
+    "a list": "[]",
+    "another format": raw({ ...full, format: "other-export" }),
+    "version 0": raw({ ...full, version: 0 }),
+    "a fractional version": raw({ ...full, version: 1.5 }),
+    "a version as text": raw({ ...full, version: "1" }),
+    "a later version": raw({ format: "belay-export", version: 2 }),
+    "no export time": raw(noTime),
+    "an export time without milliseconds": raw({ ...full, exportedAt: "2026-11-20T07:50:00Z" }),
+    "an export time in the future": raw({ ...full, exportedAt: T(60) }),
+    "another platform": raw({ ...full, app: { platform: "watch", version: "1" } }),
+    "an unknown source": raw({ ...full, source: { kind: "cloud", id: id(1) } }),
+    "no rows": raw({ ...full, rows: null }),
+    "no weights": raw({ ...full, rows: noWeights }),
+    "a weight without its time": withRows({ weights: [{ date: weight!.date, weightKg: 80 }] }),
+    "a weight of no kilos": withRows({ weights: [{ ...weight, weightKg: 0 }] }),
+    "a set of reps as text": withRows({ sets: [{ ...set, reps: "8" }] }),
+    "a session with no removal": withRows({ workouts: [{ ...workout, removed: null }] }),
+    "an effort with no session": withRows({ efforts: [{ workoutId: "x", floor: 3 }] }),
+    "an active program with no time": withRows({ activeProgram: { programId: id(7) } }),
+    "a weight at no time that reads": withRows({ weights: [{ ...weight, at: "zzz" }] }),
+    "a weight at a time with an offset": withRows({
+      weights: [{ ...weight, at: "2026-11-20T08:30:00+05:00" }],
+    }),
+    "a slot of an unknown measure": withRows({
+      programSlots: [
+        { ...slot, measure: "minutes", exerciseAt: null, repsAt: null, warmupsAt: null },
+      ],
+    }),
+    "a supplement of an unknown kind": withRows({
+      supplements: [{ ...supplement, kind: "potion" }],
+    }),
+    "a measure of no day with nothing written": withRows({
+      measures: [
+        {
+          date: "2026-02-30",
+          waistCm: null,
+          waistAt: null,
+          neckCm: null,
+          neckAt: null,
+          hipCm: null,
+          hipAt: null,
+        },
+      ],
+    }),
+    "an active program of no id, never written": withRows({
+      activeProgram: { programId: "x", at: null },
+    }),
+    "an effort of a fractional floor": withRows({
+      efforts: [{ workoutId: workout!.id, floor: 3.5 }],
+    }),
+    "a source id in capitals": raw({
+      ...full,
+      source: { kind: "local", id: id(10).toUpperCase() },
+    }),
+    "an effort's session id in capitals": withRows({
+      efforts: [{ workoutId: workout!.id.toUpperCase(), floor: 3 }],
+    }),
+    "a plan slot with a key of a later version": withRows({ workouts: later }),
+    "a session started at no time": withRows({ workouts: [{ ...workout, startedAt: "garbage" }] }),
+  };
+  const reads = Object.entries(texts).map(([name, text]) => {
+    const read = readExportFile(text, "Europe/Paris", new Date(T(50)));
+    return { name, text, read: read.ok ? { ok: true } : read };
+  });
+  // Noon in UTC: the same day in every time zone a test machine runs in.
+  const names = ["2026-01-05", "2026-05-14", "2026-06-02", "2026-07-30", "2026-09-09", "2026-11-26"]
+    .flatMap((day) => (["fr", "en"] as const).map((lang) => ({ day, lang })))
+    .map(({ day, lang }) => ({
+      at: `${day}T12:00:00.000Z`,
+      lang,
+      name: exportFileName(new Date(`${day}T12:00:00.000Z`), lang),
+    }));
+  return { files: { ...files, ahead }, names, changes, reads, now: T(50) };
+}
+
+// The file the core builds from a store holding every kind of row (ExportStoreTests): the web's
+// reader takes it, or no Belay app could import what the iPhone exports.
+function checkIosExport() {
+  const path = core("Tests/BelayCoreTests/Vectors/export-ios.json");
+  const read = readExportFile(
+    readFileSync(path, "utf8"),
+    "UTC",
+    new Date(Date.UTC(2026, 10, 20, 7, 50)),
+  );
+  if (!read.ok || read.file.app.platform !== "ios")
+    throw new Error(`${path} is no file the web reads: ${JSON.stringify(read)}`);
+}
+checkIosExport();
+
 const rules = rulesVectors();
 const tools = toolVectors();
 const files = [
@@ -4540,6 +5533,7 @@ const files = [
     data: { ...scheduleVectors(), ...readVectors() },
   },
   { path: core("Tests/BelayCoreTests/Vectors/body.json"), data: bodyVectors() },
+  { path: core("Tests/BelayCoreTests/Vectors/export.json"), data: exportVectors() },
   { path: core("Sources/BelayCore/Resources/seed.json"), data: SEED },
   { path: core("Sources/BelayCore/Resources/science.json"), data: scienceCatalogue() },
   { path: core("Sources/BelayCore/Resources/figure.json"), data: bodyFigure() },

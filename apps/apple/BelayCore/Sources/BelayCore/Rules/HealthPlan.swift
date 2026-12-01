@@ -20,6 +20,20 @@ public func weighingSyncId(owner: String, date: String) -> String {
   "\(weighingSyncIdPrefix)\(owner)-\(date)"
 }
 
+/// The day of an entry under `weighingKey`, the store's own; nil for any other key.
+func weighingDay(_ key: String) -> String? {
+  guard key.hasPrefix(weighingSyncIdPrefix) else { return nil }
+  let rest = key.dropFirst(weighingSyncIdPrefix.count)
+  return rest.count == 10 ? String(rest) : nil
+}
+
+/// The Santé id an entry is kept under when another account wrote it (an attach moved it): its
+/// whole key, a `weighingSyncId`. Nil for the store's own entries and for sessions.
+func foreignWeighIn(_ key: String) -> String? {
+  guard key.hasPrefix(weighingSyncIdPrefix), key.count > weighingSyncIdPrefix.count + 10 else { return nil }
+  return key
+}
+
 /// Health keeps one store for every app on the phone, and a weigh-in's sync identifier is its
 /// day, so that one also carries this tag of the account's id. FNV-1a on 32 bits over UTF-16 units, as the web computes it: a clash
 /// between the few accounts of one phone is a one in four billion chance.

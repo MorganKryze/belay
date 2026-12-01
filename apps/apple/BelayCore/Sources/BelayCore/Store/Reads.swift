@@ -99,6 +99,73 @@ extension AccountStore {
       steps: try BodyRows.all(StepsRow.self, db, "steps").filter { $0.steps != nil })
   }
 
+  /// When the last complete sync landed: nothing more to pull and nothing left to send.
+  public static func lastSync(_ db: Database) throws -> String? {
+    try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'lastSync'")
+  }
+
+  /// Every record of the store, read now, as an export writes it.
+  public func exportRows() throws -> ExportFile.Rows {
+    try writer.read(Self.exportRows)
+  }
+
+  /// Every record of the store, as an export writes it, removed ones included; no device state.
+  public static func exportRows(_ db: Database) throws -> ExportFile.Rows {
+    ExportFile.Rows(
+      weights: try BodyRows.all(WeightRow.self, db, "weights"),
+      measures: try BodyRows.all(MeasureRow.self, db, "measures"),
+      intake: try BodyRows.all(IntakeRow.self, db, "intake"),
+      supplements: try Rows.all(SupplementRow.self, db, "supplements"),
+      supplementLogs: try Data.fetchAll(
+        db, sql: "SELECT row FROM supplementLogs ORDER BY date, supplementId"
+      ).map { try Rows.decode(SupplementLogRow.self, $0) },
+      annotations: try Rows.all(AnnotationRow.self, db, "annotations"),
+      steps: try BodyRows.all(StepsRow.self, db, "steps"),
+      activities: try Rows.all(ActivityRow.self, db, "activities"),
+      workouts: try Rows.all(WorkoutRow.self, db, "workouts"),
+      sets: try Rows.all(SetRow.self, db, "sets"),
+      programs: try Rows.all(ProgramRow.self, db, "programs"),
+      programSessions: try Rows.all(ProgramSessionRow.self, db, "programSessions"),
+      programSlots: try Rows.all(ProgramSlotRow.self, db, "programSlots"),
+      activeProgram: try Rows.single(ActiveProgramRow.self, db, "activeProgram"),
+      target: try Rows.single(TargetRow.self, db, "target"),
+      profile: try Rows.single(ProfileRow.self, db, "profile"),
+      efforts: try efforts(db).map { ExportFile.Effort(workoutId: $0.workoutId, floor: $0.floor) })
+  }
+
+  static func queued(_ db: Database) throws -> Int {
+    try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox") ?? 0
+  }
+
+  /// What Réglages says before the export, without reading every row.
+  public func exportFreshness(local: Bool) throws -> ExportFreshness {
+    try writer.read { db in
+      ExportFreshness(queued: try Self.queued(db), lastSync: try Self.lastSync(db), local: local)
+    }
+  }
+
+  /// The file of this store, offline. The rows, the queue and the last sync are read together:
+  /// a send in between cannot make a file look complete.
+  public func buildExport(
+    source: ExportFile.Source, appVersion: String, language: String, now: Date = Date()
+  ) throws -> BuiltExport {
+    let local = if case .local = source { true } else { false }
+    let (rows, freshness) = try writer.read { db in
+      (
+        try Self.exportRows(db),
+        ExportFreshness(queued: try Self.queued(db), lastSync: try Self.lastSync(db), local: local)
+      )
+    }
+    let file = ExportFile(
+      format: ExportFile.currentFormat, version: ExportFile.currentVersion,
+      exportedAt: ISO8601DateFormatter.withMilliseconds.string(from: now),
+      app: ExportFile.App(platform: "ios", version: appVersion), source: source,
+      lastSync: local ? nil : freshness.lastSync, rows: rows)
+    return BuiltExport(
+      name: ExportFile.name(at: now, language: language), data: try file.encoded(),
+      behind: freshness.behind, lastSync: file.lastSync)
+  }
+
   public func outbox(limit: Int?) throws -> [OutboxEntry] {
     try writer.read { try Self.outbox($0, limit: limit) }
   }

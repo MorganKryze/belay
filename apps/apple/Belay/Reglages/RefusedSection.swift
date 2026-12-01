@@ -111,7 +111,8 @@ struct RefusedSection: View {
                 return String(localized: "Série", table: "Reglages")
             }
             return String(localized: "Série du \(shown)", table: "Reglages")
-        case .activeProgram: return String(localized: "Programme", table: "Reglages")
+        case .activeProgram, .program, .programSession, .programSlot:
+            return String(localized: "Programme", table: "Reglages")
         }
     }
 

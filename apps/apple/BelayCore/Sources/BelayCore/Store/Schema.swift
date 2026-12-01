@@ -10,7 +10,9 @@ enum Schema {
   /// Append only: a store already on a phone has run every earlier step and runs only the new
   /// ones. A step that starts keeping a new kind of row, or reading a new field of a kind already
   /// kept, sets the cursor back to "0": the rows stored before it never had that kind or that
-  /// field, and would never come again. A start copies the stored slots into the session's plan,
+  /// field, and would never come again. Such a step also forgets the last complete sync: until
+  /// the pull ends again, this phone does not hold all the server does, and an export says so.
+  /// `restartPull` does both. A start copies the stored slots into the session's plan,
   /// so a field missing there would be missing from that session's history for good.
   static var migrator: DatabaseMigrator {
     var migrator = DatabaseMigrator()
@@ -97,7 +99,7 @@ enum Schema {
           t.column("row", .blob).notNull()
         }
       }
-      try db.execute(sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('cursor', '0')")
+      try restartPull(db)
     }
     // Every field of an activity is read from here on, a day's steps are kept by day, and the
     // steps import notes the value it last wrote for a day (this phone's own, never queued). The
@@ -129,9 +131,15 @@ enum Schema {
         t.primaryKey("date", .text)
         t.column("value", .integer).notNull()
       }
-      try db.execute(sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('cursor', '0')")
+      try restartPull(db)
     }
     return migrator
+  }
+
+  /// The pull starts over from the first row, and no sync counts as complete until it ends.
+  static func restartPull(_ db: Database) throws {
+    try db.execute(sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('cursor', '0')")
+    try db.execute(sql: "DELETE FROM meta WHERE key = 'lastSync'")
   }
 }
 

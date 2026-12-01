@@ -147,6 +147,7 @@ final class AccessibilityAuditTests: XCTestCase {
             try app.performAccessibilityAudit(
                 for: XCUIAccessibilityAuditType.all.subtracting(.contrast)
             ) { issue in
+                if Self.pointsAtNoElement(issue) { return true }
                 if (Self.exceptions + Self.unreachableNodes).contains(where: { $0.covers(issue, at: step) }) {
                     return true
                 }
@@ -161,6 +162,16 @@ final class AccessibilityAuditTests: XCTestCase {
             XCTFail("\(step): the audit did not run: \(error.localizedDescription)", file: file, line: line)
             return false
         }
+    }
+
+    /// Text issues the audit reports with no element behind them: text passing under the
+    /// translucent bars or behind a sheet, which comes and goes with the scroll position and names
+    /// nothing to fix. Ignored by the owner's ruling of 2026-12-01, only for clipped text, Dynamic
+    /// Type and element detection; every issue that names an element still fails, and so do
+    /// contrast, hit regions, labels and traits.
+    static func pointsAtNoElement(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard issue.element == nil else { return false }
+        return [.textClipped, .dynamicType, .elementDetection].contains(issue.auditType)
     }
 
     private static func name(_ type: XCUIAccessibilityAuditType) -> String {
@@ -249,6 +260,29 @@ final class AccessibilityAuditTests: XCTestCase {
         eachConfiguration("signedOut") { app, place in
             XCTAssertTrue(app.textFields["signin-address"].waitForExistence(timeout: 10), "the sign-in shows")
             check(app, "sign-in", at: place)
+        }
+    }
+
+    /// « Avant d'envoyer », the attach's preview over the whole app.
+    func testAttachSheetPassesTheAudit() {
+        eachConfiguration("localAttach") { app, place in
+            let settings = app.buttons["settings"]
+            XCTAssertTrue(settings.waitForExistence(timeout: 10))
+            settings.tap()
+            let row = element(app, "local-connect")
+            // At the largest sizes Compte sits far down, its rows built only once near.
+            for _ in 0..<30 where !row.isHittable { app.swipeUp() }
+            row.tap()
+            let field = app.textFields["attach-address"]
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            field.tap()
+            field.typeText("belay.example")
+            element(app, "attach-submit").tap()
+            let accept = element(app, "consent-accept")
+            XCTAssertTrue(accept.waitForExistence(timeout: 10))
+            accept.tap()
+            XCTAssertTrue(element(app, "attach-question").waitForExistence(timeout: 15), "the preview shows")
+            check(app, "attach preview", at: place)
         }
     }
 
@@ -386,6 +420,14 @@ final class AccessibilityAuditTests: XCTestCase {
             app.openReglages()
             let row = app.buttons["reglages-report"]
             XCTAssertTrue(app.swipeUntilClear(row, up: true), "the report row is reached")
+            // The row brought up under the bar: the strip of page left above the sheet then
+            // holds no body text cut by its edge.
+            let bar = app.navigationBars["Réglages"].frame
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+                forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: row.frame.midX, dy: bar.maxY + row.frame.height / 2)),
+                withVelocity: .slow, thenHoldForDuration: 0.5)
+            XCTAssertTrue(row.isHittable, "the row stays in reach")
             row.tap()
             // The title is there from the start; at AX5 it fills the screen and the rows sit below
             // it, where a list does not build them until it scrolls.

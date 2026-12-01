@@ -134,8 +134,7 @@ struct AccountSection: View {
 }
 
 /// « Supprimer mon compte »: what goes and what stays, the export first, then the red
-/// row and its centred confirmation. The export is not built on this iPhone yet: the row says so
-/// rather than offer a file it cannot make. A séance still open comes first, as for a sign-out.
+/// row and its centred confirmation. A séance still open comes first, as for a sign-out.
 struct DeleteAccountView: View {
     let account: AccountModel
     @State private var confirming = false
@@ -170,20 +169,19 @@ struct DeleteAccountView: View {
                 header(Text("Ce qui reste", tableName: "Account"))
             }
             Section {
-                Button {} label: {
+                NavigationLink {
+                    ExportView(account: account)
+                } label: {
                     Label { Text("Exporter mes données", tableName: "Account") } icon: { Image(systemName: "square.and.arrow.up") }
                         .foregroundStyle(.ink)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
-                .buttonStyle(.plain)
-                .disabled(true)
-                .accessibilityHint(Text("Bientôt disponible", tableName: "Account"))
                 .accessibilityIdentifier("delete-export")
             } header: {
                 header(Text("D’abord", tableName: "Account"))
             } footer: {
                 Text(
-                    "L’export n’est pas encore possible sur cet iPhone\u{202F}: il arrive avec une prochaine version. Avec le fichier, tu pourras tout réimporter dans un nouveau compte ou sur une autre instance.",
+                    "Avec le fichier, tu pourras tout réimporter dans un nouveau compte ou sur une autre instance.",
                     tableName: "Account")
                     .font(.footnote)
                     .foregroundStyle(.muted)
@@ -271,12 +269,17 @@ struct DeleteAccountView: View {
 
 /// Réglages' Compte in local mode: « Utilisation locale », the notice that the data stays on this
 /// iPhone and rides its backup, the project's privacy text, and « Effacer les données de cet
-/// appareil », which asks first. « Connecter à un serveur » shows the way to come, dimmed, with its
-/// reason under it: attaching this iPhone's data to an account is not built yet.
+/// appareil », which asks first. « Connecter à un serveur » opens the attach: this iPhone's data
+/// sent to an account, once the person has seen what goes.
 struct LocalAccountSection: View {
     let account: AccountModel
     @State private var erasing = false
     @State private var privacy = false
+    /// « Exporter d’abord », from the erase confirmation: asked there, shown once the alert is gone,
+    /// as a sheet does not present while the alert is still leaving.
+    @State private var exportAsked = false
+    /// Presented from the list, as « Signaler un problème » is.
+    @Binding var exporting: Bool
 
     /// The project's own privacy text, the one local mode answers to.
     private static let privacyText = URL(string: "https://github.com/MorganKryze/belay/blob/main/PRIVACY.md")!
@@ -294,26 +297,20 @@ struct LocalAccountSection: View {
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("local-line")
-            // Off until this iPhone's data can join an account: the reason is shown, not only spoken.
-            Button {} label: {
-                Label {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Connecter à un serveur", tableName: "Account").foregroundStyle(.ink)
-                        Text("Bientôt sur l’iPhone\u{202F}: en attendant, tes données restent ici.", tableName: "Account")
-                            .font(.subheadline)
-                            .foregroundStyle(.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                } icon: {
-                    Image(systemName: "server.rack").foregroundStyle(.ink)
-                }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(.rect)
+            // Opens the attach, which covers the app from the root.
+            Button { account.beginAttach() } label: {
+                row("Connecter à un serveur", symbol: "server.rack", trailing: "chevron.right")
             }
             .buttonStyle(.plain)
-            .disabled(true)
-            .accessibilityElement(children: .combine)
+            .disabled(account.attaching)
             .accessibilityIdentifier("local-connect")
+            // A launch goes on with an attach a stop cut short: said, so the row waiting reads why.
+            if account.attaching {
+                Text("Envoi de tes données vers ton serveur en cours", tableName: "Account")
+                    .font(.subheadline).foregroundStyle(.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("local-attaching")
+            }
             Button { privacy = true } label: {
                 row("Confidentialité", symbol: "hand.raised", trailing: "arrow.up.right")
             }
@@ -338,8 +335,15 @@ struct LocalAccountSection: View {
         .headerProminence(.increased)
         .listRowBackground(Color.surface)
         .sheet(isPresented: $privacy) { SafariPage(url: Self.privacyText).ignoresSafeArea() }
+        .onChange(of: erasing) {
+            guard !erasing, exportAsked else { return }
+            exportAsked = false
+            exporting = true
+        }
         .alert(Text("Effacer toutes les données de cet appareil\u{202F}?", tableName: "Account"), isPresented: $erasing) {
             Button(role: .cancel) {} label: { Text("Annuler", tableName: "Account") }
+            Button { exportAsked = true } label: { Text("Exporter d’abord", tableName: "Account") }
+                .accessibilityIdentifier("local-erase-export")
             Button(role: .destructive) { account.eraseLocal() } label: { Text("Effacer", tableName: "Account") }
                 .accessibilityIdentifier("local-erase-confirm")
         } message: {

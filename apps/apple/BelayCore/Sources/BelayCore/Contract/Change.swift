@@ -63,10 +63,14 @@ public enum Change: Codable, Sendable, Equatable {
   case supplement(SupplementChange)
   case activity(ActivityChange)
   case steps(StepsChange)
+  case program(ProgramChange)
+  case programSession(ProgramSessionChange)
+  case programSlot(ProgramSlotChange)
 
   private enum Kind: String, Codable {
     case workout, set, activeProgram, weight, measure, intake, supplementLog, annotation
     case profile, target, supplement, activity, steps
+    case program, programSession, programSlot
   }
   private enum KindKey: String, CodingKey { case kind }
 
@@ -85,6 +89,9 @@ public enum Change: Codable, Sendable, Equatable {
     case .supplement: self = .supplement(try SupplementChange(from: decoder))
     case .activity: self = .activity(try ActivityChange(from: decoder))
     case .steps: self = .steps(try StepsChange(from: decoder))
+    case .program: self = .program(try ProgramChange(from: decoder))
+    case .programSession: self = .programSession(try ProgramSessionChange(from: decoder))
+    case .programSlot: self = .programSlot(try ProgramSlotChange(from: decoder))
     }
   }
 
@@ -103,6 +110,9 @@ public enum Change: Codable, Sendable, Equatable {
     case .supplement(let change): try change.encode(to: encoder)
     case .activity(let change): try change.encode(to: encoder)
     case .steps(let change): try change.encode(to: encoder)
+    case .program(let change): try change.encode(to: encoder)
+    case .programSession(let change): try change.encode(to: encoder)
+    case .programSlot(let change): try change.encode(to: encoder)
     }
   }
 }
@@ -167,6 +177,7 @@ private enum Key: String, CodingKey {
   case workoutId, slotIndex, position, exerciseId, warmup, weightKg, reps, seconds, rir, doneAt
   case date, supplementId, taken, type, label
   case minPct, maxPct
+  case creatine
 }
 
 private func unknownField(_ field: String, _ c: KeyedDecodingContainer<Key>) -> DecodingError {
@@ -719,16 +730,20 @@ public struct SupplementChange: Codable, Sendable, Equatable, KeyedChange {
   public var id: String
   public var at: String
   public var edit: Edit
+  /// With a name: the kind, where the name alone would decide otherwise (a supplement renamed
+  /// across the word creatine), read only where the change creates the row. Nil: the name decides.
+  public var creatine: Bool?
 
   public enum Edit: Sendable, Equatable {
     case name(String)
     case removed(Bool)
   }
 
-  public init(id: String, at: String, edit: Edit) {
+  public init(id: String, at: String, edit: Edit, creatine: Bool? = nil) {
     self.id = id
     self.at = at
     self.edit = edit
+    self.creatine = creatine
   }
 
   public var mergeKey: String {
@@ -744,7 +759,9 @@ public struct SupplementChange: Codable, Sendable, Equatable, KeyedChange {
     at = try c.decode(String.self, forKey: .at)
     let field = try c.decode(String.self, forKey: .field)
     switch field {
-    case "name": edit = .name(try c.decode(String.self, forKey: .value))
+    case "name":
+      edit = .name(try c.decode(String.self, forKey: .value))
+      creatine = try c.decodeIfPresent(Bool.self, forKey: .creatine)
     case "removed": edit = .removed(try c.decode(Bool.self, forKey: .value))
     default: throw unknownField(field, c)
     }
@@ -758,6 +775,7 @@ public struct SupplementChange: Codable, Sendable, Equatable, KeyedChange {
     case .name(let name):
       try c.encode("name", forKey: .field)
       try c.encode(name, forKey: .value)
+      try c.encodeIfPresent(creatine, forKey: .creatine)
     case .removed(let removed):
       try c.encode("removed", forKey: .field)
       try c.encode(removed, forKey: .value)

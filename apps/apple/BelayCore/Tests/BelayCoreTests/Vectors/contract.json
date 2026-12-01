@@ -19,6 +19,8 @@
     "maxWarmups": 3,
     "noteMax": 500,
     "sessionNameMax": 40,
+    "programNameMax": 60,
+    "positionMax": 999,
     "planMaxBytes": 16384,
     "slot": {
       "sets": 10,
@@ -981,6 +983,521 @@
       "name": "activeProgram: at not a time",
       "valid": false,
       "json": "{\"kind\":\"activeProgram\",\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"at\":\"yesterday\"}"
+    },
+    {
+      "name": "program: as the phone creates it",
+      "valid": true,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: created without a name",
+      "valid": true,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":null,\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: created with no name key",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: name at its bound",
+      "valid": true,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: name one past",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: name in emoji at its bound",
+      "valid": true,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: name in emoji one past",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪x\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: name empty",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: name ending in a space",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force \",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: name with a control character",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"For\\u0007ce\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: fixed days",
+      "valid": true,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"fixed\",\"days\":[\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",null,\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: a day in upper case",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"fixed\",\"days\":[\"019A5A3C-7B2E-7D41-9C3F-2B8E4D6A1F08\",null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: six days",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: unknown mode",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"weekly\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: no schedule",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: id in upper case",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019A5A3C-7B2E-7D41-9C3F-2B8E4D6A1F03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: renamed",
+      "valid": true,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"Hypertrophie\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: name cleared",
+      "valid": true,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: renamed past the bound",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: schedule changed",
+      "valid": true,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"schedule\",\"value\":{\"mode\":\"fixed\",\"days\":[null,\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: schedule of eight days",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"schedule\",\"value\":{\"mode\":\"fixed\",\"days\":[null,null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program removed: true",
+      "valid": true,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"removed\",\"value\":true,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program removed: restored",
+      "valid": true,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"removed\",\"value\":false,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program removed: not a boolean",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"removed\",\"value\":\"yes\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: unknown field",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"colour\",\"value\":\"red\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "program: at not a time",
+      "valid": false,
+      "json": "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"yesterday\"}"
+    },
+    {
+      "name": "programSession: as the phone creates it",
+      "valid": true,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: set aside",
+      "valid": true,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":null,\"position\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: named at its bound",
+      "valid": true,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: name one past",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: name starting with a space",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":\" Jambes\",\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: position at its bound",
+      "valid": true,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":999,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: position one past",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":1000,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: position below zero",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":-1,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: position not whole",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":1.5,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: program id in upper case",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019A5A3C-7B2E-7D41-9C3F-2B8E4D6A1F03\",\"position\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: no program id",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"position\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: renamed",
+      "valid": true,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"name\",\"value\":\"Jambes\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: name cleared",
+      "valid": true,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"name\",\"value\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: moved",
+      "valid": true,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"place\",\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":1,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: moved aside",
+      "valid": true,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"place\",\"programId\":null,\"position\":4,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: moved past the bound",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"place\",\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":1000,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: moved with no position",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"place\",\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession removed: true",
+      "valid": true,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"removed\",\"value\":true,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession removed: not a boolean",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"removed\",\"value\":1,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSession: unknown field",
+      "valid": false,
+      "json": "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"letter\",\"value\":\"A\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: as the phone creates it",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: timed",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:dead-hang\",\"sets\":3,\"repRange\":[20,60],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":0,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":\"seconds\"}"
+    },
+    {
+      "name": "programSlot: timed with a warm-up",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:dead-hang\",\"sets\":3,\"repRange\":[20,60],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":1,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":\"seconds\"}"
+    },
+    {
+      "name": "programSlot: measure null",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":null}"
+    },
+    {
+      "name": "programSlot: unknown measure",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":\"kg\"}"
+    },
+    {
+      "name": "programSlot: in the no-climbing section",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":\"no_climbing\",\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: no rule key",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: unknown rule",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":\"rest\",\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: added",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\",\"added\":true}"
+    },
+    {
+      "name": "programSlot: skipped",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\",\"skipped\":false}"
+    },
+    {
+      "name": "programSlot: in a group",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":\"A1\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: group key with a dash",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":\"a-b\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: no group key",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: sets at their bound",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":10,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: sets one past",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":11,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: no set",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":0,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: reps at their bound",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[1,100],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: reps one past",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[1,101],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: range upside down",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[12,8],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: rest at its bound",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":900,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: rest one past",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":901,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: warm-ups one past",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"warmups\",\"value\":4,\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":null}"
+    },
+    {
+      "name": "programSlot: unknown exercise id shape",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"ds:Bench\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: position one past",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":1000,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: session id in upper case",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019A5A3C-7B2E-7D41-9C3F-2B8E4D6A1F08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: exercise timed",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"belay:dead-hang\",\"measure\":\"seconds\",\"repRange\":[20,60],\"warmupSets\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: exercise in reps",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"belay:barbell-hip-thrust\",\"measure\":null,\"repRange\":[8,12],\"warmupSets\":2,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: exercise with no measure key",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"belay:dead-hang\",\"repRange\":[20,60],\"warmupSets\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: exercise timed past the reps bound",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"belay:dead-hang\",\"measure\":\"seconds\",\"repRange\":[20,3600],\"warmupSets\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: exercise in reps past their bound",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"belay:dead-hang\",\"measure\":null,\"repRange\":[20,101],\"warmupSets\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: exercise id not one",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"bench\",\"measure\":\"seconds\",\"repRange\":[20,60],\"warmupSets\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: reps",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[6,10],\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":null}"
+    },
+    {
+      "name": "programSlot: reps timed",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[30,3600],\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":\"seconds\"}"
+    },
+    {
+      "name": "programSlot: reps past their bound",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[30,101],\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":null}"
+    },
+    {
+      "name": "programSlot: reps with no measure key",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[6,10],\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: reps from zero",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[0,10],\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":null}"
+    },
+    {
+      "name": "programSlot: sets",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"sets\",\"value\":5,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: sets past their bound",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"sets\",\"value\":11,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: rir",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rir\",\"value\":[0,4],\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: rir upside down",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rir\",\"value\":[2,1],\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: rest",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rest\",\"value\":90,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: rest below zero",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rest\",\"value\":-1,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: warm-ups",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"warmups\",\"value\":3,\"at\":\"2026-11-06T09:30:00.123Z\",\"measure\":null}"
+    },
+    {
+      "name": "programSlot: warm-ups with no measure key",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"warmups\",\"value\":1,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: main",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"main\",\"value\":false,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: main not a boolean",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"main\",\"value\":\"yes\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: grouped",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"group\",\"value\":\"B\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: ungrouped",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"group\",\"value\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: group key empty",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"group\",\"value\":\"\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: into the no-climbing section",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rule\",\"value\":\"no_climbing\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: back to the normal section",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rule\",\"value\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: unknown rule change",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rule\",\"value\":\"rest\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: moved",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"position\",\"value\":3,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: moved past the bound",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"position\",\"value\":1000,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot removed: true",
+      "valid": true,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"removed\",\"value\":true,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot removed: not a boolean",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"removed\",\"value\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "programSlot: unknown field",
+      "valid": false,
+      "json": "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"note\",\"value\":\"x\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "weight: as the phone writes it",
@@ -3435,6 +3952,1093 @@
       ],
       "kept": [
         "{\"kind\":\"steps\",\"date\":\"2026-11-06\",\"value\":8437,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+      ]
+    }
+  ],
+  "programMerges": [
+    {
+      "name": "a creation written twice stays one row",
+      "changes": [
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Autre\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:32:00.123Z\"}"
+      ],
+      "refused": 0,
+      "programs": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "name": "Force",
+          "schedule": {
+            "mode": "rotation",
+            "days": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "nameAt": null,
+          "scheduleAt": null,
+          "removedAt": null
+        }
+      ],
+      "sessions": [],
+      "slots": []
+    },
+    {
+      "name": "an older time never wins",
+      "changes": [
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"Récent\",\"at\":\"2026-11-06T09:33:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"Ancien\",\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"schedule\",\"value\":{\"mode\":\"fixed\",\"days\":[\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",null,null,null,null,null,null]},\"at\":\"2026-11-06T09:32:00.123Z\"}"
+      ],
+      "refused": 0,
+      "programs": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "name": "Récent",
+          "schedule": {
+            "mode": "fixed",
+            "days": [
+              "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "nameAt": "2026-11-06T09:33:00.123Z",
+          "scheduleAt": "2026-11-06T09:32:00.123Z",
+          "removedAt": null
+        }
+      ],
+      "sessions": [],
+      "slots": []
+    },
+    {
+      "name": "a tombstone sticks",
+      "changes": [
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"removed\",\"value\":true,\"at\":\"2026-11-06T09:33:00.123Z\"}",
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"removed\",\"value\":false,\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"name\",\"value\":\"Jambes\",\"at\":\"2026-11-06T09:34:00.123Z\"}"
+      ],
+      "refused": 0,
+      "programs": [],
+      "sessions": [
+        {
+          "removed": true,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "name": "Jambes",
+          "programId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "position": 0,
+          "nameAt": "2026-11-06T09:34:00.123Z",
+          "placeAt": null,
+          "removedAt": "2026-11-06T09:33:00.123Z"
+        }
+      ],
+      "slots": []
+    },
+    {
+      "name": "a change at the time held stays out",
+      "changes": [
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"place\",\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":3,\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"place\",\"programId\":null,\"position\":1,\"at\":\"2026-11-06T09:32:00.123Z\"}"
+      ],
+      "refused": 0,
+      "programs": [],
+      "sessions": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "name": null,
+          "programId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "position": 3,
+          "nameAt": null,
+          "placeAt": "2026-11-06T09:32:00.123Z",
+          "removedAt": null
+        }
+      ],
+      "slots": []
+    },
+    {
+      "name": "a session moved, then an older move",
+      "changes": [
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"place\",\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":3,\"at\":\"2026-11-06T09:33:00.123Z\"}",
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"place\",\"programId\":null,\"position\":1,\"at\":\"2026-11-06T09:32:00.123Z\"}"
+      ],
+      "refused": 0,
+      "programs": [],
+      "sessions": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "name": null,
+          "programId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "position": 3,
+          "nameAt": null,
+          "placeAt": "2026-11-06T09:33:00.123Z",
+          "removedAt": null
+        }
+      ],
+      "slots": []
+    },
+    {
+      "name": "the starting program's rows",
+      "changes": [
+        "{\"kind\":\"programSession\",\"id\":\"00000000-0000-7000-8000-000000000001\",\"field\":\"name\",\"value\":\"Haut\",\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"00000000-0000-7000-8000-000000000101\",\"field\":\"rest\",\"value\":90,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"00000000-0000-7000-8000-000000000010\",\"field\":\"removed\",\"value\":true,\"at\":\"2026-11-06T09:31:00.123Z\"}"
+      ],
+      "refused": 0,
+      "programs": [
+        {
+          "removed": true,
+          "id": "00000000-0000-7000-8000-000000000010",
+          "name": null,
+          "schedule": {
+            "mode": "rotation",
+            "days": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "nameAt": null,
+          "scheduleAt": null,
+          "removedAt": "2026-11-06T09:31:00.123Z"
+        }
+      ],
+      "sessions": [
+        {
+          "removed": false,
+          "id": "00000000-0000-7000-8000-000000000001",
+          "name": "Haut",
+          "programId": "00000000-0000-7000-8000-000000000010",
+          "position": 0,
+          "nameAt": "2026-11-06T09:31:00.123Z",
+          "placeAt": null,
+          "removedAt": null
+        }
+      ],
+      "slots": [
+        {
+          "removed": false,
+          "exerciseId": "ds:0025",
+          "sets": 4,
+          "repRange": [
+            6,
+            8
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 90,
+          "warmupSets": 2,
+          "isMain": true,
+          "groupKey": null,
+          "id": "00000000-0000-7000-8000-000000000101",
+          "sessionId": "00000000-0000-7000-8000-000000000001",
+          "position": 0,
+          "rule": null,
+          "repsAt": null,
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": "2026-11-06T09:31:00.123Z",
+          "warmupsAt": null,
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": null,
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": null
+        }
+      ]
+    },
+    {
+      "name": "a field of a row held nowhere",
+      "changes": [
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"Force\",\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Avant\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"sets\",\"value\":4,\"at\":\"2026-11-06T09:31:00.123Z\"}"
+      ],
+      "refused": 0,
+      "programs": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "name": "Avant",
+          "schedule": {
+            "mode": "rotation",
+            "days": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "nameAt": null,
+          "scheduleAt": null,
+          "removedAt": null
+        }
+      ],
+      "sessions": [],
+      "slots": []
+    },
+    {
+      "name": "a slot changed of measure",
+      "changes": [
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[6,10],\"at\":\"2026-11-06T09:32:00.123Z\",\"measure\":null}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"belay:dead-hang\",\"measure\":\"seconds\",\"repRange\":[20,60],\"warmupSets\":0,\"at\":\"2026-11-06T09:33:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[8,12],\"at\":\"2026-11-06T09:34:00.123Z\",\"measure\":null}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"warmups\",\"value\":2,\"at\":\"2026-11-06T09:35:00.123Z\",\"measure\":\"seconds\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"sets\",\"value\":5,\"at\":\"2026-11-06T09:36:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"removed\",\"value\":true,\"at\":\"2026-11-06T09:37:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"removed\",\"value\":false,\"at\":\"2026-11-06T09:36:00.123Z\"}"
+      ],
+      "refused": 2,
+      "programs": [],
+      "sessions": [],
+      "slots": [
+        {
+          "removed": true,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:dead-hang",
+          "sets": 5,
+          "repRange": [
+            20,
+            60
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 120,
+          "warmupSets": 0,
+          "isMain": true,
+          "groupKey": null,
+          "repsAt": "2026-11-06T09:33:00.123Z",
+          "setsAt": "2026-11-06T09:36:00.123Z",
+          "rirAt": null,
+          "restAt": null,
+          "warmupsAt": "2026-11-06T09:33:00.123Z",
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": "2026-11-06T09:33:00.123Z",
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": "2026-11-06T09:37:00.123Z",
+          "measure": "seconds"
+        }
+      ]
+    }
+  ],
+  "programRecords": [
+    {
+      "name": "a refused slot change refuses the whole batch",
+      "changes": [
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"warmups\",\"value\":1,\"at\":\"2026-11-06T09:32:00.123Z\",\"measure\":\"seconds\"}"
+      ],
+      "refused": true,
+      "programs": [],
+      "sessions": [],
+      "slots": []
+    },
+    {
+      "name": "a recording checks no time",
+      "changes": [
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:33:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"Ancien\",\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSession\",\"id\":\"00000000-0000-7000-8000-000000000001\",\"field\":\"name\",\"value\":\"Haut\",\"at\":\"2026-11-06T09:31:00.123Z\"}"
+      ],
+      "refused": false,
+      "programs": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "name": "Ancien",
+          "schedule": {
+            "mode": "rotation",
+            "days": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "nameAt": "2026-11-06T09:32:00.123Z",
+          "scheduleAt": null,
+          "removedAt": null
+        }
+      ],
+      "sessions": [
+        {
+          "removed": false,
+          "id": "00000000-0000-7000-8000-000000000001",
+          "name": "Haut",
+          "programId": "00000000-0000-7000-8000-000000000010",
+          "position": 0,
+          "nameAt": "2026-11-06T09:31:00.123Z",
+          "placeAt": null,
+          "removedAt": null
+        }
+      ],
+      "slots": []
+    }
+  ],
+  "programReplays": [
+    {
+      "name": "a queued rename stays over an older server row",
+      "changes": [
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"Neuf\",\"at\":\"2026-11-06T09:33:00.123Z\"}"
+      ],
+      "answer": "{\"cursor\":\"1\",\"workouts\":[],\"sets\":[],\"activities\":[],\"rejected\":[],\"hasMore\":false,\"programs\":[{\"removed\":false,\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"nameAt\":\"2026-11-06T09:32:00.123Z\",\"scheduleAt\":null,\"removedAt\":null}],\"programSessions\":[],\"programSlots\":[]}",
+      "programs": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "name": "Neuf",
+          "schedule": {
+            "mode": "rotation",
+            "days": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "nameAt": "2026-11-06T09:33:00.123Z",
+          "scheduleAt": null,
+          "removedAt": null
+        }
+      ],
+      "sessions": [],
+      "slots": []
+    },
+    {
+      "name": "a later server write wins over the queue",
+      "changes": [
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"create\",\"name\":\"Force\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"program\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"field\":\"name\",\"value\":\"Neuf\",\"at\":\"2026-11-06T09:33:00.123Z\"}"
+      ],
+      "answer": "{\"cursor\":\"1\",\"workouts\":[],\"sets\":[],\"activities\":[],\"rejected\":[],\"hasMore\":false,\"programs\":[{\"removed\":false,\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"name\":\"Serveur\",\"schedule\":{\"mode\":\"rotation\",\"days\":[null,null,null,null,null,null,null]},\"nameAt\":\"2026-11-06T09:34:00.123Z\",\"scheduleAt\":null,\"removedAt\":null}],\"programSessions\":[],\"programSlots\":[]}",
+      "programs": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "name": "Serveur",
+          "schedule": {
+            "mode": "rotation",
+            "days": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "nameAt": "2026-11-06T09:34:00.123Z",
+          "scheduleAt": null,
+          "removedAt": null
+        }
+      ],
+      "sessions": [],
+      "slots": []
+    },
+    {
+      "name": "a queued slot change replays through the slot merge alone",
+      "changes": [
+        "{\"kind\":\"programSession\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"field\":\"create\",\"name\":null,\"programId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03\",\"position\":0,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"create\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:barbell-hip-thrust\",\"sets\":3,\"repRange\":[8,12],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":2,\"isMain\":true,\"groupKey\":null,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"sets\",\"value\":4,\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rest\",\"value\":60,\"at\":\"2026-11-06T09:35:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[6,10],\"at\":\"2026-11-06T09:32:00.123Z\",\"measure\":null}"
+      ],
+      "answer": "{\"cursor\":\"1\",\"workouts\":[],\"sets\":[],\"activities\":[],\"rejected\":[],\"hasMore\":false,\"programs\":[],\"programSessions\":[],\"programSlots\":[{\"removed\":false,\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"sessionId\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08\",\"position\":0,\"rule\":null,\"exerciseId\":\"belay:dead-hang\",\"sets\":5,\"repRange\":[20,60],\"rirTarget\":[1,2],\"restSec\":120,\"warmupSets\":0,\"isMain\":true,\"groupKey\":null,\"measure\":\"seconds\",\"setsAt\":\"2026-11-06T09:33:00.123Z\",\"exerciseAt\":\"2026-11-06T09:33:00.123Z\",\"repsAt\":null,\"rirAt\":null,\"restAt\":null,\"warmupsAt\":null,\"mainAt\":null,\"groupAt\":null,\"ruleAt\":null,\"positionAt\":null,\"removedAt\":null}]}",
+      "programs": [],
+      "sessions": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "name": null,
+          "programId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f03",
+          "position": 0,
+          "nameAt": null,
+          "placeAt": null,
+          "removedAt": null
+        }
+      ],
+      "slots": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:dead-hang",
+          "sets": 5,
+          "repRange": [
+            20,
+            60
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 60,
+          "warmupSets": 0,
+          "isMain": true,
+          "groupKey": null,
+          "measure": "seconds",
+          "setsAt": "2026-11-06T09:33:00.123Z",
+          "exerciseAt": "2026-11-06T09:33:00.123Z",
+          "repsAt": null,
+          "rirAt": null,
+          "restAt": "2026-11-06T09:35:00.123Z",
+          "warmupsAt": null,
+          "mainAt": null,
+          "groupAt": null,
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null
+        }
+      ]
+    }
+  ],
+  "slotBatches": [
+    {
+      "name": "a tie inside the batch goes to the later change",
+      "row": {
+        "removed": false,
+        "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+        "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+        "position": 0,
+        "rule": null,
+        "exerciseId": "belay:barbell-hip-thrust",
+        "sets": 3,
+        "repRange": [
+          8,
+          12
+        ],
+        "rirTarget": [
+          1,
+          2
+        ],
+        "restSec": 120,
+        "warmupSets": 2,
+        "isMain": true,
+        "groupKey": null,
+        "repsAt": null,
+        "setsAt": null,
+        "rirAt": null,
+        "restAt": null,
+        "warmupsAt": null,
+        "mainAt": null,
+        "groupAt": null,
+        "exerciseAt": null,
+        "ruleAt": null,
+        "positionAt": null,
+        "removedAt": null,
+        "measure": null
+      },
+      "changes": [
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"belay:dead-hang\",\"measure\":\"seconds\",\"repRange\":[20,60],\"warmupSets\":0,\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[20,40],\"at\":\"2026-11-06T09:32:00.123Z\",\"measure\":\"seconds\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"reps\",\"value\":[8,12],\"at\":\"2026-11-06T09:33:00.123Z\",\"measure\":null}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"sets\",\"value\":4,\"at\":\"2026-11-06T09:31:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"sets\",\"value\":5,\"at\":\"2026-11-06T09:31:00.123Z\"}"
+      ],
+      "results": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:dead-hang",
+          "sets": 3,
+          "repRange": [
+            20,
+            60
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 120,
+          "warmupSets": 0,
+          "isMain": true,
+          "groupKey": null,
+          "repsAt": "2026-11-06T09:32:00.123Z",
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": null,
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": "2026-11-06T09:32:00.123Z",
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": "seconds"
+        },
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:dead-hang",
+          "sets": 3,
+          "repRange": [
+            20,
+            40
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 120,
+          "warmupSets": 0,
+          "isMain": true,
+          "groupKey": null,
+          "repsAt": "2026-11-06T09:32:00.123Z",
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": null,
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": "2026-11-06T09:32:00.123Z",
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": "seconds"
+        },
+        null,
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:dead-hang",
+          "sets": 4,
+          "repRange": [
+            20,
+            40
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 120,
+          "warmupSets": 0,
+          "isMain": true,
+          "groupKey": null,
+          "repsAt": "2026-11-06T09:32:00.123Z",
+          "setsAt": "2026-11-06T09:31:00.123Z",
+          "rirAt": null,
+          "restAt": null,
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": "2026-11-06T09:32:00.123Z",
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": "seconds"
+        },
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:dead-hang",
+          "sets": 5,
+          "repRange": [
+            20,
+            40
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 120,
+          "warmupSets": 0,
+          "isMain": true,
+          "groupKey": null,
+          "repsAt": "2026-11-06T09:32:00.123Z",
+          "setsAt": "2026-11-06T09:31:00.123Z",
+          "rirAt": null,
+          "restAt": null,
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": "2026-11-06T09:32:00.123Z",
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": "seconds"
+        }
+      ]
+    },
+    {
+      "name": "an older change stays out",
+      "row": {
+        "removed": false,
+        "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+        "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+        "position": 0,
+        "rule": null,
+        "exerciseId": "belay:barbell-hip-thrust",
+        "sets": 3,
+        "repRange": [
+          8,
+          12
+        ],
+        "rirTarget": [
+          1,
+          2
+        ],
+        "restSec": 120,
+        "warmupSets": 2,
+        "isMain": true,
+        "groupKey": null,
+        "repsAt": null,
+        "setsAt": null,
+        "rirAt": null,
+        "restAt": null,
+        "warmupsAt": null,
+        "mainAt": null,
+        "groupAt": null,
+        "exerciseAt": null,
+        "ruleAt": null,
+        "positionAt": null,
+        "removedAt": null,
+        "measure": null
+      },
+      "changes": [
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rest\",\"value\":60,\"at\":\"2026-11-06T09:33:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rest\",\"value\":90,\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"warmups\",\"value\":1,\"at\":\"2026-11-06T09:32:00.123Z\",\"measure\":null}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"group\",\"value\":\"C\",\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rule\",\"value\":\"no_climbing\",\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"position\",\"value\":2,\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"main\",\"value\":false,\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"rir\",\"value\":[0,1],\"at\":\"2026-11-06T09:32:00.123Z\"}"
+      ],
+      "results": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:barbell-hip-thrust",
+          "sets": 3,
+          "repRange": [
+            8,
+            12
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 60,
+          "warmupSets": 2,
+          "isMain": true,
+          "groupKey": null,
+          "repsAt": null,
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": "2026-11-06T09:33:00.123Z",
+          "warmupsAt": null,
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": null,
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": null
+        },
+        "kept",
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:barbell-hip-thrust",
+          "sets": 3,
+          "repRange": [
+            8,
+            12
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 60,
+          "warmupSets": 1,
+          "isMain": true,
+          "groupKey": null,
+          "repsAt": null,
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": "2026-11-06T09:33:00.123Z",
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": null,
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": null
+        },
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:barbell-hip-thrust",
+          "sets": 3,
+          "repRange": [
+            8,
+            12
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 60,
+          "warmupSets": 1,
+          "isMain": true,
+          "groupKey": "C",
+          "repsAt": null,
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": "2026-11-06T09:33:00.123Z",
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": null,
+          "groupAt": "2026-11-06T09:32:00.123Z",
+          "exerciseAt": null,
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": null
+        },
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": "no_climbing",
+          "exerciseId": "belay:barbell-hip-thrust",
+          "sets": 3,
+          "repRange": [
+            8,
+            12
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 60,
+          "warmupSets": 1,
+          "isMain": true,
+          "groupKey": "C",
+          "repsAt": null,
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": "2026-11-06T09:33:00.123Z",
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": null,
+          "groupAt": "2026-11-06T09:32:00.123Z",
+          "exerciseAt": null,
+          "ruleAt": "2026-11-06T09:32:00.123Z",
+          "positionAt": null,
+          "removedAt": null,
+          "measure": null
+        },
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 2,
+          "rule": "no_climbing",
+          "exerciseId": "belay:barbell-hip-thrust",
+          "sets": 3,
+          "repRange": [
+            8,
+            12
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 60,
+          "warmupSets": 1,
+          "isMain": true,
+          "groupKey": "C",
+          "repsAt": null,
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": "2026-11-06T09:33:00.123Z",
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": null,
+          "groupAt": "2026-11-06T09:32:00.123Z",
+          "exerciseAt": null,
+          "ruleAt": "2026-11-06T09:32:00.123Z",
+          "positionAt": "2026-11-06T09:32:00.123Z",
+          "removedAt": null,
+          "measure": null
+        },
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 2,
+          "rule": "no_climbing",
+          "exerciseId": "belay:barbell-hip-thrust",
+          "sets": 3,
+          "repRange": [
+            8,
+            12
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 60,
+          "warmupSets": 1,
+          "isMain": false,
+          "groupKey": "C",
+          "repsAt": null,
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": "2026-11-06T09:33:00.123Z",
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": "2026-11-06T09:32:00.123Z",
+          "groupAt": "2026-11-06T09:32:00.123Z",
+          "exerciseAt": null,
+          "ruleAt": "2026-11-06T09:32:00.123Z",
+          "positionAt": "2026-11-06T09:32:00.123Z",
+          "removedAt": null,
+          "measure": null
+        },
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 2,
+          "rule": "no_climbing",
+          "exerciseId": "belay:barbell-hip-thrust",
+          "sets": 3,
+          "repRange": [
+            8,
+            12
+          ],
+          "rirTarget": [
+            0,
+            1
+          ],
+          "restSec": 60,
+          "warmupSets": 1,
+          "isMain": false,
+          "groupKey": "C",
+          "repsAt": null,
+          "setsAt": null,
+          "rirAt": "2026-11-06T09:32:00.123Z",
+          "restAt": "2026-11-06T09:33:00.123Z",
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": "2026-11-06T09:32:00.123Z",
+          "groupAt": "2026-11-06T09:32:00.123Z",
+          "exerciseAt": null,
+          "ruleAt": "2026-11-06T09:32:00.123Z",
+          "positionAt": "2026-11-06T09:32:00.123Z",
+          "removedAt": null,
+          "measure": null
+        }
+      ]
+    },
+    {
+      "name": "a timed slot takes no warm-up",
+      "row": {
+        "removed": false,
+        "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+        "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+        "position": 0,
+        "rule": null,
+        "exerciseId": "belay:barbell-hip-thrust",
+        "sets": 3,
+        "repRange": [
+          8,
+          12
+        ],
+        "rirTarget": [
+          1,
+          2
+        ],
+        "restSec": 120,
+        "warmupSets": 2,
+        "isMain": true,
+        "groupKey": null,
+        "repsAt": null,
+        "setsAt": null,
+        "rirAt": null,
+        "restAt": null,
+        "warmupsAt": null,
+        "mainAt": null,
+        "groupAt": null,
+        "exerciseAt": null,
+        "ruleAt": null,
+        "positionAt": null,
+        "removedAt": null,
+        "measure": null
+      },
+      "changes": [
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"belay:dead-hang\",\"measure\":\"seconds\",\"repRange\":[20,60],\"warmupSets\":0,\"at\":\"2026-11-06T09:32:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"warmups\",\"value\":1,\"at\":\"2026-11-06T09:33:00.123Z\",\"measure\":\"seconds\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"belay:barbell-hip-thrust\",\"measure\":null,\"repRange\":[5,5],\"warmupSets\":3,\"at\":\"2026-11-06T09:34:00.123Z\"}",
+        "{\"kind\":\"programSlot\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09\",\"field\":\"exercise\",\"exerciseId\":\"belay:dead-bug\",\"measure\":null,\"repRange\":[9,9],\"warmupSets\":0,\"at\":\"2026-11-06T09:35:00.123Z\"}"
+      ],
+      "results": [
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:dead-hang",
+          "sets": 3,
+          "repRange": [
+            20,
+            60
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 120,
+          "warmupSets": 0,
+          "isMain": true,
+          "groupKey": null,
+          "repsAt": "2026-11-06T09:32:00.123Z",
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": null,
+          "warmupsAt": "2026-11-06T09:32:00.123Z",
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": "2026-11-06T09:32:00.123Z",
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": "seconds"
+        },
+        null,
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:barbell-hip-thrust",
+          "sets": 3,
+          "repRange": [
+            5,
+            5
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 120,
+          "warmupSets": 3,
+          "isMain": true,
+          "groupKey": null,
+          "repsAt": "2026-11-06T09:34:00.123Z",
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": null,
+          "warmupsAt": "2026-11-06T09:34:00.123Z",
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": "2026-11-06T09:34:00.123Z",
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": null
+        },
+        {
+          "removed": false,
+          "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f09",
+          "sessionId": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f08",
+          "position": 0,
+          "rule": null,
+          "exerciseId": "belay:dead-bug",
+          "sets": 3,
+          "repRange": [
+            5,
+            5
+          ],
+          "rirTarget": [
+            1,
+            2
+          ],
+          "restSec": 120,
+          "warmupSets": 3,
+          "isMain": true,
+          "groupKey": null,
+          "repsAt": "2026-11-06T09:34:00.123Z",
+          "setsAt": null,
+          "rirAt": null,
+          "restAt": null,
+          "warmupsAt": "2026-11-06T09:34:00.123Z",
+          "mainAt": null,
+          "groupAt": null,
+          "exerciseAt": "2026-11-06T09:35:00.123Z",
+          "ruleAt": null,
+          "positionAt": null,
+          "removedAt": null,
+          "measure": null
+        }
       ]
     }
   ],

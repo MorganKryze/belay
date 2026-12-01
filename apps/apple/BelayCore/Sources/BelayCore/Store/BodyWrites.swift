@@ -202,7 +202,7 @@ extension AccountStore {
       case .removed: return row?.removedAt
       }
     case .steps(let c): return try BodyRows.steps(db, date: c.date)?.stepsAt
-    case .workout, .set, .activeProgram: return nil
+    case .workout, .set, .activeProgram, .program, .programSession, .programSlot: return nil
     }
   }
 
@@ -250,13 +250,14 @@ extension AccountStore {
       let row = try BodyRows.supplement(db, id: c.id)
       switch c.edit {
       case .name(let name):
-        // Its kind comes from its first name and stays, as the server keeps it.
+        // Its kind comes from its first name, or the change's word on it, and stays, as the
+        // server keeps it.
         let kept =
           row.map { SupplementRow(
             id: c.id, name: name, nameAt: c.at, kind: $0.kind, removed: $0.removed,
             removedAt: $0.removedAt) }
           ?? SupplementRow(
-            id: c.id, name: name, nameAt: c.at, kind: isCreatineName(name) ? .creatine : .other,
+            id: c.id, name: name, nameAt: c.at, kind: (c.creatine ?? isCreatineName(name)) ? .creatine : .other,
             removed: false, removedAt: nil)
         try Rows.put(db, "supplements", id: c.id, kept)
       case .removed(let removed):
@@ -282,7 +283,7 @@ extension AccountStore {
       }
     case .steps(let c):
       try BodyRows.put(db, StepsRow(date: c.date, steps: c.value, stepsAt: c.at))
-    case .workout, .set, .activeProgram: return
+    case .workout, .set, .activeProgram, .program, .programSession, .programSlot: return
     }
   }
 
@@ -339,7 +340,7 @@ extension AccountStore {
       }
     case .steps(let c):
       try db.execute(sql: "DELETE FROM steps WHERE date = ?", arguments: [c.date])
-    case .workout, .set, .activeProgram: return
+    case .workout, .set, .activeProgram, .program, .programSession, .programSlot: return
     }
   }
 }
@@ -351,7 +352,7 @@ extension Change {
     case .weight, .measure, .intake, .supplementLog, .annotation, .profile, .target, .supplement,
       .activity, .steps:
       true
-    case .workout, .set, .activeProgram: false
+    case .workout, .set, .activeProgram, .program, .programSession, .programSlot: false
     }
   }
 }
