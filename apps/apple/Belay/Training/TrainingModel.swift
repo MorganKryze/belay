@@ -446,7 +446,7 @@ final class TrainingModel {
         try act { try $0.removeOpen() }
     }
 
-    /// The floor given on the summary, or none: kept on this phone at once, never queued.
+    /// The floor given on the summary, or none: a draft on this phone, queued only when settled.
     func giveEffort(_ floor: Int?) throws {
         guard let workoutId = summary?.workoutId else { return }
         try store.giveEffort(workoutId: workoutId, floor: floor)
@@ -454,8 +454,8 @@ final class TrainingModel {
     }
 
     /// The summary is left: its note, when changed, is written and queued, and the effort, given
-    /// or not, is settled. Only then is the summary let go, so a write that fails keeps it, and the
-    /// note typed, on screen.
+    /// or not, is settled and queued once when it differs from the session's. Only then is the
+    /// summary let go, so a write that fails keeps it, and the note typed, on screen.
     func closeSummary(note: String) throws {
         guard let left = summary else { return }
         let trimmed = fitNote(note.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -472,7 +472,8 @@ final class TrainingModel {
             }
         }
         // Settled even when the note was not written: the floor given does not depend on it.
-        try store.settleEffort(workoutId: left.workoutId)
+        try store.settleEffort(workoutId: left.workoutId, at: Instant.string(now()))
+        didWrite()
         // The effort is settled now, so Health can take it, whatever became of the note.
         health()
         if let unwritten { throw unwritten }
@@ -490,7 +491,8 @@ final class TrainingModel {
     /// will show it again, so its effort is settled as it stands.
     private func settleEndedEfforts(except workoutId: String?) {
         do {
-            try store.settleEndedEfforts(except: workoutId)
+            try store.settleEndedEfforts(except: workoutId, at: Instant.string(now()))
+            didWrite()
         } catch {
             Self.log.error("efforts not settled: \(AccountStore.logLabel(error), privacy: .public)")
         }

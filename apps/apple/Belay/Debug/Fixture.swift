@@ -490,7 +490,7 @@ enum Fixture {
         default:
             break
         }
-        try store.settleEndedEfforts(except: nil)
+        try store.settleEndedEfforts(except: nil, at: Instant.string(now))
     }
 
     /// « Haut / Bas »: three sessions with the starting program's slots, rotating or on the

@@ -870,7 +870,7 @@ extension AttachTests {
     let bare = try session(at: 3000)
     let both = try session(at: 6000)
     try local.giveEffort(workoutId: settled, floor: 3)
-    try local.settleEffort(workoutId: settled)
+    try local.settleEffort(workoutId: settled, at: Fixture.time(40))
     try local.giveEffort(workoutId: bare, floor: nil)
     try local.giveEffort(workoutId: both, floor: 1)
     let attach = try await sent(try AttachInstance())

@@ -1,10 +1,10 @@
 import Foundation
 public import GRDB
 
-/// How hard a session felt, given on its summary: a floor from 1 to 5, or none. The server keeps
-/// no such field, so it stays on this phone and is never queued. `settled` once the summary is
-/// left, so a later step (the export to Health) only takes efforts the person is done with;
-/// `relatedAt` when that step took it.
+/// This phone's bookkeeping of how hard a session felt: `floor` is the draft the summary's steps
+/// change, from 1 to 5 or none, and never leaves the phone. `settled` once the summary is left:
+/// the draft then becomes the session's effort, written and queued once, so a tap never reaches
+/// the account or Health on its own. `relatedAt` when Health took it.
 public struct SessionEffort: Codable, Sendable, Equatable {
   public let workoutId: String
   public var floor: Int?
@@ -28,25 +28,42 @@ extension AccountStore {
     try update(workoutId) { $0.floor = floor }
   }
 
-  /// The summary was left: the effort, given or not, is final.
-  public func settleEffort(workoutId: String) throws {
-    try update(workoutId) { $0.settled = true }
+  /// The summary was left at `at`: the draft, given or not, becomes the session's effort.
+  public func settleEffort(workoutId: String, at: String) throws {
+    try writer.write { db in
+      let effort =
+        try Self.effort(db, workoutId: workoutId)
+        ?? SessionEffort(workoutId: workoutId, floor: nil, settled: false, relatedAt: nil)
+      try Self.settle(db, effort, at: at)
+    }
   }
 
   /// Settles every effort left unsettled on a session that has ended, but `except`'s, still on
   /// screen: a summary closed by the app's end, or by a write that failed, would otherwise hold
   /// its effort back for good.
-  public func settleEndedEfforts(except: String?) throws {
+  public func settleEndedEfforts(except: String?, at: String) throws {
     try writer.write { db in
-      for var effort in try Self.efforts(db) where !effort.settled && effort.workoutId != except {
+      for effort in try Self.efforts(db) where !effort.settled && effort.workoutId != except {
         guard try Rows.get(WorkoutRow.self, db, "workouts", id: effort.workoutId)?.endedAt != nil
         else { continue }
-        effort.settled = true
-        try db.execute(
-          sql: "UPDATE efforts SET row = ? WHERE workoutId = ?",
-          arguments: [Rows.encode(effort), effort.workoutId])
+        try Self.settle(db, effort, at: at)
       }
     }
+  }
+
+  /// Marks `effort` settled and, in the same write, records its floor as the session's effort
+  /// at `at`, unless the session already holds that floor (none over none included): settling
+  /// twice, or leaving a summary untouched, queues nothing.
+  private static func settle(_ db: Database, _ effort: SessionEffort, at: String) throws {
+    var settled = effort
+    settled.settled = true
+    try db.execute(
+      sql: "INSERT OR REPLACE INTO efforts (workoutId, row) VALUES (?, ?)",
+      arguments: [effort.workoutId, Rows.encode(settled)])
+    guard let row = try Rows.get(WorkoutRow.self, db, "workouts", id: effort.workoutId),
+      row.effort != effort.floor
+    else { return }
+    try record(db, .workout(WorkoutChange(id: effort.workoutId, at: at, edit: .effort(effort.floor))))
   }
 
   public func markEffortRelated(workoutId: String, at: String) throws {

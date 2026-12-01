@@ -303,7 +303,7 @@ private actor FakeHealth: HealthWriting {
     try finished(store, w)
     try finished(store, without, start: 40, end: 70)
     try store.giveEffort(workoutId: w, floor: 3)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await run(store, health)
     #expect(await health.related.count == 1)
@@ -329,7 +329,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 3)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await run(store, health)
 
@@ -358,7 +358,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 3)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await run(store, health)
     #expect(await health.related.count == 1)
@@ -382,7 +382,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 3)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await health.set(relating: .failed)
     await run(store, health)
@@ -482,7 +482,7 @@ private actor FakeHealth: HealthWriting {
     #expect(await health.saved.count == 1)
     #expect(await health.related.isEmpty)
 
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     await run(store, health)
     await run(store, health)
 
@@ -499,7 +499,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 4)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await run(store, health)
 
@@ -520,7 +520,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 1)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await health.set(relating: .failed)
 
@@ -539,7 +539,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 5)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await health.set(covered: true)
 
@@ -553,7 +553,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 2)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await health.set(access: HealthAccess(available: true, workouts: .allowed, effort: .denied))
 
@@ -597,7 +597,7 @@ private actor FakeHealth: HealthWriting {
     await run(store, health)
     for id in [w, other] {
       try store.giveEffort(workoutId: id, floor: 3)
-      try store.settleEffort(workoutId: id)
+      try store.settleEffort(workoutId: id, at: Fixture.time(40))
     }
     try edit(store, w, at: 46, .ended(Fixture.time(45)))
     try edit(store, other, at: 80, .removed(true))
@@ -624,7 +624,7 @@ private actor FakeHealth: HealthWriting {
     await run(store, health)
     for id in [w, other] {
       try store.giveEffort(workoutId: id, floor: 3)
-      try store.settleEffort(workoutId: id)
+      try store.settleEffort(workoutId: id, at: Fixture.time(40))
     }
     await health.during(relate: { [store] in
       try store.setHealthOn(false, now: Fixture.t0.addingTimeInterval(100 * 60))

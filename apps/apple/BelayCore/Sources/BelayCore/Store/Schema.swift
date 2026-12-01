@@ -133,6 +133,22 @@ enum Schema {
       }
       try restartPull(db)
     }
+    // A session's effort is the contract's field from here on. Each floor the summary settled
+    // before, kept on this phone only, becomes that session's effort, dated at the session's end
+    // (when it was felt, and never later than an edit made elsewhere), and only where the row
+    // holds none. The step runs once, in one transaction with its changes, so a relaunch or a
+    // kill never queues one twice. The pull starts over to bring down the efforts given elsewhere.
+    migrator.registerMigration("v6") { db in
+      for effort in try AccountStore.efforts(db) where effort.settled {
+        guard let floor = effort.floor,
+          let row = try Rows.get(WorkoutRow.self, db, "workouts", id: effort.workoutId),
+          let endedAt = row.endedAt, row.effort == nil, row.effortAt == nil
+        else { continue }
+        try AccountStore.record(
+          db, .workout(WorkoutChange(id: row.id, at: endedAt, edit: .effort(floor))))
+      }
+      try restartPull(db)
+    }
     return migrator
   }
 

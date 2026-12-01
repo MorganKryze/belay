@@ -197,7 +197,7 @@ private func file(_ name: String) throws -> ExportFile {
       })
     _ = try store.importChanges([start])
     try store.giveEffort(workoutId: given.workoutId, floor: nil)
-    try store.settleEffort(workoutId: given.workoutId)
+    try store.settleEffort(workoutId: given.workoutId, at: Fixture.time(40))
     let imported = try store.importFile(file)
     #expect(try store.effort(workoutId: given.workoutId)?.floor == nil)
     #expect(imported.efforts == 0)
