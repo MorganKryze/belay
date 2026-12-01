@@ -5688,7 +5688,6 @@ function afterwardsVectors() {
     ["seconds past an hour", fx.MON, 30, [set(0, { reps: null, seconds: 3601, rir: null })]],
     ["a RIR past 4", fx.MON, 30, [set(0, { rir: 5 })]],
     ["one good set, one off bounds", fx.MON, 30, [set(0), set(1, { reps: 101 })]],
-    ["no set", fx.MON, 30, []],
   ];
   const changes = zones.flatMap((zone) =>
     inZone(zone, () =>

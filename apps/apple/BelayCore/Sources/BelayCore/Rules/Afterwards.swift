@@ -48,8 +48,7 @@ public struct AfterwardsSet: Codable, Sendable, Equatable {
 public enum AfterwardsError: Error, Sendable, Equatable {
   /// No session of that letter in the active rotation.
   case noSuchSession
-  /// The editor holds no set. The web saves such a session as its start and its end, so the
-  /// action does too: this is for a screen that asks for one first.
+  /// The editor holds no set: such a session is refused and nothing is written.
   case noSet
   /// A set is off its bounds.
   case invalidSet
@@ -71,11 +70,12 @@ public func loggedTimes(date: String, minutes: Int, now: Date, timeZone: TimeZon
 }
 
 /// What « Enregistrer » writes for a session logged afterwards: its start, each set's create
-/// done at its end, then its end. Nil when a set is off its bounds.
+/// done at its end, then its end. Nil when there is no set or when a set is off its bounds.
 public func afterwardsChanges(
   id: String, session: LetteredTemplate, plan: [Slot], date: String, minutes: Int,
   sets: [AfterwardsSet], now: Date, timeZone: TimeZone
 ) -> [Change]? {
+  guard !sets.isEmpty else { return nil }
   let at = Instant.string(now)
   let times = loggedTimes(date: date, minutes: minutes, now: now, timeZone: timeZone)
   var changes: [Change] = [

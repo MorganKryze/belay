@@ -3,11 +3,12 @@ import Foundation
 extension HistoryActions {
   /// Writes a session logged afterwards in one write: its start, its sets and its end are all
   /// queued, or none of them. It never becomes the open session, so one open stays open and
-  /// active. Returns the new session's id.
+  /// active. A session with no set is refused. Returns the new session's id.
   @discardableResult
   public func logAfterwards(code: String, date: String, minutes: Int, sets: [AfterwardsSet])
     throws -> String
   {
+    guard !sets.isEmpty else { throw AfterwardsError.noSet }
     let (programs, activities) = try store.writer.read { db in
       (try AccountStore.programs(db), try AccountStore.activities(db))
     }

@@ -127,11 +127,23 @@ private let file: AfterwardsFile = try! load("afterwards")
     #expect(kinds == ["start", "set", "set", "ended"])
   }
 
-  /// The web saves a session with no set as its start and its end: the iPhone writes the same.
-  @Test("an empty session writes its start and its end, as the web does")
-  func anEmptySessionWritesWhatTheWebWrites() throws {
-    _ = try actions.logAfterwards(code: "A", date: Self.day, minutes: 30, sets: [])
-    #expect(try queued().count == 2)
+  /// A session with no set is refused: Health leaves it out and the history would show an empty
+  /// card.
+  @Test("an empty session writes nothing")
+  func anEmptySessionWritesNothing() throws {
+    #expect(throws: AfterwardsError.noSet) {
+      try actions.logAfterwards(code: "A", date: Self.day, minutes: 30, sets: [])
+    }
+    #expect(try queued().isEmpty)
+  }
+
+  @Test("the rule gives no changes for a session with no set")
+  func theRuleGivesNoChangesWithNoSet() throws {
+    let session = try #require(file.changes.first).session
+    #expect(
+      afterwardsChanges(
+        id: "x", session: session, plan: [], date: Self.day, minutes: 30, sets: [], now: Date(),
+        timeZone: .current) == nil)
   }
 
   @Test("a set off bounds writes nothing")
