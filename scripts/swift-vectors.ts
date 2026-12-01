@@ -9,7 +9,8 @@
 // --check, fails if a committed file is not what the rules give today, so a rule changed here
 // cannot drift from the Swift port.
 import { readFileSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { registerHooks } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ANNOTATION_LABEL_MAX, isAnnotationLabel } from "../packages/shared/src/body/annotations";
 import {
@@ -283,6 +284,7 @@ import {
 import { STARTING_DAYS, weekOrder } from "../packages/shared/src/training/schedule-week";
 import { isEffort } from "../packages/shared/src/training/workout";
 import * as fx from "../packages/shared/src/training/schedule-fixtures";
+import type { EditRow } from "../apps/web/src/workouts/editor";
 import {
   type LetteredTemplate,
   MAX_ROTATION,
@@ -5587,6 +5589,168 @@ function checkIosExport() {
 }
 checkIosExport();
 
+// The web's editor imports its own modules by the app's alias, which this script has no config
+// for: the alias is resolved to the app's sources before the editor is loaded.
+const webSrc = pathToFileURL(fileURLToPath(new URL("../apps/web/src/", import.meta.url))).href;
+registerHooks({
+  resolve: (specifier, context, next) =>
+    next(specifier.startsWith("@/") ? webSrc + specifier.slice(2) : specifier, context),
+});
+const { editChanges, loggedTimes } = await import("../apps/web/src/workouts/editor");
+
+// A session logged afterwards, as the web's editor saves it: its times (noon on its day, ending
+// now at the latest), the changes Save writes for its typed sets (null when one is off bounds),
+// and the sheet's defaults (the planned next session and its estimate, capped at 480 minutes).
+// Built last: the fixtures' ids count up, and the other files keep theirs.
+function afterwardsVectors() {
+  const zones = ["Europe/Paris", "America/Los_Angeles", "Pacific/Kiritimati", "UTC"];
+  const nows = [
+    ["an evening", 20],
+    ["a morning", 9],
+  ] as const;
+  const times = zones.flatMap((zone) =>
+    inZone(zone, () =>
+      [fx.MON, fx.SUN, fx.WED].flatMap((date) =>
+        nows.flatMap(([when, hour]) =>
+          [5, 60, 480].map((minutes) => {
+            const now = new Date(fx.local(fx.WED, hour));
+            return {
+              name: `${zone}: ${minutes} min on ${date}, ${when} of ${fx.WED}`,
+              timeZone: zone,
+              date,
+              minutes,
+              now: now.toISOString(),
+              result: loggedTimes(date, minutes, now),
+            };
+          }),
+        ),
+      ),
+    ),
+  );
+
+  type Typed = {
+    id: string;
+    slotIndex: number;
+    position: number;
+    exerciseId: string;
+    weightKg: number;
+    reps: number | null;
+    seconds: number | null;
+    rir: number | null;
+  };
+  const session = rotationOf(SEED)[0]!;
+  const ex = session.slots[0]!.exerciseId;
+  const set = (i: number, patch: Partial<Typed> = {}): Typed => ({
+    id: seedId(0x7a00 + i),
+    slotIndex: 0,
+    position: 3 + i,
+    exerciseId: ex,
+    weightKg: 40,
+    reps: 8,
+    seconds: null,
+    rir: 2,
+    ...patch,
+  });
+  const asEditRow = (s: Typed): EditRow => ({
+    id: s.id,
+    slotIndex: s.slotIndex,
+    position: s.position,
+    warmup: false,
+    exerciseId: s.exerciseId,
+    measure: s.seconds === null ? "reps" : "seconds",
+    kg: String(s.weightKg),
+    fromKg: null,
+    count: String(s.seconds ?? s.reps),
+    rir: s.rir === null ? "" : String(s.rir),
+    set: null,
+    removed: false,
+  });
+  const inputs: [string, ISODate, number, Typed[]][] = [
+    ["two sets on a past day", fx.MON, 60, [set(0), set(1, { weightKg: 42.5, rir: null })]],
+    ["a morning today ends now", fx.WED, 90, [set(0)]],
+    [
+      "a timed exercise",
+      fx.TUE,
+      30,
+      [set(0, { slotIndex: 1, weightKg: 0, reps: null, seconds: 45, rir: null })],
+    ],
+    ["two exercises", fx.SUN, 75, [set(0), set(1, { slotIndex: 1, position: 3, rir: 0 })]],
+    [
+      "the bounds' edges",
+      fx.MON,
+      5,
+      [set(0, { weightKg: 500, reps: 100, rir: 4 }), set(1, { weightKg: 0, reps: 0, rir: 0 })],
+    ],
+    ["a RIR on a timed set", fx.MON, 30, [set(0, { reps: null, seconds: 30, rir: 1 })]],
+    ["a load off the grid", fx.MON, 30, [set(0, { weightKg: 40.1 })]],
+    ["a load past 500 kg", fx.MON, 30, [set(0, { weightKg: 500.25 })]],
+    ["reps past 100", fx.MON, 30, [set(0, { reps: 101 })]],
+    ["seconds past an hour", fx.MON, 30, [set(0, { reps: null, seconds: 3601, rir: null })]],
+    ["a RIR past 4", fx.MON, 30, [set(0, { rir: 5 })]],
+    ["one good set, one off bounds", fx.MON, 30, [set(0), set(1, { reps: 101 })]],
+    ["no set", fx.MON, 30, []],
+  ];
+  const changes = zones.flatMap((zone) =>
+    inZone(zone, () =>
+      inputs.map(([name, date, minutes, sets]) => {
+        const now = new Date(fx.local(fx.WED, 10));
+        const plan = planFor(session, [], date);
+        return {
+          name: `${zone}: ${name}`,
+          timeZone: zone,
+          id: seedId(0x7b00),
+          session,
+          plan,
+          date,
+          minutes,
+          now: now.toISOString(),
+          sets,
+          result: editChanges({
+            id: seedId(0x7b00),
+            workout: null,
+            sessionCode: session.code,
+            sessionId: session.sessionId,
+            plan,
+            date,
+            minutes,
+            rows: sets.map(asEditRow),
+            now,
+          }),
+        };
+      }),
+    ),
+  );
+
+  const [a, b] = rotationOf(SEED);
+  const histories: [string, Done[]][] = [
+    ["no session yet", []],
+    ["A done on Monday", [fx.did(a!.code, a!.sessionId, fx.MON)]],
+    [
+      "A and B done",
+      [fx.did(a!.code, a!.sessionId, fx.MON), fx.did(b!.code, b!.sessionId, fx.TUE)],
+    ],
+  ];
+  const defaults = zones.flatMap((zone) =>
+    inZone(zone, () =>
+      histories.map(([name, workouts]) => {
+        const next = plannedNext(workouts, SEED, rotationOf(SEED), fx.WED)!;
+        return {
+          name: `${zone}: ${name}`,
+          timeZone: zone,
+          stored: SEED,
+          workouts: workouts.map(asRow),
+          today: fx.WED,
+          result: {
+            code: next.code,
+            minutes: Math.min(480, estimatedMinutes({ slots: planFor(next, [], fx.WED) })),
+          },
+        };
+      }),
+    ),
+  );
+  return { times, changes, defaults };
+}
+
 const rules = rulesVectors();
 const tools = toolVectors();
 const files = [
@@ -5611,6 +5775,7 @@ const files = [
   },
   { path: core("Tests/BelayCoreTests/Vectors/body.json"), data: bodyVectors() },
   { path: core("Tests/BelayCoreTests/Vectors/export.json"), data: exportVectors() },
+  { path: core("Tests/BelayCoreTests/Vectors/afterwards.json"), data: afterwardsVectors() },
   { path: core("Sources/BelayCore/Resources/seed.json"), data: SEED },
   { path: core("Sources/BelayCore/Resources/science.json"), data: scienceCatalogue() },
   { path: core("Sources/BelayCore/Resources/figure.json"), data: bodyFigure() },
