@@ -76,10 +76,20 @@ describe("migration 0011", () => {
       const rows = await fresh.db.execute(sql`select effort, effort_at from workouts`);
       expect([...rows]).toEqual([{ effort: null, effort_at: null }]);
       const columns = await fresh.db.execute(
-        sql`select column_default from information_schema.columns
-            where table_name = 'workouts' and column_name in ('effort', 'effort_at')`,
+        sql`select column_name, data_type, is_nullable, column_default
+            from information_schema.columns
+            where table_name = 'workouts' and column_name in ('effort', 'effort_at')
+            order by column_name`,
       );
-      expect([...columns]).toEqual([{ column_default: null }, { column_default: null }]);
+      expect([...columns]).toEqual([
+        { column_name: "effort", data_type: "smallint", is_nullable: "YES", column_default: null },
+        {
+          column_name: "effort_at",
+          data_type: "timestamp with time zone",
+          is_nullable: "YES",
+          column_default: null,
+        },
+      ]);
     } finally {
       await fresh.client.end();
       await owner.execute(sql`drop database if exists belay_0011`);
