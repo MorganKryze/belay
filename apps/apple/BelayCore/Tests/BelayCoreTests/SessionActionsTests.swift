@@ -587,7 +587,7 @@ struct Seance {
     #expect(change.edit == .removed(true))
     #expect(try s.store.history().sets.filter { $0.workoutId == s.workoutId } == setsBefore)
     let weeks = historyWeeks(
-      try s.store.history(), efforts: [], now: s.clock.now,
+      try s.store.history(), now: s.clock.now,
       timeZone: try #require(TimeZone(identifier: "Europe/Paris")))
     #expect(!weeks.flatMap(\.rows).contains { $0.workoutId == s.workoutId })
   }

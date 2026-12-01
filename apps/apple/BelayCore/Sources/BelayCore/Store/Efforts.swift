@@ -4,18 +4,24 @@ public import GRDB
 /// This phone's bookkeeping of how hard a session felt: `floor` is the draft the summary's steps
 /// change, from 1 to 5 or none, and never leaves the phone. `settled` once the summary is left:
 /// the draft then becomes the session's effort, written and queued once, so a tap never reaches
-/// the account or Health on its own. `relatedAt` when Health took it.
+/// the account or Health on its own. `relatedAt` when Health took a score, `relatedFloor` the
+/// session's effort that score mirrors: Health is written again when the session's effort no
+/// longer matches it. A store from before `relatedFloor` reads it as nil.
 public struct SessionEffort: Codable, Sendable, Equatable {
   public let workoutId: String
   public var floor: Int?
   public var settled: Bool
   public var relatedAt: String?
+  public var relatedFloor: Int?
 
-  public init(workoutId: String, floor: Int?, settled: Bool, relatedAt: String?) {
+  public init(
+    workoutId: String, floor: Int?, settled: Bool, relatedAt: String?, relatedFloor: Int? = nil
+  ) {
     self.workoutId = workoutId
     self.floor = floor
     self.settled = settled
     self.relatedAt = relatedAt
+    self.relatedFloor = relatedFloor
   }
 
   public static let floors = 1...5
@@ -66,8 +72,20 @@ extension AccountStore {
     try record(db, .workout(WorkoutChange(id: effort.workoutId, at: at, edit: .effort(effort.floor))))
   }
 
-  public func markEffortRelated(workoutId: String, at: String) throws {
-    try update(workoutId) { $0.relatedAt = at }
+  /// Health holds a score mirroring `floor`, the session's effort, since `at`.
+  public func markEffortRelated(workoutId: String, floor: Int, at: String) throws {
+    try update(workoutId) {
+      $0.relatedAt = at
+      $0.relatedFloor = floor
+    }
+  }
+
+  /// Health holds no score for the session any more.
+  public func markEffortUnrelated(workoutId: String) throws {
+    try update(workoutId) {
+      $0.relatedAt = nil
+      $0.relatedFloor = nil
+    }
   }
 
   public func effort(workoutId: String) throws -> SessionEffort? {

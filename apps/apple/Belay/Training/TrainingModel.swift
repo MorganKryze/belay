@@ -157,7 +157,6 @@ private nonisolated struct Snapshot: Sendable {
     let programs: StoredPrograms
     let activities: [ActivityRow]
     let active: ActiveSession?
-    let efforts: [SessionEffort]
 }
 
 /// A live program as the program sheet lists it: its name and how many sessions it rotates.
@@ -239,8 +238,7 @@ final class TrainingModel {
                 let snapshots = store.observe { db in
                     Snapshot(
                         history: try AccountStore.history(db), programs: try AccountStore.programs(db),
-                        activities: try AccountStore.activities(db), active: try AccountStore.activeSession(db),
-                        efforts: try AccountStore.efforts(db))
+                        activities: try AccountStore.activities(db), active: try AccountStore.activeSession(db))
                 }
                 for try await snapshot in snapshots { self?.show(snapshot) }
             } catch {
@@ -544,7 +542,7 @@ final class TrainingModel {
         readAt = at
         let state = accueilState(
             history: snapshot.history, programs: snapshot.programs, activities: snapshot.activities,
-            efforts: snapshot.efforts, now: at, timeZone: timeZone)
+            now: at, timeZone: timeZone)
         if accueil != state { accueil = state }
         let choices = programOrder(snapshot.programs).map { program in
             var alone = snapshot.programs
@@ -584,7 +582,7 @@ final class TrainingModel {
             timeZone: timeZone)
         if programmeState != programme { programmeState = programme }
         let kept = historyWeeks(
-            snapshot.history, activities: snapshot.activities, efforts: snapshot.efforts, now: at, timeZone: timeZone)
+            snapshot.history, activities: snapshot.activities, now: at, timeZone: timeZone)
         if weeks != kept { weeks = kept }
         let described = rotationOf(snapshot.programs).map { describe($0, snapshot: snapshot, at: at) }
         if sessions != described { sessions = described }
@@ -687,6 +685,6 @@ private extension AccountStore {
     func read() throws -> Snapshot {
         Snapshot(
             history: try history(), programs: try programs(), activities: try activities(),
-            active: try activeSession(), efforts: try efforts())
+            active: try activeSession())
     }
 }

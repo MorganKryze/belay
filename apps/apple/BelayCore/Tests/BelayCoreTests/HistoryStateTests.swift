@@ -25,7 +25,7 @@ import Testing
       Days.workout("w\(i)", "A", Days.a, start: Days.at(text, tz))
     }
     let weeks = historyWeeks(
-      History(workouts: workouts, sets: []), efforts: [], now: Days.at("2026-11-04T12:00", tz),
+      History(workouts: workouts, sets: []), now: Days.at("2026-11-04T12:00", tz),
       timeZone: tz)
     #expect(weeks.map(\.start) == ["2026-11-02", "2026-10-26", "2026-10-19"])
     #expect(weeks.map(\.end) == ["2026-11-08", "2026-11-01", "2026-10-25"])
@@ -46,7 +46,7 @@ import Testing
       Days.workout("goneWeek", "A", Days.a, start: Days.at("2026-11-03T10:00"), removed: true),
     ]
     let weeks = historyWeeks(
-      History(workouts: workouts, sets: []), efforts: [], now: Days.at("2026-11-12T10:00"),
+      History(workouts: workouts, sets: []), now: Days.at("2026-11-12T10:00"),
       timeZone: Days.paris)
     #expect(weeks.map { $0.rows.map(\.workoutId) } == [["kept"]])
   }
@@ -59,7 +59,7 @@ import Testing
     let b = Days.workout("w-b", "B", Days.b, start: start)
     for workouts in [[a, b], [b, a]] {
       let weeks = historyWeeks(
-        History(workouts: workouts, sets: []), efforts: [], now: Days.at("2026-11-12T10:00"),
+        History(workouts: workouts, sets: []), now: Days.at("2026-11-12T10:00"),
         timeZone: Days.paris)
       #expect(weeks.map { $0.rows.map(\.workoutId) } == [["w-b", "w-a"]])
     }
@@ -69,28 +69,25 @@ import Testing
   @Test func onlyThisWeekIsCurrent() {
     let old = Days.workout("w1", "A", Days.a, start: Days.at("2026-11-03T10:00"))
     let weeks = historyWeeks(
-      History(workouts: [old], sets: []), efforts: [], now: Days.at("2026-11-12T10:00"),
+      History(workouts: [old], sets: []), now: Days.at("2026-11-12T10:00"),
       timeZone: Days.paris)
     #expect(weeks.map(\.isCurrent) == [false])
-    #expect(historyWeeks(History(workouts: [], sets: []), efforts: [], now: .now, timeZone: .gmt).isEmpty)
+    #expect(historyWeeks(History(workouts: [], sets: []), now: .now, timeZone: .gmt).isEmpty)
   }
 
   /// Each row carries its session, its length, its volume (the summary's) and the effort only
   /// when this phone holds a floor for it.
   @Test func rowFigures() {
-    let w = Days.workout("w1", "B", Days.b, start: Days.at("2026-11-10T10:00"))
+    var w = Days.workout("w1", "B", Days.b, start: Days.at("2026-11-10T10:00"))
+    w.effort = 4
     let other = Days.workout("w2", "A", Days.a, start: Days.at("2026-11-09T10:00"))
     let sets = [
       Days.set("s1", "w1", kg: 100, reps: 5), Days.set("s2", "w1", slot: 1, kg: 40, reps: 10),
       Days.set("s0", "w1", position: 0, kg: 60, reps: 5), Days.set("sx", "w1", position: 4, removed: true),
       Days.set("t1", "w1", slot: 1, position: 4, kg: 0, reps: nil, seconds: 30),
     ]
-    let efforts = [
-      SessionEffort(workoutId: "w1", floor: 4, settled: true, relatedAt: nil),
-      SessionEffort(workoutId: "w2", floor: nil, settled: true, relatedAt: nil),
-    ]
     let weeks = historyWeeks(
-      History(workouts: [w, other], sets: sets), efforts: efforts,
+      History(workouts: [w, other], sets: sets),
       now: Days.at("2026-11-12T10:00"), timeZone: Days.paris)
     let rows = weeks[0].rows
     #expect(
@@ -116,7 +113,7 @@ import Testing
       activity("later", on: "2026-11-11"), activity("monday-ride", on: "2026-11-09", kind: "cardio"),
     ]
     let weeks = historyWeeks(
-      History(workouts: workouts, sets: []), activities: activities, efforts: [],
+      History(workouts: workouts, sets: []), activities: activities,
       now: Days.at("2026-11-12T10:00"), timeZone: Days.paris)
     #expect(
       weeks.map { $0.items.map(\.id) } == [[
@@ -134,7 +131,7 @@ import Testing
     ]
     let weeks = historyWeeks(
       History(workouts: workouts, sets: []), activities: [activity("climb", on: "2026-11-04")],
-      efforts: [], now: Days.at("2026-11-12T10:00"), timeZone: Days.paris)
+      now: Days.at("2026-11-12T10:00"), timeZone: Days.paris)
     #expect(weeks.map(\.start) == ["2026-11-09", "2026-11-02", "2026-10-19"])
     #expect(weeks[1].items == [.activity(activity("climb", on: "2026-11-04"))])
     #expect(weeks[1].count == 0 && weeks[1].durationMs == 0 && weeks[1].rows.isEmpty)
@@ -151,7 +148,7 @@ import Testing
       activity("a1", on: "2026-11-10", minutes: 90), activity("a2", on: "2026-11-12", kind: "cardio"),
     ]
     let weeks = historyWeeks(
-      History(workouts: workouts, sets: []), activities: activities, efforts: [],
+      History(workouts: workouts, sets: []), activities: activities,
       now: Days.at("2026-11-12T10:00"), timeZone: Days.paris)
     #expect(weeks.count == 1 && weeks[0].items.count == 4)
     #expect(weeks[0].count == 2)
@@ -166,7 +163,7 @@ import Testing
       activity("kept", on: "2026-11-11"),
     ]
     let weeks = historyWeeks(
-      History(workouts: workouts, sets: []), activities: activities, efforts: [],
+      History(workouts: workouts, sets: []), activities: activities,
       now: Days.at("2026-11-12T10:00"), timeZone: Days.paris)
     #expect(weeks.map { $0.items.map(\.id) } == [["activity-kept", "session-w1"]])
   }
@@ -191,7 +188,7 @@ import Testing
     func best(_ history: History) -> Duration {
       (0..<5).map { _ in
         threadTime {
-          weeks = historyWeeks(history, efforts: [], now: Days.at("2026-11-12T10:00"), timeZone: Days.paris)
+          weeks = historyWeeks(history, now: Days.at("2026-11-12T10:00"), timeZone: Days.paris)
         }
       }.min()!
     }
@@ -225,12 +222,23 @@ import Testing
     return .seconds(to.tv_sec - from.tv_sec) + .nanoseconds(to.tv_nsec - from.tv_nsec)
   }
 
+  /// The history reads a session's effort from its row, so one given on another device shows
+  /// on this phone, in the week's row and in the past session alike.
+  @Test func anEffortGivenOnAnotherDeviceShows() throws {
+    var w = Days.workout("w1", "B", Days.b, start: Days.at("2026-11-10T10:00"))
+    w.effort = 3
+    w.effortAt = Instant.string(Days.at("2026-11-10T11:00"))
+    let history = History(workouts: [w], sets: [])
+    let weeks = historyWeeks(history, now: Days.at("2026-11-12T10:00"), timeZone: Days.paris)
+    #expect(weeks.first?.rows.first?.effort == 3)
+    #expect(try #require(pastSession(history, workoutId: "w1")).effort == 3)
+  }
+
   // MARK: A past session
 
   /// The exercises in plan order, each with its warm-ups first, then its work sets in order; a
   /// removed set is not shown.
   @Test func pastSessionInPlanOrderWarmupsFirst() throws {
-    let w = Days.workout("w1", "B", Days.b, start: Days.at("2026-11-10T10:00"))
     let sets = [
       Days.set("b1", "w1", slot: 1, position: 3, kg: 40, reps: 10),
       Days.set("a2", "w1", position: 4, kg: 100, reps: 5),
@@ -240,8 +248,9 @@ import Testing
       Days.set("ax", "w1", position: 5, removed: true),
       Days.set("other", "w2", position: 3),
     ]
-    let effort = SessionEffort(workoutId: "w1", floor: 2, settled: true, relatedAt: nil)
-    let past = try #require(pastSession(History(workouts: [w], sets: sets), workoutId: "w1", efforts: [effort]))
+    var w = Days.workout("w1", "B", Days.b, start: Days.at("2026-11-10T10:00"))
+    w.effort = 2
+    let past = try #require(pastSession(History(workouts: [w], sets: sets), workoutId: "w1"))
     #expect(past.workoutId == "w1" && past.code == "B" && past.name == "Name B")
     #expect(past.startedAt == w.startedAt)
     #expect(past.durationMs == 50 * 60_000 && past.workSets == 3 && past.volumeKg == 1_400)
@@ -269,7 +278,7 @@ import Testing
       Days.set("m1", "w1", position: 0, kg: 40, reps: 5),
       Days.set("b1", "w1", slot: 1, position: 3, kg: 40, reps: 10),
     ]
-    let past = try #require(pastSession(History(workouts: [w], sets: sets), workoutId: "w1", efforts: []))
+    let past = try #require(pastSession(History(workouts: [w], sets: sets), workoutId: "w1"))
     #expect(past.exercises.map(\.slotIndex) == [0, 0, 1])
     #expect(
       past.exercises.map(\.exerciseId)
@@ -286,7 +295,7 @@ import Testing
   @Test func pastSessionTimedAndEmptyExercises() throws {
     let w = Days.workout("w1", "A", Days.a, start: Days.at("2026-11-10T10:00"))
     let sets = [Days.set("t1", "w1", slot: 1, kg: 0, reps: nil, seconds: 30)]
-    let past = try #require(pastSession(History(workouts: [w], sets: sets), workoutId: "w1", efforts: []))
+    let past = try #require(pastSession(History(workouts: [w], sets: sets), workoutId: "w1"))
     #expect(past.exercises.map(\.slotIndex) == [1])
     #expect(past.exercises[0].sets[0].seconds == 30 && past.exercises[0].sets[0].reps == nil)
     #expect(past.effort == nil)
@@ -303,24 +312,9 @@ import Testing
       Days.set("a2", "w1", position: 4, kg: 100, reps: 5),
       Days.set("a3", "w1", position: 5, kg: 100, reps: 5),
     ]
-    let past = try #require(pastSession(History(workouts: [w], sets: sets), workoutId: "w1", efforts: []))
+    let past = try #require(pastSession(History(workouts: [w], sets: sets), workoutId: "w1"))
     #expect(past.exercises[0].sets.map(\.setId) == ["m1", "m3", "a2", "a3"])
     #expect(past.exercises[0].sets.map(\.number) == [1, 2, 1, 2])
-  }
-
-  /// The effort shown is the one the history's rows read: the phone's first floor for the
-  /// session, another session's never.
-  @Test func pastSessionEffortAsTheRowsReadIt() throws {
-    let w = Days.workout("w1", "A", Days.a, start: Days.at("2026-11-10T10:00"))
-    let h = History(workouts: [w], sets: [])
-    let efforts = [
-      SessionEffort(workoutId: "w2", floor: 5, settled: true, relatedAt: nil),
-      SessionEffort(workoutId: "w1", floor: 3, settled: true, relatedAt: nil),
-    ]
-    let past = try #require(pastSession(h, workoutId: "w1", efforts: efforts))
-    let row = historyWeeks(h, efforts: efforts, now: Days.at("2026-11-12T10:00"), timeZone: Days.paris)
-    #expect(past.effort == 3)
-    #expect(row.first?.rows.first?.effort == past.effort)
   }
 
   /// Only a session kept and ended opens: not one removed, still open or unknown.
@@ -328,8 +322,8 @@ import Testing
     let removed = Days.workout("w1", "A", Days.a, start: Days.at("2026-11-10T10:00"), removed: true)
     let open = Days.workout("w2", "A", Days.a, start: Days.at("2026-11-12T09:00"), minutes: nil)
     let h = History(workouts: [removed, open], sets: [])
-    #expect(pastSession(h, workoutId: "w1", efforts: []) == nil)
-    #expect(pastSession(h, workoutId: "w2", efforts: []) == nil)
-    #expect(pastSession(h, workoutId: "none", efforts: []) == nil)
+    #expect(pastSession(h, workoutId: "w1") == nil)
+    #expect(pastSession(h, workoutId: "w2") == nil)
+    #expect(pastSession(h, workoutId: "none") == nil)
   }
 }

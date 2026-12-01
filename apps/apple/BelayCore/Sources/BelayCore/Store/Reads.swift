@@ -39,9 +39,7 @@ extension AccountStore {
       db, sql: "SELECT row FROM sets WHERE json_extract(CAST(row AS TEXT), '$.workoutId') = ? ORDER BY id",
       arguments: [workoutId]
     ).map { try Rows.decode(SetRow.self, $0) }
-    let effort = try Self.effort(db, workoutId: workoutId)
-    return BelayCore.pastSession(
-      History(workouts: [workout], sets: sets), workoutId: workoutId, efforts: effort.map { [$0] } ?? [])
+    return BelayCore.pastSession(History(workouts: [workout], sets: sets), workoutId: workoutId)
   }
 
   /// The programs as the screens read them: what this device holds, over the starting rows.

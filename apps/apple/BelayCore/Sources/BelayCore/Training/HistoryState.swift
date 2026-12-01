@@ -66,7 +66,7 @@ public struct HistoryWeek: Sendable, Equatable, Identifiable {
 }
 
 public func historyWeeks(
-  _ h: History, activities: [ActivityRow] = [], efforts: [SessionEffort], now: Date, timeZone: TimeZone
+  _ h: History, activities: [ActivityRow] = [], now: Date, timeZone: TimeZone
 ) -> [HistoryWeek] {
   let sets = Dictionary(grouping: h.sets.filter { !$0.removed }, by: \.workoutId)
   // Kept and ended, with a start that reads (one that does not falls on no day); newest first by
@@ -82,7 +82,7 @@ public func historyWeeks(
         workoutId: w.id, code: w.sessionCode, name: w.sessionName.value,
         sessionId: recordedSession(w), day: dayOf(w, timeZone: timeZone), startedAt: w.startedAt,
         durationMs: w.endedAt.flatMap(Instant.milliseconds).map { Int(clamping: $0 - started) } ?? 0,
-        volumeKg: volumeOf((sets[w.id] ?? []).filter { !$0.warmup }), effort: effortOf(w.id, in: efforts)))
+        volumeKg: volumeOf((sets[w.id] ?? []).filter { !$0.warmup }), effort: effortOf(w)))
   }
   // Newest day first, as the web orders them; on one day the sessions keep their order before the
   // activities, which keep the order they were written in. The index makes the sort stable.
@@ -153,7 +153,7 @@ public struct PastSession: Sendable, Equatable {
 }
 
 /// A session kept and ended, opened from the history; nil for any other.
-public func pastSession(_ h: History, workoutId: String, efforts: [SessionEffort]) -> PastSession? {
+public func pastSession(_ h: History, workoutId: String) -> PastSession? {
   guard let w = h.workouts.first(where: { $0.id == workoutId }), w.endedAt != nil, !w.removed
   else { return nil }
   let own = h.sets.filter { $0.workoutId == w.id && !$0.removed }
@@ -178,7 +178,7 @@ public func pastSession(_ h: History, workoutId: String, efforts: [SessionEffort
   return PastSession(
     workoutId: w.id, code: w.sessionCode, name: w.sessionName.value, startedAt: w.startedAt,
     durationMs: lengthMs(w), workSets: figures.workSets, volumeKg: figures.volumeKg,
-    effort: effortOf(w.id, in: efforts), exercises: exercises)
+    effort: effortOf(w), exercises: exercises)
 }
 
 private func past(_ s: SetRow, number: Int) -> PastSet {

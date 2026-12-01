@@ -49,8 +49,8 @@ import Testing
     let store = try AccountStore.inMemory(userId: "u")
     try store.giveEffort(workoutId: workoutId, floor: 5)
     try store.settleEffort(workoutId: workoutId, at: Fixture.time(40))
-    try store.markEffortRelated(workoutId: workoutId, at: Fixture.time(5))
-    #expect(try store.effort(workoutId: workoutId) == SessionEffort(workoutId: workoutId, floor: 5, settled: true, relatedAt: Fixture.time(5)))
+    try store.markEffortRelated(workoutId: workoutId, floor: 5, at: Fixture.time(5))
+    #expect(try store.effort(workoutId: workoutId) == SessionEffort(workoutId: workoutId, floor: 5, settled: true, relatedAt: Fixture.time(5), relatedFloor: 5))
   }
 
   /// The effort changes the queue holds, in order.
@@ -113,7 +113,7 @@ import Testing
     try store.giveEffort(workoutId: workoutId, floor: 4)
     try store.settleEffort(workoutId: workoutId, at: Fixture.time(40))
     let before = try store.outbox(limit: nil)
-    try store.markEffortRelated(workoutId: workoutId, at: Fixture.time(45))
+    try store.markEffortRelated(workoutId: workoutId, floor: 4, at: Fixture.time(45))
     #expect(try store.outbox(limit: nil) == before)
   }
 
