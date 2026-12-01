@@ -14,6 +14,8 @@ private actor FakeHealth: HealthWriting {
   var covered = false
   /// What a save answers; `.written` unless a test says otherwise.
   var saving = HealthOutcome.written
+  /// What a weigh-in save answers; `.written` unless a test says otherwise.
+  var weighing = HealthOutcome.written
   private(set) var saved: [(object: HealthObject, syncId: String)] = []
   private(set) var deleted: [String] = []
   private(set) var related: [(score: Int, syncId: String, effortSyncId: String)] = []
@@ -31,8 +33,10 @@ private actor FakeHealth: HealthWriting {
 
   func set(
     access: HealthAccess? = nil, covered: Bool? = nil, saving: HealthOutcome? = nil,
-    relating: HealthOutcome? = nil, deleting: [String: HealthOutcome]? = nil
+    relating: HealthOutcome? = nil, deleting: [String: HealthOutcome]? = nil,
+    weighing: HealthOutcome? = nil
   ) {
+    if let weighing { self.weighing = weighing }
     if let deleting { self.deleting = deleting }
     if let relating { self.relating = relating }
     if let access { answer = access }
@@ -87,8 +91,8 @@ private actor FakeHealth: HealthWriting {
 
   func saveWeighIn(kg: Double, at: Int64, syncId: String, version: Int64) async -> HealthOutcome {
     calls += 1
-    weighed.append((kg, at, syncId, version))
-    return .written
+    if weighing == .written { weighed.append((kg, at, syncId, version)) }
+    return weighing
   }
 
   func deleteWeighIn(syncId: String) async -> HealthOutcome {
@@ -1059,6 +1063,67 @@ private actor FakeHealth: HealthWriting {
     #expect(try store.healthSettings().history == .asked)
   }
 
+  @Test func aRefusedWeighInTypeKeepsTheHistoryAsked() async throws {
+    let store = try historyBeforeTheSwitch()
+    let health = FakeHealth()
+    await health.set(access: weighInsAllowed, weighing: .denied)
+    try store.askHealthHistory()
+
+    await run(store, health)
+
+    #expect(await health.saved.count == 1)
+    #expect(try store.healthSettings().history == .asked)
+  }
+
+  @Test func anUnavailableHealthKeepsTheHistoryAsked() async throws {
+    let store = try historyBeforeTheSwitch()
+    let health = FakeHealth()
+    await health.set(access: weighInsAllowed, saving: .unavailable)
+    try store.askHealthHistory()
+
+    await run(store, health)
+
+    #expect(try store.healthSettings().history == .asked)
+  }
+
+  @Test func aRemovalWhoseEffortStaysInHealthKeepsTheHistoryAsked() async throws {
+    let store = try storeOn()
+    try finished(store, w)
+    try store.giveEffort(workoutId: w, floor: 3)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
+    let health = FakeHealth()
+    await run(store, health)
+    try edit(store, w, at: 40, .removed(true))
+    await health.set(deleting: [healthEffortSyncId(w): .failed])
+    try store.askHealthHistory()
+
+    await run(store, health)
+    #expect(try store.healthSettings().history == .asked)
+
+    await health.set(deleting: [:])
+    await run(store, health)
+    #expect(try store.healthSettings().history == .sent)
+  }
+
+  @Test func aHistoryRunCutShortSavesEachObjectOnceAndReadsSent() async throws {
+    let store = try historyBeforeTheSwitch()
+    let health = FakeHealth()
+    await health.set(access: weighInsAllowed)
+    try store.askHealthHistory()
+    await health.during(save: { withUnsafeCurrentTask { $0?.cancel() } })
+
+    await Task { await run(store, health) }.value
+    #expect(try store.healthSettings().history == .asked)
+
+    await run(store, health)
+
+    let ids = await health.saved.map(\.syncId) + health.weighed.map(\.syncId)
+    #expect(
+      Set(ids) == [sessionKey(w), weighingSyncId(owner: owner, date: "2026-11-05")])
+    #expect(ids.count == 2)
+    #expect(try store.healthSettings().history == .sent)
+  }
+
   @Test func aSwitchTurnedOffAndOnResetsTheHistory() async throws {
     let store = try historyBeforeTheSwitch()
     try store.askHealthHistory()
@@ -1110,7 +1175,9 @@ private actor FakeHealth: HealthWriting {
   @MainActor @Test func theRunsShowNoProgressOnceIdle() async throws {
     let store = try historyBeforeTheSwitch()
     try store.askHealthHistory()
-    let runs = HealthRuns(writer: FakeHealth(), now: { [now] in now })
+    let health = FakeHealth()
+    await health.set(access: weighInsAllowed)
+    let runs = HealthRuns(writer: health, now: { [now] in now })
     runs.trigger(store: store, owner: owner)
     await runs.idle()
     #expect(runs.sending == nil)

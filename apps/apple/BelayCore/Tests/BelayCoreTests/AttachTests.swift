@@ -1259,6 +1259,8 @@ extension AttachTests {
     await sante.put(foreign, 79)
     await sante.refuseDeletes(true)
     let own = weighingSyncId(owner: ownerOf("u1"), date: day)
+    // The history asked lifts the skip of a day before the switch: the day must still wait.
+    try account.askHealthHistory()
 
     for _ in 1..<movedRemovalTries {
       _ = await runHealth(store: account, writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
