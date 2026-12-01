@@ -21,6 +21,9 @@ public struct WorkoutRow: Codable, Sendable, Equatable {
   public var endedAtAt: String?
   public var note: String?
   public var noteAt: String?
+  /// Absent from an older server or file, which reads as no effort.
+  public var effort: Int? = nil
+  public var effortAt: String? = nil
   /// Empty when never written.
   public var exerciseNotes: [String: String]
   public var exerciseNotesAt: String?
@@ -51,7 +54,7 @@ struct ServerPlan: Sendable, Equatable {
 extension WorkoutRow {
   private enum CodingKeys: String, CodingKey {
     case id, sessionCode, sessionId, sessionName, plan, planAt, startedAt, startedAtAt, endedAt
-    case endedAtAt, note, noteAt, exerciseNotes, exerciseNotesAt, removed, removedAt
+    case endedAtAt, note, noteAt, effort, effortAt, exerciseNotes, exerciseNotesAt, removed, removedAt
   }
 
   public init(from decoder: any Decoder) throws {
@@ -69,6 +72,8 @@ extension WorkoutRow {
     endedAtAt = try c.decodeIfPresent(String.self, forKey: .endedAtAt)
     note = try c.decodeIfPresent(String.self, forKey: .note)
     noteAt = try c.decodeIfPresent(String.self, forKey: .noteAt)
+    effort = try c.decodeIfPresent(Int.self, forKey: .effort)
+    effortAt = try c.decodeIfPresent(String.self, forKey: .effortAt)
     exerciseNotes = try c.decode([String: String].self, forKey: .exerciseNotes)
     exerciseNotesAt = try c.decodeIfPresent(String.self, forKey: .exerciseNotesAt)
     removed = try c.decode(Bool.self, forKey: .removed)
@@ -94,6 +99,8 @@ extension WorkoutRow {
     try c.encode(endedAtAt, forKey: .endedAtAt)
     try c.encode(note, forKey: .note)
     try c.encode(noteAt, forKey: .noteAt)
+    try c.encodeIfPresent(effort, forKey: .effort)
+    try c.encodeIfPresent(effortAt, forKey: .effortAt)
     try c.encode(exerciseNotes, forKey: .exerciseNotes)
     try c.encode(exerciseNotesAt, forKey: .exerciseNotesAt)
     try c.encode(removed, forKey: .removed)

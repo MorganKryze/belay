@@ -1,4 +1,5 @@
 import { isCreatineName } from "../../body/supplements";
+import { isEffort } from "../../training/workout";
 import { isNewer } from "../merge";
 import type {
   ActiveProgramRow,
@@ -40,12 +41,30 @@ export type ExportRows = {
   profile: ProfileRow | null;
 };
 
+// A file from before the effort was a field of the session: its `efforts` list, read only.
+export type LegacyEfforts = { efforts?: { workoutId: string; floor: number | null }[] };
+
+// The effort a file from before the session row carried its effort gives: each floor of a session in the file, ended, whose row
+// holds no effort time of its own, dated at the session's end. A row's own effort is never
+// replaced, an open session has no end to date by, and no floor, or one outside the floors, is no effort.
+// A session is named in any case, and of two rows holding it, the last is read.
+export function legacyEffortChanges(rows: ExportRows & LegacyEfforts): Change[] {
+  const byId = new Map(rows.workouts.map((w) => [w.id.toLowerCase(), w]));
+  const out: Change[] = [];
+  for (const e of rows.efforts ?? []) {
+    const w = byId.get(e.workoutId.toLowerCase());
+    if (!isEffort(e.floor) || !w || w.endedAt === null || (w.effortAt ?? null) !== null) continue;
+    out.push({ kind: "workout", id: w.id, field: "effort", value: e.floor, at: w.endedAt });
+  }
+  return out;
+}
+
 // The changes that rebuild these rows through the one merge: each written field with its own
 // time, each creation once, parents before children. A program's, a program session's or a
 // slot's creation carries no time of its own in a row: it takes `exportedAt`, never compared,
 // since the merge writes a creation only where the row is absent. A session's start takes its
 // start.
-export function changesFromRows(rows: ExportRows, exportedAt: string): Change[] {
+export function changesFromRows(rows: ExportRows & LegacyEfforts, exportedAt: string): Change[] {
   const out: Change[] = [];
   const field = <T>(at: string | null, make: (at: string) => T) => {
     if (at !== null) out.push(make(at) as Change);
@@ -319,6 +338,7 @@ export function changesFromRows(rows: ExportRows, exportedAt: string): Change[] 
       at,
     }));
   }
+  out.push(...legacyEffortChanges(rows));
   for (const r of rows.sets) {
     out.push({
       kind: "set",

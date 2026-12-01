@@ -74,10 +74,10 @@ enum Days {
 @Suite struct AccueilStateTests {
   private func state(
     _ history: History = History(workouts: [], sets: []), programs: StoredPrograms = Days.rotation,
-    efforts: [SessionEffort] = [], now: Date, zone: TimeZone = Days.paris
+    now: Date, zone: TimeZone = Days.paris
   ) -> AccueilState {
     accueilState(
-      history: history, programs: programs, activities: [], efforts: efforts, now: now,
+      history: history, programs: programs, activities: [], now: now,
       timeZone: zone)
   }
 
@@ -217,25 +217,20 @@ enum Days {
     #expect(next == nil)
   }
 
-  /// The effort shows only when this phone holds a floor for that session, never another
-  /// session's, even one stored before it.
-  @Test(arguments: [(Int?.some(3), Int?.some(3)), (nil, nil)])
-  func effortOnlyWhenHeld(floor: Int?, shown: Int?) {
-    let done = Days.workout("w1", "A", Days.a, start: Days.at("2026-11-12T08:00"))
-    let held = [
-      SessionEffort(workoutId: "other", floor: 5, settled: true, relatedAt: nil),
-      SessionEffort(workoutId: "w1", floor: floor, settled: true, relatedAt: nil),
-    ]
-    for efforts in [held, []] {
-      guard
-        case .doneToday(let card, _) = state(
-          History(workouts: [done], sets: []), efforts: efforts, now: thursday)
-      else {
-        Issue.record("done today")
-        return
-      }
-      #expect(card.effort == (efforts.isEmpty ? nil : shown))
+  /// The card reads the effort from the session's row, so one given on another device shows,
+  /// and a session without one shows none.
+  @Test(arguments: [Int?.some(3), nil])
+  func anEffortGivenOnAnotherDeviceShows(floor: Int?) {
+    var done = Days.workout("w1", "A", Days.a, start: Days.at("2026-11-12T08:00"))
+    done.effort = floor
+    done.effortAt = floor.map { _ in Instant.string(Days.at("2026-11-12T09:00")) }
+    guard
+      case .doneToday(let card, _) = state(History(workouts: [done], sets: []), now: thursday)
+    else {
+      Issue.record("done today")
+      return
     }
+    #expect(card.effort == floor)
   }
 
   // MARK: Running

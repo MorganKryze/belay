@@ -1,3 +1,4 @@
+import { API_VERSION } from "@belay/shared/sync/limits";
 import { expect, type Page, type Request, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { asAndroid, INSTANCE, routeInstance } from "./native";
@@ -117,7 +118,9 @@ test("Connecter à un serveur leads to the address, and back returns to the card
 
 test("a kept account opens as today", async ({ page }) => {
   await routeInstance(page, {
-    "/api/instance": { json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1 } },
+    "/api/instance": {
+      json: { app: "belay", api: API_VERSION, origin: INSTANCE, consentVersion: 1 },
+    },
     "/api/me": { status: 401 },
   });
   await asAndroid(page);

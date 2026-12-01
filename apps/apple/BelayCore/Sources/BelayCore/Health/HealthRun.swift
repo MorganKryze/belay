@@ -301,24 +301,46 @@ private struct HealthRun {
       days.map { StepsTotal(date: $0, total: totals[$0] ?? nil) }, now: now, timeZone: timeZone)
   }
 
-  /// Each effort the person is done with, given a floor, whose workout Health holds: one score of
-  /// the floor × 2, once. An effort without a written workout stays on the phone.
+  /// Health mirrors each session's synced effort, for the sessions whose workout it holds from
+  /// this phone: one score of the effort × 2, written again when the effort changes, deleted when
+  /// it is cleared. Nothing is read back from Health. A summary still open is left alone: its
+  /// floor is a draft until settled.
   private func relateEfforts(settings: HealthSettings, written: [String: HealthWritten])
     async throws
   {
-    for effort in try store.efforts() where effort.settled && effort.relatedAt == nil {
-      guard let floor = effort.floor, case .workout = written[sessionKey(effort.workoutId)]
-      else { continue }
+    let efforts = Dictionary(
+      try store.efforts().map { ($0.workoutId, $0) }, uniquingKeysWith: { a, _ in a })
+    let rows = try await store.writer.read { try Rows.all(WorkoutRow.self, $0, "workouts") }
+    for row in rows {
+      guard case .workout = written[sessionKey(row.id)] else { continue }
+      let effort = efforts[row.id]
+      if let effort, !effort.settled { continue }
+      guard row.effort != Self.relatedFloor(effort) else { continue }
       guard !Task.isCancelled, try store.healthSettings().writes == settings.writes else { return }
-      let outcome = await writer.relateEffort(
-        score: floor * 2, syncId: sessionKey(effort.workoutId),
-        effortSyncId: healthEffortSyncId(effort.workoutId))
-      if outcome == .written {
-        try store.markEffortRelated(workoutId: effort.workoutId, at: Instant.string(now))
-      } else if outcome == .denied {
-        return
+      if let floor = row.effort {
+        let outcome = await writer.relateEffort(
+          score: floor * 2, syncId: sessionKey(row.id), effortSyncId: healthEffortSyncId(row.id))
+        if outcome == .written {
+          try store.markEffortRelated(workoutId: row.id, floor: floor, at: Instant.string(now))
+        } else if outcome == .denied {
+          return
+        }
+      } else {
+        let outcome = await writer.delete(syncId: healthEffortSyncId(row.id))
+        if outcome == .removed {
+          try store.markEffortUnrelated(workoutId: row.id)
+        } else if outcome == .denied {
+          return
+        }
       }
     }
+  }
+
+  /// The floor Health's score mirrors, nil when it holds none. A score related before the store
+  /// kept that floor mirrors the settled draft's.
+  private static func relatedFloor(_ effort: SessionEffort?) -> Int? {
+    guard let effort, effort.relatedAt != nil else { return nil }
+    return effort.relatedFloor ?? effort.floor
   }
 
   private static func ids(_ object: HealthObject) -> (id: String, key: String) {

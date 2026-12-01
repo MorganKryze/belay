@@ -264,7 +264,7 @@ public struct AttachSession: Sendable {
 }
 
 /// The attach's steps. It reaches exactly `/api/me`, `/api/consent`, `/api/sync` and
-/// `/auth/logout`, and no change leaves before `run`.
+/// `/auth/logout`, plus `/api/instance` on a resume, and no change leaves before `run`.
 public struct Attach: Sendable {
   let marks: AttachMarks
   let folder: URL
@@ -392,7 +392,8 @@ public struct Attach: Sendable {
   /// stopped offline, failing or mid-send, on the same instance, with its token and the consent
   /// the server recorded. Otherwise nothing is sent on its own: the mark and the store the preview
   /// pulled go, the session ends, and everything stays local. A refusal keeps its mark for the
-  /// person's decision. Bounded in rounds; the app runs it beside the launch, never before it.
+  /// person's decision. An instance on another contract version gets nothing, the mark kept.
+  /// Bounded in rounds; the app runs it beside the launch, never before it.
   public func resume(localId: String, finish: AttachFinish) async -> AttachResult? {
     await serial { () async -> AttachResult? in
       guard let mark = marks.read(in: folder) else { return nil }
@@ -412,6 +413,11 @@ public struct Attach: Sendable {
           if ours { await endSession() }
           return nil
         }
+      }
+      // An instance on another contract version refuses the whole batch: nothing is sent, and
+      // the mark waits for a launch after the update. Unreached, the run finds out on its own.
+      if let answer = await Instance.version(at: session.instance, using: session.client), answer != .same {
+        return nil
       }
       let result = await run(
         localId: localId, userId: mark.account, consent: nil, rounds: Self.launchRounds,
@@ -622,7 +628,8 @@ public struct Attach: Sendable {
     return .erased
   }
 
-  /// What moves with the data, as the account lacks it: the efforts (`settled` and no floor kept)
+  /// What moves with the data, as the account lacks it: this phone's bookkeeping of the efforts
+  /// (the draft, `settled`, what Health relates; the effort itself goes as its session's change)
   /// and the Health state, whose written days are the union of both sides', so none reaches Santé
   /// twice. A weigh-in's entry moves under its Santé id, which names the local account.
   static let moved = ["efforts", "healthSettings", "healthWritten", "stepsWritten"]

@@ -42,7 +42,7 @@ public enum Bounds {
   /// The largest sync request the server takes, in bytes (`MAX_BODY_BYTES`); past it, 413.
   public static let maxBodyBytes = 256 * 1024
   /// The sync contract this build speaks; an instance on another one is not sent to.
-  public static let apiVersion = 1
+  public static let apiVersion = 2
   /// How far ahead of its own clock the server takes a session's time, in milliseconds.
   public static let clockSlackMs = 5 * 60_000
 

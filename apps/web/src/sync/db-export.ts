@@ -19,7 +19,8 @@ import {
 // warm-ups written for another measure than the slot's. A refusal is left out, never queued, and
 // the rest still lands.
 // `entries`: what was written, counted as the queue counts entries (a session with its sets is one).
-export type Imported = { written: number; refused: number; entries: number };
+// `efforts`: the sessions it gives a floor to; a clear is none.
+export type Imported = { written: number; refused: number; entries: number; efforts: number };
 
 // An import or an attach: changes that carry their own times, from a file or another store. In
 // one write, all or none; each goes through the same merge as a local write, but only where it is
@@ -33,7 +34,7 @@ export async function importChanges(
   { dry = false }: { dry?: boolean } = {},
 ): Promise<Imported> {
   if (!changes.every(isValidChange)) throw new RangeError("invalid change");
-  const counts: Imported = { written: 0, refused: 0, entries: 0 };
+  const counts: Imported = { written: 0, refused: 0, entries: 0, efforts: 0 };
   const entries = new Set<string>();
   const rollback = new Error("dry run");
   try {
@@ -51,6 +52,8 @@ export async function importChanges(
         if (outcome === null || outcome === "kept") continue;
         await tx.objectStore("outbox").add({ change });
         counts.written++;
+        if (change.kind === "workout" && change.field === "effort" && change.value !== null)
+          counts.efforts++;
         entries.add(entryOf(change));
       }
       counts.entries = entries.size;

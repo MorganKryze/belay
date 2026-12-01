@@ -358,6 +358,70 @@ describe("the changes that rebuild exported rows", () => {
     expect(changes.some((c) => c.kind === "workout" && c.field === "effort")).toBe(false);
   });
 
+  describe("an effort from a file older than the row's own", () => {
+    const legacy = (efforts: { workoutId: string; floor: number | null }[]) => ({
+      ...empty(),
+      efforts,
+    });
+    const effortChanges = (rows: ExportRows) =>
+      changesFromRows(rows, EXPORTED).filter((c) => c.kind === "workout" && c.field === "effort");
+    const bare = (n: number) => {
+      const w: Record<string, unknown> = { ...workout(n, () => null) };
+      delete w.effort;
+      delete w.effortAt;
+      return w as unknown as ExportRows["workouts"][number];
+    };
+
+    it("dates a legacy effort at its session's end", () => {
+      const rows = { ...legacy([{ workoutId: id(20), floor: 5 }]), workouts: [bare(20)] };
+      expect(effortChanges(rows)).toEqual([
+        { kind: "workout", id: id(20), field: "effort", value: 5, at: T(21) },
+      ]);
+    });
+
+    it("gives none for an open session or one missing from the file", () => {
+      const open = { ...bare(20), endedAt: null };
+      const rows = {
+        ...legacy([
+          { workoutId: id(20), floor: 5 },
+          { workoutId: id(99), floor: 4 },
+          { workoutId: id(30), floor: null },
+          { workoutId: id(31), floor: 6 },
+          { workoutId: id(32), floor: 2.5 },
+        ]),
+        workouts: [open, bare(30), bare(31), bare(32)],
+      };
+      expect(effortChanges(rows)).toEqual([]);
+    });
+
+    it("matches a session named in capitals", () => {
+      const rows = {
+        ...legacy([{ workoutId: id(20).toUpperCase(), floor: 5 }]),
+        workouts: [bare(20)],
+      };
+      expect(effortChanges(rows)).toEqual([
+        { kind: "workout", id: id(20), field: "effort", value: 5, at: T(21) },
+      ]);
+    });
+
+    it("takes the last of two rows holding the same session", () => {
+      const open = { ...bare(20), endedAt: null };
+      const efforts = legacy([{ workoutId: id(20), floor: 5 }]);
+      expect(effortChanges({ ...efforts, workouts: [open, bare(20)] })).toEqual([
+        { kind: "workout", id: id(20), field: "effort", value: 5, at: T(21) },
+      ]);
+      expect(effortChanges({ ...efforts, workouts: [bare(20), open] })).toEqual([]);
+    });
+
+    it("a legacy effort never replaces the row's own", () => {
+      const own = { ...bare(20), effort: 2, effortAt: T(90) };
+      const rows = { ...legacy([{ workoutId: id(20), floor: 5 }]), workouts: [own] };
+      expect(effortChanges(rows)).toEqual([
+        { kind: "workout", id: id(20), field: "effort", value: 2, at: T(90) },
+      ]);
+    });
+  });
+
   it("carries a set's values after its creation, at the time they were written", () => {
     const changes = changesFromRows(fixture(), EXPORTED);
     expect(changes).toContainEqual({

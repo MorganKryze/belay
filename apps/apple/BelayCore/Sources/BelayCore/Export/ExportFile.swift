@@ -47,7 +47,8 @@ public struct ExportFile: Codable, Sendable, Equatable {
     }
   }
 
-  /// The effort felt on a session, kept by this phone only: no write time of its own.
+  /// The effort felt on a session, as a file from before the effort was a session's field lists
+  /// it: no write time of its own. Read, never written.
   public struct Effort: Codable, Sendable, Equatable {
     public var workoutId: String
     /// Nil: none given, or a number no floor is (a fraction), which fills nothing.
@@ -60,10 +61,11 @@ public struct ExportFile: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey { case workoutId, floor }
 
-    // Any number reads, as the web reads it; the session's id is held in lower case.
+    // Any number reads, as the web reads it; the session's id is held as written, the import
+    // matching it in any case.
     public init(from decoder: any Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
-      workoutId = try c.decode(String.self, forKey: .workoutId).lowercased()
+      workoutId = try c.decode(String.self, forKey: .workoutId)
       let number = try c.decodeNullable(Double.self, forKey: .floor)
       floor = number.flatMap { $0 == $0.rounded() && abs($0) < 1e9 ? Int($0) : nil }
     }
@@ -94,7 +96,7 @@ public struct ExportFile: Codable, Sendable, Equatable {
     public var activeProgram: ActiveProgramRow?
     public var target: TargetRow?
     public var profile: ProfileRow?
-    /// Absent from a file another app wrote.
+    /// Only in a file from before the effort was a session's field: read, never written.
     public var efforts: [Effort]?
 
     private enum CodingKeys: String, CodingKey {

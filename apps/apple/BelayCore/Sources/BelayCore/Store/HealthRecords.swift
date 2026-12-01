@@ -211,6 +211,7 @@ extension AccountStore {
       guard var effort = try Self.effort(db, workoutId: workoutId), effort.relatedAt != nil
       else { return }
       effort.relatedAt = nil
+      effort.relatedFloor = nil
       try db.execute(
         sql: "UPDATE efforts SET row = ? WHERE workoutId = ?",
         arguments: [Rows.encode(effort), workoutId])

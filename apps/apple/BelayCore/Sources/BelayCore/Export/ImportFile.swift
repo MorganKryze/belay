@@ -468,12 +468,33 @@ private func changeObjects(_ rows: Object, exportedAt: String) -> [Object] {
     for (name, value, time) in [
       ("plan", "plan", "planAt"), ("startedAt", "startedAt", "startedAtAt"),
       ("ended", "endedAt", "endedAtAt"), ("note", "note", "noteAt"),
+      ("effort", "effort", "effortAt"),
       ("exerciseNotes", "exerciseNotes", "exerciseNotesAt"), ("removed", "removed", "removedAt"),
     ] {
       field(r[time]) {
         ["kind": s("workout"), "id": id, "field": s(name), "value": v(r, value), "at": $0]
       }
     }
+  }
+  // A file from before the effort was a session's field lists its efforts apart: each floor of an
+  // ended session in the file whose row holds no effort time of its own is that session's effort,
+  // dated at its end. A row's own effort is never replaced, an open session has no end to date by,
+  // and no floor, or one off the scale, is no effort. A session is named in any case, and of two
+  // rows holding it, the last is read.
+  var sessions: [String: Object] = [:]
+  for r in list("workouts") {
+    guard case .string(let id)? = r["id"] else { continue }
+    sessions[id.lowercased()] = r
+  }
+  for e in list("efforts") {
+    guard case .string(let id)? = e["workoutId"], case .number(let floor)? = e["floor"],
+      SessionEffort.floors.contains(Int(exactly: floor) ?? 0), let r = sessions[id.lowercased()],
+      let end = r["endedAt"], end != .null, (r["effortAt"] ?? .null) == .null
+    else { continue }
+    out.append([
+      "kind": s("workout"), "id": v(r, "id"), "field": s("effort"), "value": .number(floor),
+      "at": end,
+    ])
   }
   for r in list("sets") {
     let keys: Object = ["kind": s("set"), "id": v(r, "id"), "workoutId": v(r, "workoutId")]
@@ -508,7 +529,8 @@ private func changeObjects(_ rows: Object, exportedAt: String) -> [Object] {
 
 /// What an import wrote, or with a dry run would write: the changes written, those the merge
 /// refuses (a rep range or warm-ups for another measure than the slot's), the entries as the
-/// queue counts them (a session with its sets is one), and the efforts given to a session.
+/// queue counts them (a session with its sets is one, an effort alone none), and the sessions it
+/// gives a floor to.
 public struct Imported: Sendable, Equatable {
   public var written = 0
   public var refused = 0
@@ -519,23 +541,22 @@ public struct Imported: Sendable, Equatable {
 private struct DryRun: Error {}
 
 extension AccountStore {
-  /// A read file, written whole or not at all: its changes, then its efforts.
+  /// A read file, written whole or not at all.
   public func importFile(
     _ file: ExportFile, dry: Bool = false, merged: ((Database) throws -> Void)? = nil
   ) throws -> Imported {
     try importChanges(
-      changesFromRows(file.rows, exportedAt: file.exportedAt), efforts: file.rows.efforts ?? [],
-      dry: dry, merged: merged)
+      changesFromRows(file.rows, exportedAt: file.exportedAt), dry: dry, merged: merged)
   }
 
   /// An import or an attach: changes that carry their own times. In one write, all or none; each
   /// goes through the same merge as a local write, but only where it is later than what this store
   /// holds, so an older file never replaces a later value and a second import queues nothing. A
-  /// start keeps the name it was saved with. An effort goes only to a session held here that has
-  /// none, and never replaces one. With `dry`, nothing is kept: the preview's counts. `merged`
+  /// start keeps the name it was saved with; an effort is a session's field like any other. With
+  /// `dry`, nothing is kept: the preview's counts. `merged`
   /// reads the store as the merge left it, before a dry run rolls it back.
   public func importChanges(
-    _ changes: [Change], efforts: [ExportFile.Effort] = [], dry: Bool = false,
+    _ changes: [Change], dry: Bool = false,
     merged: ((Database) throws -> Void)? = nil
   ) throws -> Imported {
     try Self.checkImport(changes)
@@ -555,34 +576,19 @@ extension AccountStore {
           }
           try Rows.enqueue(db, change)
           counts.written += 1
+          // A floor written counts as an effort, a clear as none; an effort alone is no entry.
+          if case .workout(let w) = change, case .effort(let floor) = w.edit {
+            if floor != nil { counts.efforts += 1 }
+            continue
+          }
           entries.insert(change.entry)
         }
         counts.entries = entries.count
-        counts.efforts = try Self.fillEfforts(db, efforts)
         try merged?(db)
         if dry { throw DryRun() }
       }
     } catch is DryRun {}
     return counts
-  }
-
-  private static func fillEfforts(_ db: Database, _ efforts: [ExportFile.Effort]) throws -> Int {
-    var given = 0
-    for effort in efforts {
-      guard let floor = effort.floor, SessionEffort.floors.contains(floor),
-        try Rows.get(WorkoutRow.self, db, "workouts", id: effort.workoutId) != nil,
-        // Any effort held, even one left with no floor, is the person's: never replaced.
-        try Self.effort(db, workoutId: effort.workoutId) == nil
-      else { continue }
-      // A past session's effort, given on its summary long ago: final.
-      let row = SessionEffort(
-        workoutId: effort.workoutId, floor: floor, settled: true, relatedAt: nil)
-      try db.execute(
-        sql: "INSERT OR REPLACE INTO efforts (workoutId, row) VALUES (?, ?)",
-        arguments: [effort.workoutId, Rows.encode(row)])
-      given += 1
-    }
-    return given
   }
 }
 

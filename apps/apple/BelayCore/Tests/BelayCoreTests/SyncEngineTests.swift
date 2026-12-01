@@ -702,14 +702,29 @@ extension Fixture {
     #expect(await engine.status == .idle)
   }
 
+  @Test func anEffortQueuedIsNotSentToAnInstanceAnsweringOne() async throws {
+    let effort = Change.workout(WorkoutChange(id: w, at: Fixture.time(1), edit: .effort(4)))
+    try store.recordChanges([effort], active: .keep)
+    let queued = try store.outbox(limit: nil)
+    let transport = ScriptedTransport { _, _ in Fixture.ok(cursor: "9") }
+    let engine = engine(transport, probe: ScriptedProbe(VersionAnswer(api: 1), sends: transport))
+
+    await engine.sync()
+    #expect(await transport.requests.isEmpty)
+    #expect(await engine.status == .instanceBehind)
+    #expect(try store.outbox(limit: nil) == queued)
+  }
+
   @Test(arguments: [
     (VersionAnswer.instanceBehind, SyncStatus.instanceBehind), (.instanceAhead, .instanceAhead),
   ])
   func anotherVersionSendsAndPullsNothingAndKeepsTheQueue(
     answer: VersionAnswer, status: SyncStatus
   ) async throws {
-    try store.recordChanges([Fixture.note(w, "a", at: 1)], active: .keep)
+    let effort = Change.workout(WorkoutChange(id: w, at: Fixture.time(1), edit: .effort(4)))
+    try store.recordChanges([Fixture.note(w, "a", at: 1), effort], active: .keep)
     let queued = try store.outbox(limit: nil)
+    #expect(queued.map(\.change).contains(effort))
     let transport = ScriptedTransport { _, _ in Fixture.ok(cursor: "9") }
     let engine = engine(transport, probe: ScriptedProbe(answer, sends: transport))
 

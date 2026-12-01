@@ -47,7 +47,7 @@ public enum DayMark: Sendable, Equatable {
 }
 
 /// Today's session done: the session kept, the day it counts on (today, or an earlier day for a
-/// fixed day's session done early), its length, its work sets, and its effort when this phone
+/// fixed day's session done early), its length, its work sets, and its effort when the session
 /// holds one.
 public struct DoneCard: Sendable, Equatable {
   public var workoutId: String
@@ -129,14 +129,12 @@ public enum AccueilState: Sendable, Equatable {
   case first
 }
 
-/// The effort this phone holds for a session, nil when it holds no floor.
-func effortOf(_ workoutId: String, in efforts: [SessionEffort]) -> Int? {
-  efforts.first { $0.workoutId == workoutId }?.floor
-}
+/// A session's effort as every screen reads it: the row's synced value, wherever it was given.
+func effortOf(_ w: WorkoutRow) -> Int? { w.effort }
 
 public func accueilState(
   history: History, programs: StoredPrograms, activities: [ActivityRow],
-  efforts: [SessionEffort], now: Date, timeZone: TimeZone
+  now: Date, timeZone: TimeZone
 ) -> AccueilState {
   let workouts = history.workouts
   if let open = openWorkout(workouts, forgotten: (history.sets, now)) {
@@ -153,7 +151,7 @@ public func accueilState(
   func done(_ w: WorkoutRow, on: String, durationMs: Int, workSets: Int) -> DoneCard {
     var card = DoneCard(
       workoutId: w.id, code: w.sessionCode, name: w.sessionName.value, on: on,
-      durationMs: durationMs, workSets: workSets, effort: effortOf(w.id, in: efforts))
+      durationMs: durationMs, workSets: workSets, effort: effortOf(w))
     // Done before today only when a fixed day's session was done early: named by its weekday.
     card.mark = on == today ? .today : .weekday(Day.weekday(on))
     return card

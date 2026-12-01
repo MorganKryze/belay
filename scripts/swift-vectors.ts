@@ -140,7 +140,7 @@ import {
   type Written,
 } from "../apps/web/src/native/health";
 import { earliestPerDay, importWeighings } from "../apps/web/src/native/health-import";
-import type { WeightRow } from "../packages/shared/src/sync/schema";
+import { type WeightRow, WorkoutRowSchema } from "../packages/shared/src/sync/schema";
 import { API_VERSION, MAX_CHANGES } from "../packages/shared/src/sync/limits";
 import { clampAt, isNewer, mergeFields, mergeSlotInBatch } from "../packages/shared/src/sync/merge";
 import {
@@ -281,6 +281,7 @@ import {
   weekdayOf,
 } from "../packages/shared/src/training/schedule";
 import { STARTING_DAYS, weekOrder } from "../packages/shared/src/training/schedule-week";
+import { isEffort } from "../packages/shared/src/training/workout";
 import * as fx from "../packages/shared/src/training/schedule-fixtures";
 import {
   type LetteredTemplate,
@@ -297,6 +298,7 @@ import {
 } from "../packages/shared/src/training/stored-program";
 import {
   CLOCK_SLACK_MS,
+  EFFORT_FLOORS,
   MAX_POSITION,
   MAX_SLOTS,
   MAX_WARMUPS,
@@ -714,6 +716,13 @@ const changes: Record<string, unknown> = {
   "note: one past": workout("note", text(NOTE_MAX + 1)),
   "note: emoji at its bound": workout("note", emoji(NOTE_MAX / 2)),
   "note: emoji one past": workout("note", emoji(NOTE_MAX / 2 + 1)),
+  "effort: cleared": workout("effort", null),
+  "effort: lowest floor": workout("effort", 1),
+  "effort: highest floor": workout("effort", EFFORT_FLOORS),
+  "effort: below the floors": workout("effort", 0),
+  "effort: past the floors": workout("effort", EFFORT_FLOORS + 1),
+  "effort: not whole": workout("effort", 2.5),
+  "effort: a string": workout("effort", "3"),
   "exerciseNotes: none": workout("exerciseNotes", {}),
   "exerciseNotes: first and last slot": workout("exerciseNotes", { "0": "a", "29": "b" }),
   "exerciseNotes: slot one past": workout("exerciseNotes", { [String(MAX_SLOTS)]: "a" }),
@@ -1564,6 +1573,45 @@ function predicateCases() {
   };
 }
 
+// A session row as the server sends it, from an older server without the effort and from one
+// with it: the phone reads both and writes each back as it came.
+function workoutRows() {
+  const base = {
+    id: WORKOUT,
+    sessionCode: "A",
+    plan: [],
+    planAt: null,
+    startedAt: iso(T0 - 60_000),
+    startedAtAt: null,
+    endedAt: null,
+    endedAtAt: null,
+    note: null,
+    noteAt: null,
+    exerciseNotes: {},
+    exerciseNotesAt: null,
+    removed: false,
+    removedAt: null,
+  };
+  const rows = [
+    { name: "without the effort", row: base, effort: null, effortAt: null },
+    {
+      name: "with the effort",
+      row: { ...base, effort: 4, effortAt: AT },
+      effort: 4,
+      effortAt: AT,
+    },
+    {
+      name: "with a cleared effort",
+      row: { ...base, effort: null, effortAt: AT },
+      effort: null,
+      effortAt: AT,
+    },
+  ];
+  for (const { name, row } of rows)
+    if (!WorkoutRowSchema.safeParse(row).success) throw new Error(`not a server row: ${name}`);
+  return rows;
+}
+
 const cases = Object.entries(changes).map(([name, change]) => {
   // Recordable: valid, and not dated after the phone's today, as the phone checks it.
   const valid = isRecordable(change as Change, TODAY);
@@ -1834,6 +1882,7 @@ const vectors = {
     maxPosition: MAX_POSITION,
     maxWarmups: MAX_WARMUPS,
     noteMax: NOTE_MAX,
+    effortFloors: EFFORT_FLOORS,
     sessionNameMax: SESSION_NAME_MAX,
     programNameMax: PROGRAM_NAME_MAX,
     positionMax: POSITION_MAX,
@@ -1864,6 +1913,7 @@ const vectors = {
   ids,
   instants,
   predicates: predicateCases(),
+  workoutRows: workoutRows(),
 };
 // The session rules. Sessions and sets are written as the store keeps them, so the native core
 // reads them as rows: every row field there, a set's time of change at its own time.
@@ -5399,8 +5449,32 @@ function exportVectors() {
       ],
     },
   };
+  // A file from before the session row carried its effort: efforts as a list. One session ended with no effort of its own (dated
+  // at its end), one open (none), one whose row holds its own effort (kept).
+  const [ended, open] = full.rows.workouts;
+  const legacy: ExportFile = {
+    ...full,
+    rows: {
+      ...full.rows,
+      workouts: [
+        ended!,
+        { ...open!, removed: false, removedAt: null },
+        { ...ended!, id: id(15), effort: 3, effortAt: T(45) },
+        // The same session twice: the last row is the one read, here ended.
+        { ...open!, id: id(16), removed: false, removedAt: null },
+        { ...ended!, id: id(16) },
+      ],
+      efforts: [
+        { workoutId: ended!.id, floor: 4 },
+        { workoutId: open!.id, floor: 3 },
+        { workoutId: id(15), floor: 5 },
+        // Named in capitals: the same session.
+        { workoutId: id(16).toUpperCase(), floor: 2 },
+      ],
+    },
+  };
   const changes = Object.fromEntries(
-    Object.entries({ ...files, ahead }).map(([name, file]) => [
+    Object.entries({ ...files, ahead, legacy }).map(([name, file]) => [
       name,
       changesFromRows(file.rows, file.exportedAt),
     ]),
@@ -5493,7 +5567,7 @@ function exportVectors() {
       lang,
       name: exportFileName(new Date(`${day}T12:00:00.000Z`), lang),
     }));
-  return { files: { ...files, ahead }, names, changes, reads, now: T(50) };
+  return { files: { ...files, ahead, legacy }, names, changes, reads, now: T(50) };
 }
 
 // The file the core builds from a store holding every kind of row (ExportStoreTests): the web's
@@ -5507,6 +5581,9 @@ function checkIosExport() {
   );
   if (!read.ok || read.file.app.platform !== "ios")
     throw new Error(`${path} is no file the web reads: ${JSON.stringify(read)}`);
+  // A session's effort the iPhone settled is read with its time.
+  if (!read.file.rows.workouts.some((w) => isEffort(w.effort) && (w.effortAt ?? null) !== null))
+    throw new Error(`${path} carries no effort the web reads`);
 }
 checkIosExport();
 

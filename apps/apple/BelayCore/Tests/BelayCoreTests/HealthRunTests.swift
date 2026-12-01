@@ -303,7 +303,7 @@ private actor FakeHealth: HealthWriting {
     try finished(store, w)
     try finished(store, without, start: 40, end: 70)
     try store.giveEffort(workoutId: w, floor: 3)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await run(store, health)
     #expect(await health.related.count == 1)
@@ -329,7 +329,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 3)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await run(store, health)
 
@@ -358,7 +358,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 3)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await run(store, health)
     #expect(await health.related.count == 1)
@@ -382,7 +382,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 3)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await health.set(relating: .failed)
     await run(store, health)
@@ -482,7 +482,7 @@ private actor FakeHealth: HealthWriting {
     #expect(await health.saved.count == 1)
     #expect(await health.related.isEmpty)
 
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     await run(store, health)
     await run(store, health)
 
@@ -499,7 +499,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 4)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await run(store, health)
 
@@ -520,7 +520,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 1)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await health.set(relating: .failed)
 
@@ -539,7 +539,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 5)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await health.set(covered: true)
 
@@ -553,7 +553,7 @@ private actor FakeHealth: HealthWriting {
     let store = try storeOn()
     try finished(store, w)
     try store.giveEffort(workoutId: w, floor: 2)
-    try store.settleEffort(workoutId: w)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
     let health = FakeHealth()
     await health.set(access: HealthAccess(available: true, workouts: .allowed, effort: .denied))
 
@@ -597,7 +597,7 @@ private actor FakeHealth: HealthWriting {
     await run(store, health)
     for id in [w, other] {
       try store.giveEffort(workoutId: id, floor: 3)
-      try store.settleEffort(workoutId: id)
+      try store.settleEffort(workoutId: id, at: Fixture.time(40))
     }
     try edit(store, w, at: 46, .ended(Fixture.time(45)))
     try edit(store, other, at: 80, .removed(true))
@@ -624,7 +624,7 @@ private actor FakeHealth: HealthWriting {
     await run(store, health)
     for id in [w, other] {
       try store.giveEffort(workoutId: id, floor: 3)
-      try store.settleEffort(workoutId: id)
+      try store.settleEffort(workoutId: id, at: Fixture.time(40))
     }
     await health.during(relate: { [store] in
       try store.setHealthOn(false, now: Fixture.t0.addingTimeInterval(100 * 60))
@@ -658,6 +658,205 @@ private actor FakeHealth: HealthWriting {
     #expect(try store.healthWritten().isEmpty)
   }
 
+  // The effort in Health mirrors the session's synced effort: written, replaced, deleted,
+  // never read back.
+
+  /// The server sends the session back with `floor` written at `minutes`, as a pull from another
+  /// device would.
+  private func pulled(_ store: AccountStore, _ id: String, effort floor: Int?, at minutes: Double)
+    throws
+  {
+    var row = try #require(try store.history().workouts.first { $0.id == id })
+    row.effort = floor
+    row.effortAt = Fixture.time(minutes)
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [row]))
+  }
+
+  /// A session ended and written to Health, its effort settled at `floor` and related.
+  private func related(_ store: AccountStore, _ health: FakeHealth, floor: Int) async throws {
+    try finished(store, w)
+    try store.giveEffort(workoutId: w, floor: floor)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
+    await run(store, health)
+  }
+
+  @Test func writesTheSyncedEffortAsTwiceItsFloor() async throws {
+    let store = try storeOn()
+    let health = FakeHealth()
+    try await related(store, health, floor: 2)
+
+    let related = await health.related
+    #expect(related.map(\.score) == [4])
+    #expect(related.first?.effortSyncId == healthEffortSyncId(w))
+    #expect(try store.effort(workoutId: w)?.relatedFloor == 2)
+  }
+
+  @Test func aPulledEffortReplacesTheScoreHealthHolds() async throws {
+    let store = try storeOn()
+    let health = FakeHealth()
+    try await related(store, health, floor: 2)
+
+    try pulled(store, w, effort: 5, at: 50)
+    await run(store, health)
+
+    let related = await health.related
+    #expect(related.map(\.score) == [4, 10])
+    #expect(related.last?.effortSyncId == healthEffortSyncId(w))
+    #expect(try store.effort(workoutId: w)?.relatedFloor == 5)
+  }
+
+  @Test func aClearedEffortDeletesTheScore() async throws {
+    let store = try storeOn()
+    let health = FakeHealth()
+    try await related(store, health, floor: 3)
+
+    try pulled(store, w, effort: nil, at: 50)
+    await run(store, health)
+    await run(store, health)
+
+    #expect(await health.deleted == [healthEffortSyncId(w)])
+    #expect(await health.related.count == 1)
+    let effort = try store.effort(workoutId: w)
+    #expect(effort?.relatedFloor == nil && effort?.relatedAt == nil)
+  }
+
+  @Test func aSessionThisPhoneNeverWroteGetsNoScore() async throws {
+    // Health went on after the session: its workout is not this phone's to write.
+    let store = try storeOn(at: 60)
+    try finished(store, w)
+    try pulled(store, w, effort: 4, at: 50)
+    let health = FakeHealth()
+
+    await run(store, health)
+
+    #expect(await health.saved.isEmpty)
+    #expect(await health.related.isEmpty)
+    #expect(await health.deleted.isEmpty)
+  }
+
+  @Test func deniedEffortAccessChangesNothingInTheStoreOrTheQueue() async throws {
+    let store = try storeOn()
+    let health = FakeHealth()
+    try await related(store, health, floor: 2)
+    try pulled(store, w, effort: 4, at: 50)
+    let before = (
+      try store.history().workouts, try store.efforts(), try Fixture.changes(store)
+    )
+    await health.set(access: HealthAccess(available: true, workouts: .allowed, effort: .denied))
+
+    await run(store, health)
+
+    #expect(await health.related.count == 1)
+    #expect(try store.history().workouts == before.0)
+    #expect(try store.efforts() == before.1)
+    #expect(try Fixture.changes(store) == before.2)
+  }
+
+  @Test func oneMoreRunWritesNothing() async throws {
+    let store = try storeOn()
+    let health = FakeHealth()
+    try await related(store, health, floor: 2)
+    try pulled(store, w, effort: 3, at: 50)
+    await run(store, health)
+    let calls = (await health.related.count, await health.deleted.count, await health.saved.count)
+
+    await run(store, health)
+
+    #expect(await health.related.count == calls.0)
+    #expect(await health.deleted.count == calls.1)
+    #expect(await health.saved.count == calls.2)
+  }
+
+
+  private func effortChanges(_ store: AccountStore) throws -> [(floor: Int?, at: String)] {
+    try Fixture.changes(store).compactMap {
+      if case .workout(let c) = $0, case .effort(let floor) = c.edit { (floor, c.at) } else { nil }
+    }
+  }
+
+  @Test func aPulledEffortOnASessionThisPhoneNeverSummarisedSurvivesTheNextLaunch() async throws {
+    let store = try storeOn()
+    let health = FakeHealth()
+    try finished(store, w)
+    try pulled(store, w, effort: 4, at: 50)
+    await run(store, health)
+    #expect(await health.related.map(\.score) == [8])
+
+    try store.settleEndedEfforts(except: nil, at: Fixture.time(70))
+    await run(store, health)
+
+    #expect(try store.history().workouts.first { $0.id == w }?.effort == 4)
+    #expect(try effortChanges(store).isEmpty)
+    #expect(await health.deleted.isEmpty)
+    #expect(await health.related.count == 1)
+  }
+
+  @Test func aSettledFloorWhoseSessionEndsAgainLaterIsQueuedOnceDatedAtThatEnd() throws {
+    let store = try AccountStore.inMemory(userId: userId)
+    try finished(store, w)
+    try store.giveEffort(workoutId: w, floor: 3)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
+    // The queue went out; the account sends the session back from before its effort, ended
+    // again later.
+    try store.writer.write { try $0.execute(sql: "DELETE FROM outbox") }
+    var row = try #require(try store.history().workouts.first { $0.id == w })
+    row.effort = nil
+    row.effortAt = nil
+    row.endedAt = Fixture.time(60)
+    row.endedAtAt = Fixture.time(60)
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [row]))
+    #expect(try store.history().workouts.first { $0.id == w }?.effort == nil)
+
+    try store.settleEndedEfforts(except: nil, at: Fixture.time(70))
+    try store.settleEndedEfforts(except: nil, at: Fixture.time(80))
+
+    let queued = try effortChanges(store)
+    #expect(queued.count == 1)
+    #expect(queued.first?.floor == 3 && queued.first?.at == Fixture.time(60))
+    #expect(try store.history().workouts.first { $0.id == w }?.effort == 3)
+  }
+
+  @Test func aFloorQueuedAgainAndRefusedIsNotQueuedAtTheNextLaunches() throws {
+    let store = try AccountStore.inMemory(userId: userId)
+    try finished(store, w)
+    try store.giveEffort(workoutId: w, floor: 3)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
+    try store.writer.write { try $0.execute(sql: "DELETE FROM outbox") }
+    var row = try #require(try store.history().workouts.first { $0.id == w })
+    row.effort = nil
+    row.effortAt = nil
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [row]))
+    try store.settleEndedEfforts(except: nil, at: Fixture.time(70))
+    #expect(try effortChanges(store).count == 1)
+    // The account refuses it: the change is gone and the session reverts to no effort.
+    try store.writer.write { try $0.execute(sql: "DELETE FROM outbox") }
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [row]))
+    #expect(try store.history().workouts.first { $0.id == w }?.effort == nil)
+
+    for minutes in [80.0, 90, 100] {
+      try store.settleEndedEfforts(except: nil, at: Fixture.time(minutes))
+    }
+    #expect(try effortChanges(store).isEmpty, "a refused change stays reverted")
+  }
+
+  @Test func aScoreRelatedBeforeItsFloorWasKeptIsNeitherWrittenAgainNorLeftBehind() async throws {
+    let store = try storeOn()
+    let health = FakeHealth()
+    try await related(store, health, floor: 2)
+    // A store from before the related floor was kept: the entry holds no such key.
+    try await store.writer.write { db in
+      guard var effort = try AccountStore.effort(db, workoutId: w) else { return }
+      effort.relatedFloor = nil
+      try db.execute(
+        sql: "UPDATE efforts SET row = ? WHERE workoutId = ?", arguments: [Rows.encode(effort), w])
+    }
+    await run(store, health)
+    #expect(await health.related.count == 1)
+
+    try pulled(store, w, effort: 5, at: 50)
+    await run(store, health)
+    #expect(await health.related.map(\.score) == [4, 10])
+  }
   @Test func v3OpensOnAFileTheV2SchemaMade() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }

@@ -202,7 +202,12 @@ describe("importing the changes a file rebuilds", () => {
     const changes = await fileOf(from);
     await importChanges(into, changes);
     const [rows, queued] = [await readExportRows(into), (await readOutbox(into)).length];
-    expect(await importChanges(into, changes)).toEqual({ written: 0, refused: 0, entries: 0 });
+    expect(await importChanges(into, changes)).toEqual({
+      written: 0,
+      refused: 0,
+      entries: 0,
+      efforts: 0,
+    });
     expect(await readExportRows(into)).toEqual(rows);
     expect(await readOutbox(into)).toHaveLength(queued);
   });
@@ -281,7 +286,7 @@ describe("importing the changes a file rebuilds", () => {
       { kind: "weight", date: "2026-11-21", weightKg: 80, at: T(59) },
       refused,
     ]);
-    expect(counts).toEqual({ written: 1, refused: 1, entries: 1 });
+    expect(counts).toEqual({ written: 1, refused: 1, entries: 1, efforts: 0 });
     const rows = await readExportRows(into);
     expect(rows.weights.map((w) => w.weightKg)).toEqual([80]);
     expect(rows.programSlots).toEqual([]);

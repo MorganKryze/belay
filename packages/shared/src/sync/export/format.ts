@@ -47,8 +47,8 @@ export const ExportRowsSchema = z.object({
   activeProgram: z.nullable(ActiveProgramRowSchema),
   target: z.nullable(TargetRowSchema),
   profile: z.nullable(ProfileRowSchema),
-  // The effort felt per session, as files from before the row's own effort wrote it: read only,
-  // never written again.
+  // The effort felt per session, as files from before the row's own effort wrote it: read only:
+  // this app writes the effort in the session's row, and reads this list at the session's end.
   efforts: z.optional(z.array(z.object({ workoutId: z.uuid(), floor: z.nullable(z.number()) }))),
 });
 

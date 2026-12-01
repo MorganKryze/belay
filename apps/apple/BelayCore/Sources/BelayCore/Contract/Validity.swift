@@ -239,6 +239,7 @@ private func isValid(_ edit: WorkoutChange.Edit, at: String) -> Bool {
   case .startedAt(let time): return isTime(time, of: at)
   case .ended(let time): return time.map { isTime($0, of: at) } ?? true
   case .note(let note): return note.map { isNote($0) && !isBlank($0) } ?? true
+  case .effort(let floor): return floor.map(SessionEffort.floors.contains) ?? true
   case .exerciseNotes(let notes): return isExerciseNotes(notes)
   case .removed: return true
   }

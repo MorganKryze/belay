@@ -39,9 +39,7 @@ extension AccountStore {
       db, sql: "SELECT row FROM sets WHERE json_extract(CAST(row AS TEXT), '$.workoutId') = ? ORDER BY id",
       arguments: [workoutId]
     ).map { try Rows.decode(SetRow.self, $0) }
-    let effort = try Self.effort(db, workoutId: workoutId)
-    return BelayCore.pastSession(
-      History(workouts: [workout], sets: sets), workoutId: workoutId, efforts: effort.map { [$0] } ?? [])
+    return BelayCore.pastSession(History(workouts: [workout], sets: sets), workoutId: workoutId)
   }
 
   /// The programs as the screens read them: what this device holds, over the starting rows.
@@ -130,7 +128,8 @@ extension AccountStore {
       activeProgram: try Rows.single(ActiveProgramRow.self, db, "activeProgram"),
       target: try Rows.single(TargetRow.self, db, "target"),
       profile: try Rows.single(ProfileRow.self, db, "profile"),
-      efforts: try efforts(db).map { ExportFile.Effort(workoutId: $0.workoutId, floor: $0.floor) })
+      // The effort is written in its session's row: no efforts list in a file of this app's.
+      efforts: nil)
   }
 
   static func queued(_ db: Database) throws -> Int {

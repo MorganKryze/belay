@@ -103,13 +103,12 @@ func within(_ limit: Duration, _ condition: () -> Bool) async throws -> Bool {
     let (kept, fresh) = (kept, fresh)
     let (screens, watch) = follow(store) { db in
       let history = try AccountStore.history(db)
-      let efforts = try AccountStore.efforts(db)
       return Screens(
         accueil: accueilState(
           history: history, programs: try AccountStore.programs(db),
-          activities: try AccountStore.activities(db), efforts: efforts, now: Self.now,
+          activities: try AccountStore.activities(db), now: Self.now,
           timeZone: Self.utc),
-        weeks: historyWeeks(history, efforts: efforts, now: Self.now, timeZone: Self.utc),
+        weeks: historyWeeks(history, now: Self.now, timeZone: Self.utc),
         kept: try AccountStore.pastSession(db, workoutId: kept),
         fresh: try AccountStore.pastSession(db, workoutId: fresh))
     }

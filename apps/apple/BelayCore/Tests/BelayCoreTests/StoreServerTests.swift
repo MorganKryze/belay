@@ -20,6 +20,10 @@ import Testing
     .workout(WorkoutChange(id: w, at: Fixture.time(minutes), edit: .note(text)))
   }
 
+  private func effort(_ floor: Int?, at minutes: Double) -> Change {
+    .workout(WorkoutChange(id: w, at: Fixture.time(minutes), edit: .effort(floor)))
+  }
+
   private func row() throws -> WorkoutRow? {
     try store.history().workouts.first { $0.id == w }
   }
@@ -257,6 +261,59 @@ import Testing
 
     try store.applyServer(sent: [], response: Fixture.response(workouts: [theirs]))
     #expect(try row()?.note == "theirs")
+  }
+
+  @Test func aQueuedEffortOlderThanAReceivedRowIsNot() throws {
+    try store.recordChanges([effort(2, at: 1)], active: .keep)
+    var theirs = Fixture.workoutRow(w)
+    (theirs.effort, theirs.effortAt) = (5, Fixture.time(2))
+
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [theirs]))
+    let session = try #require(try row())
+    #expect(session.effort == 5 && session.effortAt == Fixture.time(2))
+  }
+
+  @Test func anOlderImportedEffortNeverReplacesALaterLocalOne() throws {
+    try store.recordChanges([effort(4, at: 3)], active: .keep)
+
+    _ = try store.importChanges([effort(2, at: 1)])
+    let session = try #require(try row())
+    #expect(session.effort == 4 && session.effortAt == Fixture.time(3))
+  }
+
+  @Test func keepsAPulledEffortWithItsTime() throws {
+    var theirs = Fixture.workoutRow(w)
+    (theirs.effort, theirs.effortAt) = (4, Fixture.time(3))
+
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [theirs]))
+    let session = try #require(try row())
+    #expect(session.effort == 4 && session.effortAt == Fixture.time(3))
+  }
+
+  @Test func aStaleRowNeverReplacesALaterLocalEffort() throws {
+    try store.recordChanges([effort(2, at: 2)], active: .keep)
+    var theirs = Fixture.workoutRow(w)
+    (theirs.effort, theirs.effortAt) = (5, Fixture.time(1))
+
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [theirs]))
+    let session = try #require(try row())
+    #expect(session.effort == 2 && session.effortAt == Fixture.time(2))
+  }
+
+  @Test func aRefusedEffortRevertsOnlyWithoutALaterEdit() throws {
+    try store.recordChanges([effort(3, at: 1)], active: .keep)
+    try store.applyServer(
+      sent: try store.outbox(limit: nil),
+      response: Fixture.response(rejected: [Rejected(index: 1, reason: "refused")]))
+    var session = try #require(try row())
+    #expect(session.effort == nil && session.effortAt == nil)
+
+    try store.recordChanges([effort(3, at: 2), effort(4, at: 3)], active: .keep)
+    try store.applyServer(
+      sent: try store.outbox(limit: nil),
+      response: Fixture.response(rejected: [Rejected(index: 0, reason: "refused")]))
+    session = try #require(try row())
+    #expect(session.effort == 4 && session.effortAt == Fixture.time(3))
   }
 
   /// A weigh-in queued while the request was out stays over an older one from the server, and

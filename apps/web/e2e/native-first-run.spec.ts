@@ -1,3 +1,4 @@
+import { API_VERSION } from "@belay/shared/sync/limits";
 import { expect, type Page, type Request, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { asIPhone, INSTANCE, routeInstance } from "./native";
@@ -14,7 +15,7 @@ async function instance(page: Page, probe: "belay" | "html" | "down" = "belay") 
         ? "abort"
         : probe === "html"
           ? { contentType: "text/html", body: "<!doctype html>" }
-          : { json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1 } },
+          : { json: { app: "belay", api: API_VERSION, origin: INSTANCE, consentVersion: 1 } },
     "/api/me": { status: 401 },
   });
 }

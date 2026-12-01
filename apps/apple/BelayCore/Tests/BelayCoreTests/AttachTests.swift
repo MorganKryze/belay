@@ -23,15 +23,18 @@ final class AttachInstance: HTTPClient, Sendable {
   private let script: @Sendable (_ sync: Int, _ changes: Int) -> Int?
   private let refusedKind: String?
   private let onSync: @Sendable (Int) -> Void
+  /// The contract version `/api/instance` answers; nil answers nothing a Belay instance would.
+  private let api: Int?
 
   init(
-    refusing refusedKind: String? = nil, onSync: @escaping @Sendable (Int) -> Void = { _ in },
+    api: Int? = nil, refusing refusedKind: String? = nil, onSync: @escaping @Sendable (Int) -> Void = { _ in },
     script: @escaping @Sendable (Int, Int) -> Int? = { _, _ in nil }
   ) throws {
     server = try AccountStore.inMemory(userId: "server")
     self.refusedKind = refusedKind
     self.onSync = onSync
     self.script = script
+    self.api = api
   }
 
   /// Every sync answers `hasMore` while set: a server that never reaches the end.
@@ -58,6 +61,8 @@ final class AttachInstance: HTTPClient, Sendable {
     case "/api/me": return answer(200, #"{"id":"u1","displayName":"Ada"}"#, request)
     case "/api/consent", "/auth/logout": return answer(204, "", request)
     case "/api/sync": break
+    case "/api/instance" where api != nil:
+      return answer(200, #"{"app":"belay","api":\#(api!),"origin":"https://belay.example"}"#, request)
     default: return answer(404, "", request)
     }
     onSync(index)
@@ -451,6 +456,20 @@ actor Sante: HealthWriting {
     #expect(try rows(local).sets.count == 2)
   }
 
+  @Test func aResumeSendsNothingToAnInstanceAnsweringOneAndKeepsTheMark() async throws {
+    try session()
+    let stopped = try AttachInstance(script: { _, changes in changes > 0 ? 0 : nil })
+    _ = await attach(stopped).openPreview(userId: "u1")
+    #expect(await attach(stopped).run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.offline))
+
+    let behind = try AttachInstance(api: 1)
+    #expect(await attach(behind).resume(localId: "local", finish: finish) == nil)
+    #expect(behind.syncs.isEmpty)
+    #expect(marks.read()?.state == .offline)
+    #expect(localExists)
+    #expect(token.value.withLock { $0 } != nil)
+  }
+
   @Test func anOfflineStopKeepsTheMarkForTheResume() async throws {
     try session()
     let instance = try AttachInstance(script: { _, changes in changes > 0 ? 0 : nil })
@@ -712,7 +731,8 @@ actor Sante: HealthWriting {
       await attach.cancel(userId: "u1")
       reached.formUnion(instance.seen.map(\.path))
     }
-    #expect(reached == ["/api/sync", "/auth/logout"])
+    // The resume asks the version first, without the token.
+    #expect(reached == ["/api/instance", "/api/sync", "/auth/logout"])
   }
 
   // Two steps at once.
@@ -870,7 +890,7 @@ extension AttachTests {
     let bare = try session(at: 3000)
     let both = try session(at: 6000)
     try local.giveEffort(workoutId: settled, floor: 3)
-    try local.settleEffort(workoutId: settled)
+    try local.settleEffort(workoutId: settled, at: Fixture.time(40))
     try local.giveEffort(workoutId: bare, floor: nil)
     try local.giveEffort(workoutId: both, floor: 1)
     let attach = try await sent(try AttachInstance())
@@ -882,6 +902,50 @@ extension AttachTests {
     #expect(try account().effort(workoutId: settled) == SessionEffort(workoutId: settled, floor: 3, settled: true, relatedAt: nil))
     #expect(try account().effort(workoutId: bare)?.floor == nil)
     #expect(try account().effort(workoutId: both)?.floor == 5)
+  }
+
+  @Test func theAccountHoldsTheLocalEffortsOnce() async throws {
+    let w = try session()
+    try local.giveEffort(workoutId: w, floor: 3)
+    try local.settleEffort(workoutId: w, at: Fixture.time(40))
+    let instance = try AttachInstance()
+    let attach = try await sent(instance)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+
+    let row = try #require(try rows(account()).workouts.first { $0.id == w })
+    #expect(row.effort == 3 && row.effortAt == Fixture.time(40))
+    #expect(try rows(instance.server).workouts.first { $0.id == w }?.effort == 3)
+    #expect(try account().outbox(limit: nil).isEmpty)
+  }
+
+  @Test func theEffortsTableMovesOnlyThisPhonesBookkeeping() async throws {
+    let w = try session()
+    try local.giveEffort(workoutId: w, floor: 3)
+    try local.settleEffort(workoutId: w, at: Fixture.time(40))
+    try local.markEffortRelated(workoutId: w, floor: 3, at: Fixture.time(45))
+    let instance = try AttachInstance()
+    let attach = try await sent(instance)
+    #expect(await attach.run(localId: "local", userId: "u1", consent: consent, finish: finish) == .done)
+
+    #expect(
+      try account().effort(workoutId: w)
+        == SessionEffort(workoutId: w, floor: 3, settled: true, relatedAt: Fixture.time(45), relatedFloor: 3))
+    // Settling again on the account finds the effort already its own: nothing queued twice.
+    try account().settleEndedEfforts(except: nil, at: Fixture.time(90))
+    #expect(try account().outbox(limit: nil).isEmpty)
+  }
+
+  @Test func anEffortOnlyTheAccountHoldsIsNoOverlap() async throws {
+    let w = try session()
+    let instance = try AttachInstance()
+    _ = try instance.server.importChanges(
+      try changesFromRows(try rows(local), exportedAt: Fixture.time(60))
+        + [.workout(WorkoutChange(id: w, at: Fixture.time(50), edit: .effort(4)))])
+    let attach = try await sent(instance)
+    #expect(try rows(account()).workouts.first { $0.id == w }?.effort == 4)
+
+    let plan = try attach.plan(local: local, userId: "u1")
+    #expect(!plan.overlap.contains { $0.field == "effort" })
   }
 
   @Test func aCopyCutBeforeTheEraseRepeatsAndTheAccountStoreStays() async throws {
