@@ -562,7 +562,7 @@
   },
   "history": {
     "effort": "Effort",
-    "effortFloors": ["Easy", "Moderate", "Steady", "Hard", "Maximal"],
+    "effortFloors": ["Easy", "Moderate", "Steady", "Hard", "All out"],
     "signedOut": "Your sessions are kept with an account. The program and the exercises need none.",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",

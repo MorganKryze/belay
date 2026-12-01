@@ -385,7 +385,7 @@ describe("the History segment", () => {
     const rows = within(list).getAllByRole("link");
     expect(rows.map((a) => a.textContent?.replace(/\s+/g, " "))).toEqual([
       "Tue, Oct 6 · 1 h 10 Session C · Glutes + light pull",
-      "Mon, Oct 5 · 58 min Session B · Legs Maximal",
+      "Mon, Oct 5 · 58 min Session B · Legs All out",
       "Fri, Oct 2 · 1 h 04 Session A · Push",
     ]);
   });
