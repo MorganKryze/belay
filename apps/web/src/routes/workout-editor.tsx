@@ -148,7 +148,10 @@ function Editor({
     );
   const add = (slotIndex: number) => {
     const row = addRow(rows, slotIndex, plan[slotIndex]!, history, newId(), kgText);
-    if (row) setRows((rs) => [...rs, row]);
+    if (row) {
+      setError(undefined);
+      setRows((rs) => [...rs, row]);
+    }
   };
   const pick = (exercise: Exercise) => {
     if (leaving) return;
@@ -171,6 +174,11 @@ function Editor({
       unit,
     });
     if (!written) return;
+    // A session logged afterwards holds a set at least: an empty one is no session.
+    if (!workout && !rows.some((r) => !r.removed)) {
+      setError(t("editor.noSet"));
+      return;
+    }
     try {
       if (written.length > 0) await record(written);
       await navigate({ to: "/workouts/$workoutId", params: { workoutId: id }, replace: true });

@@ -762,6 +762,7 @@
     "date": "Date de la séance",
     "note": "Corriger ne change que ce que tu modifies ; les records se recalculent.",
     "save": "Enregistrer",
+    "noSet": "Ajoute au moins une série",
     "incomplete": "Complète ou retire les séries incomplètes.",
     "rir": "RIR de la série {{n}}",
     "removeSet": "Supprimer la série {{n}}",

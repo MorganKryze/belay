@@ -762,6 +762,7 @@
     "date": "Date of the session",
     "note": "Correcting changes only what you edit; the records are worked out again.",
     "save": "Save",
+    "noSet": "Add at least one set",
     "incomplete": "Fill in or remove the sets left incomplete.",
     "rir": "RIR of set {{n}}",
     "removeSet": "Delete set {{n}}",
