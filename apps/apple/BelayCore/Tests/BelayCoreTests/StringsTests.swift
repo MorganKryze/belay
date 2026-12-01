@@ -339,6 +339,19 @@ private func literal(_ code: [Character], from start: Int) -> ([LiteralPart], In
     }
   }
 
+  /// What the app writes to a file is « your data », never a format: no text in any catalog, in
+  /// French or in English, names JSON, CSV or a `.json` file.
+  @Test func noStringNamesAFileFormat() throws {
+    let format = try Regex(#"(?i)\b(json|csv)\b|\.json"#)
+    for url in try catalogs() {
+      for entry in try entries(of: url) {
+        for text in [entry.key] + entry.french.values + (entry.english?.values ?? []) {
+          #expect(text.firstMatch(of: format) == nil, "\(url.lastPathComponent): \(text)")
+        }
+      }
+    }
+  }
+
   /// A plural in one language is a plural in the other, each with its `one` and `other` forms,
   /// whether the whole text is plural or only a part written through `substitutions`.
   @Test func pluralsHaveEveryForm() throws {

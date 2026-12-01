@@ -63,7 +63,7 @@ struct DataSection: View {
 }
 
 /// « Exporter »: how fresh this phone's copy is, with « Synchroniser d’abord » while it may miss
-/// what the server holds (A19), the one file, then the share sheet. The file is built from the
+/// what the server holds, the one file, then the share sheet. The file is built from the
 /// store, offline; it counts as exported only once the share sheet says it went somewhere.
 struct ExportView: View {
     let account: AccountModel

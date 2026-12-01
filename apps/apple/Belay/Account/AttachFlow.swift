@@ -111,7 +111,7 @@ final class AttachFlow {
             guard let store = account.store else { return stop(.nothingSent) }
             plan = try attach.plan(local: store, userId: me.id)
         } catch {
-            Self.log.error("attach preview not counted: \(String(describing: error), privacy: .public)")
+            Self.log.error("attach preview not counted: \(AccountStore.logLabel(error), privacy: .public)")
             return stop(.nothingSent)
         }
         // Nothing would reach the account: no preview to read, the account opens. The counts
