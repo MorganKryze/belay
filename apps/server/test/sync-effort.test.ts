@@ -80,6 +80,20 @@ describe("a session's effort", () => {
     expect(rows[v]).toMatchObject({ effort: null, effortAt: null });
   });
 
+  it("refuses another account's effort and its clearing as unknown, the row unchanged", async () => {
+    const a = await signIn("effort-owner");
+    const b = await signIn("effort-stranger");
+    const w = newId();
+    await a.sync("0", [start(w), effort(w, 3, LATER)]);
+    const res = await b.sync("0", [effort(w, 5, LATEST), effort(w, null, LATEST)]);
+    expect(res.rejected).toEqual([
+      { index: 0, reason: "unknown" },
+      { index: 1, reason: "unknown" },
+    ]);
+    const [row] = await owner.select().from(workouts).where(eq(workouts.id, w));
+    expect(row).toMatchObject({ effort: 3, effortAt: new Date(LATER) });
+  });
+
   it.each([0, 6, 2.5, "3"])("refuses a floor of %s with 400 and writes nothing", async (value) => {
     const { post, sync } = await signIn(`effort-bad-${String(value)}`);
     const w = newId();
