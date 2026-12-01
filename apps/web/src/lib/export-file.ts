@@ -18,7 +18,8 @@ import {
 } from "@belay/shared/sync/export/format";
 import type { Change } from "@belay/shared/sync/schema";
 import type { AccountDb } from "@/sync/db";
-import { importChanges, readExportRows, readExportState } from "@/sync/db-export";
+import type { TFunction } from "i18next";
+import { type Imported, importChanges, readExportRows, readExportState } from "@/sync/db-export";
 
 // How the file left this device: saved, or the save picker closed with nothing written.
 export type Saved = "saved" | "cancelled";
@@ -103,6 +104,8 @@ export type Preview =
       otherAccount: boolean;
       // The sessions the import would give a floor to, as the dry run writes them.
       efforts: number;
+      // Every change the import would queue, a cleared effort included.
+      written: number;
       // Changes the merge would refuse, left out of the import.
       refused: number;
       // The entries the import would write, as the queue counts them: 0, nothing new.
@@ -140,7 +143,7 @@ export async function previewImport(
   if (!read.ok) return read;
   const { rows, source, exportedAt } = read.file;
   const changes = changesFromRows(rows, exportedAt);
-  const { refused, entries, efforts } = await importChanges(db, changes, { dry: true });
+  const { refused, entries, efforts, written } = await importChanges(db, changes, { dry: true });
   const current = await readExportRows(db);
   return {
     ok: true,
@@ -153,6 +156,7 @@ export async function previewImport(
       source.origin === here.origin &&
       source.account !== here.account,
     efforts,
+    written,
     refused,
     entries,
     changes,
@@ -161,6 +165,19 @@ export async function previewImport(
 
 // The changes the preview showed, written as they are: no day is checked again against this
 // device's date. The entries written come back, counted as the queue counts them.
-export async function applyImport(db: AccountDb, changes: readonly Change[]): Promise<number> {
-  return (await importChanges(db, changes)).entries;
+export async function applyImport(db: AccountDb, changes: readonly Change[]): Promise<Imported> {
+  return importChanges(db, changes);
+}
+
+// What an import says it did: its entries, then its efforts; « 0 entry » when it did neither.
+export function importedSentence(
+  t: TFunction,
+  { entries, efforts }: Pick<Imported, "entries" | "efforts">,
+): string {
+  return [
+    entries > 0 || efforts === 0 ? t("settings.data.imported", { count: entries }) : "",
+    efforts > 0 ? t("settings.data.importedEfforts", { count: efforts }) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

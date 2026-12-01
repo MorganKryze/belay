@@ -261,6 +261,7 @@ test("a file holding only efforts is importable, and says the efforts, not an en
   await expect(page.getByText(/même hors ligne/)).toBeVisible();
   await choose(page, text);
   const sheet = page.getByRole("dialog", { name: "Importer ces données ?" });
+  await expect(sheet.getByText("L’effort de 1 séance arrive avec ce fichier.")).toBeVisible();
   await expect(sheet.getByText(/^Rien de nouveau/)).toHaveCount(0);
   await sheet.getByRole("button", { name: "Importer", exact: true }).click();
   await expect(page.getByText("1 effort importé.")).toBeFocused();

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { consentOrigin } from "@/lib/consent";
 import {
   applyImport,
+  importedSentence,
   buildExport,
   type Preview,
   previewImport,
@@ -211,18 +212,10 @@ export function DataGroup({ account }: { account: OpenAccount }) {
   async function importData(preview: Ok) {
     setBusy("import");
     try {
-      const entries = await applyImport(account.db, preview.changes);
+      const done = await applyImport(account.db, preview.changes);
       await queryClient.invalidateQueries({ queryKey: ["local", userId] });
       account.engine.schedule();
-      const efforts = preview.efforts;
-      say(
-        [
-          entries > 0 ? t("settings.data.imported", { count: entries }) : "",
-          efforts > 0 ? t("settings.data.importedEfforts", { count: efforts }) : "",
-        ]
-          .filter(Boolean)
-          .join(" "),
-      );
+      say(importedSentence(t, done));
       focusStatus.current = true;
     } catch {
       say(t("settings.data.importFailed"), true);
@@ -364,10 +357,9 @@ function ImportPreview({
     DAYS.has(k) ? t("settings.data.days", { count }) : String(count);
   // Another account's file imports: once that account is deleted its ids are free; while it
   // lives, the server refuses each change it still holds and Réglages lists them.
-  const importable = preview.entries > 0 || preview.efforts > 0;
+  const importable = preview.written > 0;
   // Nothing new only when the file brings something and this device has all of it.
-  const nothingNew =
-    preview.entries === 0 && preview.efforts === 0 && preview.refused === 0 && kinds.length > 0;
+  const nothingNew = preview.written === 0 && preview.refused === 0 && kinds.length > 0;
   return (
     <>
       <p className={`${note} text-muted-foreground`}>
