@@ -7,7 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answer } from "@/test/answer";
 import { type AccountDb, applyServer, openAccountDb, readOutbox, recordChanges } from "@/sync/db";
 import { readExportRows } from "@/sync/db-export";
-import { applyImport, buildExport, previewImport, saveExport } from "./export-file";
+import i18n from "../i18n";
+import "../i18n/lazy";
+import {
+  applyImport,
+  buildExport,
+  importedSentence,
+  previewImport,
+  saveExport,
+} from "./export-file";
 
 const saveDocument = vi.fn();
 vi.mock("@/native/plugin", () => ({ BelayNative: { saveDocument } }));
@@ -134,7 +142,7 @@ describe("previewing an import", () => {
     const first = await previewImport(db, text, here);
     expect(first).toMatchObject({ ok: true, entries: 2 });
     if (!first.ok) return;
-    expect(await applyImport(db, first.changes)).toBe(2);
+    expect(await applyImport(db, first.changes)).toMatchObject({ entries: 2 });
     expect(await previewImport(db, text, here)).toMatchObject({ ok: true, entries: 0 });
   });
 
@@ -236,6 +244,32 @@ describe("previewing an import", () => {
     expect(rows.programSlots[0]).toMatchObject({ sets: 4, measure: null });
   });
 
+  it("a file whose only new value clears an effort is written, and the clear lands", async () => {
+    const session: Change[] = [
+      {
+        kind: "workout",
+        id: WORKOUT_1,
+        field: "start",
+        sessionCode: "A",
+        plan: [...sessionByCode("A", starterProgram)!.slots],
+        startedAt: T(2),
+        at: T(2),
+      },
+      { kind: "workout", id: WORKOUT_1, field: "ended", value: T(10), at: T(10) },
+      { kind: "workout", id: WORKOUT_1, field: "effort", value: 3, at: T(11) },
+    ];
+    await recordChanges(db, session);
+    await recordChanges(other, session);
+    await recordChanges(other, [
+      { kind: "workout", id: WORKOUT_1, field: "effort", value: null, at: T(12) },
+    ]);
+    const preview = await previewImport(db, (await exportOf(other)).text, here);
+    expect(preview).toMatchObject({ ok: true, written: 1, entries: 0, efforts: 0 });
+    if (!preview.ok) return;
+    await applyImport(db, preview.changes);
+    expect((await readExportRows(db)).workouts[0]).toMatchObject({ effort: null });
+  });
+
   it("imports a day the preview showed, whatever this device's date", async () => {
     // Written where the day had already begun: tomorrow for this device.
     const ahead: Change = { kind: "weight", date: "2026-11-27", weightKg: 79, at: T(5) };
@@ -243,7 +277,7 @@ describe("previewing an import", () => {
     const preview = await previewImport(db, (await exportOf(other)).text, here);
     expect(preview).toMatchObject({ ok: true, counts: { weighIns: 1 } });
     if (!preview.ok) return;
-    expect(await applyImport(db, preview.changes)).toBe(1);
+    expect(await applyImport(db, preview.changes)).toMatchObject({ entries: 1 });
     expect((await readExportRows(db)).weights.map((w) => w.date)).toEqual(["2026-11-27"]);
   });
 });
@@ -275,5 +309,28 @@ describe("saving the file on Android", () => {
     expect(await saveExport(file, false)).toBe("saved");
     expect(click).toHaveBeenCalledOnce();
     expect(saveDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe("the imported sentence", () => {
+  const sentence = async (lang: "en" | "fr", done: { entries: number; efforts: number }) => {
+    await i18n.changeLanguage(lang);
+    return importedSentence(i18n.t.bind(i18n), done);
+  };
+  afterEach(() => i18n.changeLanguage("en"));
+
+  it.each([
+    [{ entries: 0, efforts: 1 }, "1 effort importé.", "1 effort imported."],
+    [{ entries: 0, efforts: 2 }, "2 efforts importés.", "2 efforts imported."],
+    [{ entries: 1, efforts: 0 }, "1 saisie importée.", "1 entry imported."],
+    [
+      { entries: 2, efforts: 1 },
+      "2 saisies importées. 1 effort importé.",
+      "2 entries imported. 1 effort imported.",
+    ],
+    [{ entries: 0, efforts: 0 }, "0 saisie importée.", "0 entries imported."],
+  ])("reads right for %j", async (done, french, english) => {
+    expect(await sentence("fr", done)).toBe(french);
+    expect(await sentence("en", done)).toBe(english);
   });
 });

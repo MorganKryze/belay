@@ -219,6 +219,60 @@ test("an effort the account holds leaves in the file and comes back once", async
   expect(efforts()).toHaveLength(1);
 });
 
+test("a file holding only efforts is importable, and says the efforts, not an entry", async ({
+  page,
+  browser,
+}) => {
+  const W = "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d91";
+  const plan = [...sessionByCode("A", starterProgram)!.slots];
+  const held: Change[] = [
+    {
+      kind: "workout",
+      id: W,
+      field: "start",
+      sessionCode: "A",
+      plan,
+      startedAt: "2026-11-24T17:00:00.000Z",
+      at: "2026-11-24T17:00:00.000Z",
+    },
+    {
+      kind: "workout",
+      id: W,
+      field: "ended",
+      value: "2026-11-24T18:00:00.000Z",
+      at: "2026-11-24T18:00:00.000Z",
+    },
+  ];
+  const withEffort: Change = {
+    kind: "workout",
+    id: W,
+    field: "effort",
+    value: 4,
+    at: "2026-11-24T18:05:00.000Z",
+  };
+  const context = await browser.newContext({ locale: "fr-FR", timezoneId: "Europe/Paris" });
+  const other = await context.newPage();
+  await openSettings(other, { changes: [...held, withEffort] });
+  await expect(other.getByText(/même hors ligne/)).toBeVisible();
+  const { text } = await exportText(other);
+  await context.close();
+
+  await openSettings(page, { changes: held });
+  await expect(page.getByText(/même hors ligne/)).toBeVisible();
+  await choose(page, text);
+  const sheet = page.getByRole("dialog", { name: "Importer ces données ?" });
+  await expect(sheet.getByText("L’effort de 1 séance arrive avec ce fichier.")).toBeVisible();
+  await expect(sheet.getByText(/^Rien de nouveau/)).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Importer", exact: true }).click();
+  await expect(page.getByText("1 effort importé.")).toBeFocused();
+  await expect(page.getByText(/saisie/)).toHaveCount(0);
+
+  await choose(page, text);
+  await expect(
+    page.getByText("Rien de nouveau\u202f: cet appareil a déjà tout ce fichier."),
+  ).toBeVisible();
+});
+
 // The file of an account deleted since: its ids are free again on the instance.
 async function otherAccountsFile(browser: Browser): Promise<string> {
   const file = JSON.parse(await adasFile(browser)) as { source: { account: string } };

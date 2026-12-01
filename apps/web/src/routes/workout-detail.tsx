@@ -17,6 +17,7 @@ import {
   RowButton,
   sectionLabel,
 } from "@/components/grouped-list";
+import { EffortMark } from "@/components/effort-mark";
 import { BackLink, PageHeader } from "@/components/page-header";
 import { cardSurface } from "@/components/surfaces";
 import { readSessionVolume } from "@/lib/display-prefs";
@@ -131,6 +132,18 @@ function Detail({ account }: { account: OpenAccount }) {
             : []),
         ]}
       />
+      {workout.effort != null && (
+        <div
+          role="group"
+          aria-label={t("history.effort")}
+          className={`flex flex-col items-center py-2.5 ${groupSurface}`}
+        >
+          <span aria-hidden className="text-(length:--text-xs) font-semibold text-muted-foreground">
+            {t("history.effort")}
+          </span>
+          <EffortMark floor={workout.effort} className="text-(length:--text-xl) font-bold" />
+        </div>
+      )}
       {stats.records.map((r) => (
         <p
           key={r.exerciseId}

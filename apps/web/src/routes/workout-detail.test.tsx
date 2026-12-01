@@ -404,4 +404,42 @@ describe("a session's detail", () => {
     expect(await screen.findByRole("heading", { name: "Session D · Arms", level: 1 })).toBeTruthy();
     vi.mocked(readPrograms).mockImplementation(real);
   });
+
+  const effort = (value: number): Change => ({
+    kind: "workout",
+    id: id(2),
+    field: "effort",
+    value,
+    at: "2026-10-05T17:30:00.000Z",
+  });
+
+  it("a session with an effort shows its tile and word", async () => {
+    await seed(ADA.id, [...MONTH, effort(4)]);
+    fakeApi({ me: ADA });
+    renderRoute(`/workouts/${id(2)}`);
+    await screen.findByRole("heading", { name: "Session B · Legs", level: 1 });
+    const tile = screen.getByRole("group", { name: "Effort" });
+    expect(within(tile).getByText("Hard")).toBeTruthy();
+    // Read only: nothing in the tile takes a tap.
+    expect(within(tile).queryAllByRole("button")).toEqual([]);
+    expect(tile.querySelectorAll("[data-filled]")).toHaveLength(4);
+    expect(tile.querySelectorAll("[data-step]")).toHaveLength(5);
+  });
+
+  it("names the five floors in French", async () => {
+    await i18n.changeLanguage("fr");
+    await seed(ADA.id, [...MONTH, effort(3)]);
+    fakeApi({ me: ADA });
+    renderRoute(`/workouts/${id(2)}`);
+    const tile = await screen.findByRole("group", { name: "Effort" });
+    expect(within(tile).getByText("Soutenu")).toBeTruthy();
+  });
+
+  it("a session without one shows no tile", async () => {
+    await seed(ADA.id, MONTH);
+    fakeApi({ me: ADA });
+    renderRoute(`/workouts/${id(2)}`);
+    await screen.findByRole("heading", { name: "Session B · Legs", level: 1 });
+    expect(screen.queryByRole("group", { name: "Effort" })).toBeNull();
+  });
 });

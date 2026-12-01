@@ -193,6 +193,8 @@
       "importing": "Importing…",
       "imported_one": "{{count}} entry imported.",
       "imported_other": "{{count}} entries imported.",
+      "importedEfforts_one": "{{count}} effort imported.",
+      "importedEfforts_other": "{{count}} efforts imported.",
       "nothingNew": "Nothing new: this device already has all of this file.",
       "importFailed": "Couldn't import: nothing was written. Try again.",
       "notBelay": "This file holds no Belay data.",
@@ -559,6 +561,8 @@
     "credit": "Text: exercises-dataset (MIT)"
   },
   "history": {
+    "effort": "Effort",
+    "effortFloors": ["Easy", "Moderate", "Steady", "Hard", "All out"],
     "signedOut": "Your sessions are kept with an account. The program and the exercises need none.",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
@@ -758,6 +762,7 @@
     "date": "Date of the session",
     "note": "Correcting changes only what you edit; the records are worked out again.",
     "save": "Save",
+    "noSet": "Add at least one set",
     "incomplete": "Fill in or remove the sets left incomplete.",
     "rir": "RIR of set {{n}}",
     "removeSet": "Delete set {{n}}",

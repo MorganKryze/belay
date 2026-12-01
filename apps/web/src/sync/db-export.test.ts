@@ -198,6 +198,28 @@ describe("importing the changes a file rebuilds", () => {
     expect(await readOutbox(into)).toHaveLength(written);
   });
 
+  it("an effort-only session counts no entry, and its effort counts once", async () => {
+    await importChanges(into, await fileOf(from));
+    const effort: Change = { kind: "workout", id: W, field: "effort", value: 4, at: T(70) };
+    const counts = await importChanges(into, [effort]);
+    expect(counts).toEqual({ written: 1, refused: 0, entries: 0, efforts: 1 });
+    expect(await importChanges(into, [effort])).toEqual({
+      written: 0,
+      refused: 0,
+      entries: 0,
+      efforts: 0,
+    });
+  });
+
+  it("a file with entries counts them as before, beside an effort", async () => {
+    await importChanges(into, await fileOf(from));
+    const counts = await importChanges(into, [
+      { kind: "workout", id: W, field: "effort", value: 4, at: T(70) },
+      { kind: "weight", date: "2026-11-22", weightKg: 80, at: T(71) },
+    ]);
+    expect(counts).toEqual({ written: 2, refused: 0, entries: 1, efforts: 1 });
+  });
+
   it("twice changes nothing", async () => {
     const changes = await fileOf(from);
     await importChanges(into, changes);
