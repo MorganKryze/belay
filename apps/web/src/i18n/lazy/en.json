@@ -561,6 +561,8 @@
     "credit": "Text: exercises-dataset (MIT)"
   },
   "history": {
+    "effort": "Effort",
+    "effortFloors": ["Easy", "Moderate", "Steady", "Hard", "Maximal"],
     "signedOut": "Your sessions are kept with an account. The program and the exercises need none.",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",

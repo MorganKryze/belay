@@ -561,6 +561,8 @@
     "credit": "Texte : exercises-dataset (MIT)"
   },
   "history": {
+    "effort": "Effort",
+    "effortFloors": ["Facile", "Modéré", "Soutenu", "Difficile", "Maximal"],
     "signedOut": "Tes séances s’enregistrent avec un compte. Le programme et les exercices restent consultables sans compte.",
     "previousMonth": "Mois précédent",
     "nextMonth": "Mois suivant",

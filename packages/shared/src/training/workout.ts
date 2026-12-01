@@ -40,6 +40,8 @@ export interface Workout {
   startedAt: string;
   endedAt: string | null; // null: in progress
   note: string | null;
+  // How hard it felt, 1 to 5; absent or null when not given.
+  effort?: number | null;
   exerciseNotes: Record<string, string>; // by slot index
   removed: boolean;
 }
