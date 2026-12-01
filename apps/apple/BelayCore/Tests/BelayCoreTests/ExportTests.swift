@@ -148,12 +148,18 @@ private func json(_ data: Data) throws -> JSONValue { try JSONDecoder().decode(J
     answer["rejected"] = .array([])
     answer["hasMore"] = .bool(false)
     let response = try JSONDecoder().decode(SyncResponse.self, from: JSONEncoder().encode(JSONValue.object(answer)))
-    let written = try JSONDecoder().decode(ExportFile.self, from: JSONEncoder().encode(JSONValue.object(full))).rows
+    var written = try JSONDecoder().decode(ExportFile.self, from: JSONEncoder().encode(JSONValue.object(full))).rows
 
     let store = try AccountStore.inMemory(userId: "u1")
     try store.applyServer(sent: [], response: response)
     let ended = try #require(written.workouts.first { $0.endedAt != nil && !$0.removed })
     try store.giveEffort(workoutId: ended.id, floor: 4)
+    // Settled, the session's own effort: the file carries it with its time.
+    let settledAt = "2026-11-20T07:45:00.000Z"
+    try store.settleEffort(workoutId: ended.id, at: settledAt)
+    let index = try #require(written.workouts.firstIndex { $0.id == ended.id })
+    written.workouts[index].effort = 4
+    written.workouts[index].effortAt = settledAt
     // The sync's own time, fixed so the file is the same on every run.
     try store.writer.write {
       try $0.execute(sql: "UPDATE meta SET value = '2026-11-20T07:49:00.000Z' WHERE key = 'lastSync'")

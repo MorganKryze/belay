@@ -281,6 +281,7 @@ import {
   weekdayOf,
 } from "../packages/shared/src/training/schedule";
 import { STARTING_DAYS, weekOrder } from "../packages/shared/src/training/schedule-week";
+import { isEffort } from "../packages/shared/src/training/workout";
 import * as fx from "../packages/shared/src/training/schedule-fixtures";
 import {
   type LetteredTemplate,
@@ -5580,6 +5581,9 @@ function checkIosExport() {
   );
   if (!read.ok || read.file.app.platform !== "ios")
     throw new Error(`${path} is no file the web reads: ${JSON.stringify(read)}`);
+  // A session's effort the iPhone settled is read with its time.
+  if (!read.file.rows.workouts.some((w) => isEffort(w.effort) && (w.effortAt ?? null) !== null))
+    throw new Error(`${path} carries no effort the web reads`);
 }
 checkIosExport();
 
