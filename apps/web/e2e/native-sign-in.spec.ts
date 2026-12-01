@@ -1,3 +1,4 @@
+import { API_VERSION } from "@belay/shared/sync/limits";
 import { createHash } from "node:crypto";
 import { expect, type Page, type Request, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
@@ -14,7 +15,7 @@ async function launch(page: Page, path = "/") {
   await page.route(`${INSTANCE}/api/instance`, (route) =>
     route.fulfill({
       headers: { "access-control-allow-origin": "*" },
-      json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1, privacy: {} },
+      json: { app: "belay", api: API_VERSION, origin: INSTANCE, consentVersion: 1, privacy: {} },
     }),
   );
   await page.goto(path);

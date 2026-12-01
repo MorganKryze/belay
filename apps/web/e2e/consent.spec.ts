@@ -1,3 +1,4 @@
+import { API_VERSION } from "@belay/shared/sync/limits";
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { fakeServer } from "./fake-server";
@@ -106,7 +107,13 @@ test("a setting the operator left out reads Non renseigné…", async ({ page })
 test("the Android app asks after the address, and Refuser goes back to it", async ({ page }) => {
   await routeInstance(page, {
     "/api/instance": {
-      json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1, privacy: PRIVACY },
+      json: {
+        app: "belay",
+        api: API_VERSION,
+        origin: INSTANCE,
+        consentVersion: 1,
+        privacy: PRIVACY,
+      },
     },
     "/api/me": { status: 401 },
   });
@@ -145,7 +152,13 @@ test("the Android app's first run shows the notice once, from the address to the
 }) => {
   await routeInstance(page, {
     "/api/instance": {
-      json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1, privacy: PRIVACY },
+      json: {
+        app: "belay",
+        api: API_VERSION,
+        origin: INSTANCE,
+        consentVersion: 1,
+        privacy: PRIVACY,
+      },
     },
     "/api/me": { status: 401 },
   });
@@ -203,7 +216,13 @@ for (const path of [
 test("the Android sign-in step shows the notice before any sign-in", async ({ page }) => {
   await routeInstance(page, {
     "/api/instance": {
-      json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1, privacy: PRIVACY },
+      json: {
+        app: "belay",
+        api: API_VERSION,
+        origin: INSTANCE,
+        consentVersion: 1,
+        privacy: PRIVACY,
+      },
     },
     "/api/me": { status: 401 },
   });

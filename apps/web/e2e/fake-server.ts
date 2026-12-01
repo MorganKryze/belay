@@ -1,3 +1,4 @@
+import { API_VERSION } from "@belay/shared/sync/limits";
 import { isCreatineName } from "@belay/shared/body/supplements";
 import { mergeSlotChange } from "@belay/shared/sync/merge";
 import type {
@@ -394,7 +395,7 @@ export async function fakeServer(
       : route.fulfill({
           json: {
             app: "belay",
-            api: 1,
+            api: API_VERSION,
             origin: new URL(route.request().url()).origin,
             consentVersion: CONSENT_VERSION,
             privacy: instance.privacy ?? {},

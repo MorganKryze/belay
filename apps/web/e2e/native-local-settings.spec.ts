@@ -1,3 +1,4 @@
+import { API_VERSION } from "@belay/shared/sync/limits";
 import { expect, type Page, type Request, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { asAndroid, INSTANCE, routeInstance, savedDocuments } from "./native";
@@ -225,7 +226,9 @@ test("a refused erase after signing in from local mode never signs the relaunch 
 }) => {
   const asked: string[] = [];
   await routeInstance(page, {
-    "/api/instance": { json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1 } },
+    "/api/instance": {
+      json: { app: "belay", api: API_VERSION, origin: INSTANCE, consentVersion: 1 },
+    },
     "/api/me": { json: { id: "u1", displayName: "Alex" } },
     "POST /auth/native/token": { json: { token: "t1" } },
   });
@@ -306,7 +309,9 @@ test("an erase after signing in from local mode leaves no instance, no token, an
   page,
 }) => {
   await routeInstance(page, {
-    "/api/instance": { json: { app: "belay", api: 1, origin: INSTANCE, consentVersion: 1 } },
+    "/api/instance": {
+      json: { app: "belay", api: API_VERSION, origin: INSTANCE, consentVersion: 1 },
+    },
     "/api/me": { json: { id: "u1", displayName: "Alex" } },
     "POST /auth/native/token": { json: { token: "t1" } },
   });
