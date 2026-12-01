@@ -910,6 +910,9 @@ final class AccountModel {
         consent.accept(notice, at: ask.instance, on: Date())
         await go(ask.next, at: ask.instance)
         accepting = false
+        // An account in the app whose instance still asks (the tap could not be sent) keeps its
+        // notice up: the sheet asks again rather than closing on nothing decided.
+        if ask.next == .record, syncStatus == .consentRequired { return }
         if consentAsk == ask { consentAsk = nil }
     }
 

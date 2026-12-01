@@ -98,14 +98,15 @@ struct BelayApp: App {
             )) {
                 if let flow = account.attach { AttachView(account: account, flow: flow) }
             }
-            // An account already in the app whose instance asks consent, from the banner's action: a
-            // sheet over whatever screen is open. Pulled down, it decides nothing.
+            // An account already in the app whose instance asks consent: a sheet over the app that
+            // cannot be pulled down; only « J'accepte » or « Refuser » closes it.
             .sheet(isPresented: Binding(
                 get: { account.opensTheApp && account.appConsent != nil },
                 set: { shown in if !shown { account.dismissConsent() } }
             )) {
                 if let ask = account.appConsent {
                     NavigationStack { ConsentView(account: account, ask: ask) }
+                        .interactiveDismissDisabled()
                 }
             }
             .task { await Self.eraseOldWebData() }

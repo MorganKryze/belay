@@ -162,14 +162,17 @@ struct ConsentView: View {
                     .disabled(account.accepting)
                     .accessibilityIdentifier("consent-retry")
                     // Nothing was read, so nothing is decided: no tap forgotten, no one signed out.
-                    Button(action: account.dismissConsent) {
-                        Text("Annuler", tableName: "Account")
-                            .font(.headline)
-                            .foregroundStyle(.ink)
-                            .frame(maxWidth: .infinity, minHeight: 48)
+                    // An account already in the app has no way around its notice: a retry only.
+                    if ask.next != .record {
+                        Button(action: account.dismissConsent) {
+                            Text("Annuler", tableName: "Account")
+                                .font(.headline)
+                                .foregroundStyle(.ink)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("consent-refuse")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("consent-refuse")
                 }
             }
         }

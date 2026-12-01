@@ -140,13 +140,8 @@ struct RootView: View {
         TabView(selection: $model.tab) {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 Tab(value: tab) {
-                    // Stacked above the tab's stack, not inset over it: an inset never moves the
-                    // navigation bar, so a bar grown by large text would sit over the title.
-                    VStack(spacing: 0) {
-                        consentBar
-                        NavigationStack(path: path(tab)) {
-                            root(tab).navigationDestination(for: Route.self, destination: destination)
-                        }
+                    NavigationStack(path: path(tab)) {
+                        root(tab).navigationDestination(for: Route.self, destination: destination)
                     }
                 } label: {
                     tabLabel(tab)
@@ -168,24 +163,16 @@ struct RootView: View {
         .environment(\.push, PushAction { [model] route in model[path: model.tab].append(route) })
         .tint(.ink)
         .fullScreenCover(isPresented: $model.coverOpen) {
-            // The cover is a presentation of its own: the bar is said there too, stacked above it so
-            // the cover's toolbar (Réduire, the clock, pause) stays below it and in reach.
-            VStack(spacing: 0) {
-                consentBar
-                SessionCover(training: training) { model.coverOpen = false }
-            }
-            .zoomed(from: model.coverSource, in: space, reduceMotion: reduceMotion)
-            .environment(\.zoomSpace, space)
-            .tint(.ink)
-            // The app's own sheet cannot show over a cover: the notice the bar opens is shown here.
-            .sheet(isPresented: Binding(
-                get: { account.appConsent != nil },
-                set: { shown in if !shown { account.dismissConsent() } }
-            )) {
-                if let ask = account.appConsent {
-                    NavigationStack { ConsentView(account: account, ask: ask) }
-                }
-            }
+            SessionCover(training: training) { model.coverOpen = false }
+                .zoomed(from: model.coverSource, in: space, reduceMotion: reduceMotion)
+                .environment(\.zoomSpace, space)
+                .tint(.ink)
+        }
+        // A missing consent opens the instance's notice on its own, in a sheet the person must
+        // answer (hosted at the app's root). It waits while a séance is open, so the séance is never
+        // interrupted nor lost; it comes back after each close with nothing decided.
+        .task(id: consentDue) {
+            if consentDue { await account.openConsent() }
         }
         // A session closed elsewhere (another device, a forgotten one) takes its cover with it; one
         // finished here keeps it for its summary. Either way its preview is done with: the cover
@@ -208,11 +195,9 @@ struct RootView: View {
         }
     }
 
-    /// The missing consent's bar, while the instance asks for one.
-    @ViewBuilder private var consentBar: some View {
-        if account.syncStatus == .consentRequired {
-            ConsentBar { Task { await account.openConsent() } }
-        }
+    /// The instance asks consent, no notice is up and no séance is open.
+    private var consentDue: Bool {
+        account.syncStatus == .consentRequired && account.consentAsk == nil && training.open == nil
     }
 
     /// A tab's own stack, bound to its stored path.
