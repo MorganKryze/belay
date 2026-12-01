@@ -263,6 +263,24 @@ import Testing
     #expect(try row()?.note == "theirs")
   }
 
+  @Test func aQueuedEffortOlderThanAReceivedRowIsNot() throws {
+    try store.recordChanges([effort(2, at: 1)], active: .keep)
+    var theirs = Fixture.workoutRow(w)
+    (theirs.effort, theirs.effortAt) = (5, Fixture.time(2))
+
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [theirs]))
+    let session = try #require(try row())
+    #expect(session.effort == 5 && session.effortAt == Fixture.time(2))
+  }
+
+  @Test func anOlderImportedEffortNeverReplacesALaterLocalOne() throws {
+    try store.recordChanges([effort(4, at: 3)], active: .keep)
+
+    _ = try store.importChanges([effort(2, at: 1)])
+    let session = try #require(try row())
+    #expect(session.effort == 4 && session.effortAt == Fixture.time(3))
+  }
+
   @Test func keepsAPulledEffortWithItsTime() throws {
     var theirs = Fixture.workoutRow(w)
     (theirs.effort, theirs.effortAt) = (4, Fixture.time(3))

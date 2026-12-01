@@ -711,6 +711,7 @@ extension Fixture {
     let effort = Change.workout(WorkoutChange(id: w, at: Fixture.time(1), edit: .effort(4)))
     try store.recordChanges([Fixture.note(w, "a", at: 1), effort], active: .keep)
     let queued = try store.outbox(limit: nil)
+    #expect(queued.map(\.change).contains(effort))
     let transport = ScriptedTransport { _, _ in Fixture.ok(cursor: "9") }
     let engine = engine(transport, probe: ScriptedProbe(answer, sends: transport))
 
