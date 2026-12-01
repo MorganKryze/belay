@@ -78,7 +78,8 @@ data, captured by scripts anyone can run ([how](docs/media/README.md)).
 
 - **One hand, no signal.** Each set is prefilled from last time; one tap logs
   it and starts the rest. The app keeps what it needs on the phone, works
-  offline for hours or days, and syncs when the network is back.
+  offline for hours or days, and syncs when the network is back, the effort
+  you felt after each session included.
 - **Progress you can follow.** Double progression, warm-up sets worked out from
   your working load, records called out at the end of the session.
 - **On the lock screen.** A Live Activity shows the exercise, the set and the
@@ -174,6 +175,10 @@ The details are in [PRIVACY.md](PRIVACY.md), and the operator's side in the
 
 The apps sign in to any Belay instance and need nothing set on it: see
 [the phone apps](docs/phone-apps.md).
+
+This release raises the sync contract to version 2: update the instance and
+every app the same day. Until both sides speak the same version, an app keeps
+what you log on the device and says which side needs the update.
 
 ## Quick start
 

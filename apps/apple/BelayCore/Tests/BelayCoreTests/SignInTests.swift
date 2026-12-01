@@ -126,6 +126,12 @@ extension SignInTests {
       #expect(result == .failure(error))
     }
 
+    @Test func anInstanceAnsweringOneIsBehind() async {
+      let server = FakeServer(status: 200, json: answer(api: "1"))
+      #expect(await Instance.check("belay.example.org", using: server) == .failure(.instanceBehind))
+      #expect(await Instance.version(at: instance, using: server) == .instanceBehind)
+    }
+
     @Test func takesAnInstanceOfThisVersion() async {
       let server = FakeServer(status: 200, json: answer())
       #expect(await Instance.check("belay.example.org", using: server) == .success(instance))
