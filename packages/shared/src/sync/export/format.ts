@@ -47,7 +47,8 @@ export const ExportRowsSchema = z.object({
   activeProgram: z.nullable(ActiveProgramRowSchema),
   target: z.nullable(TargetRowSchema),
   profile: z.nullable(ProfileRowSchema),
-  // The effort felt per session, kept by the iPhone only: no write time of its own.
+  // The effort felt per session, as files from before the row's own effort wrote it: read only,
+  // never written again.
   efforts: z.optional(z.array(z.object({ workoutId: z.uuid(), floor: z.nullable(z.number()) }))),
 });
 

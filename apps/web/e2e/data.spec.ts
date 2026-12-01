@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Change } from "@belay/shared/sync/schema";
+import { sessionByCode, starterProgram } from "@belay/shared/training/program";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { fakeServer, refuseChanges } from "./fake-server";
@@ -162,6 +163,60 @@ test("previews counts and overlaps, then imports once; a second import changes n
     sheet.getByText("Rien de nouveau\u202f: cet appareil a déjà tout ce fichier."),
   ).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Importer", exact: true })).toHaveCount(0);
+});
+
+test("an effort the account holds leaves in the file and comes back once", async ({
+  page,
+  browser,
+}) => {
+  const W = "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d90";
+  const session: Change[] = [
+    {
+      kind: "workout",
+      id: W,
+      field: "start",
+      sessionCode: "A",
+      plan: [...sessionByCode("A", starterProgram)!.slots],
+      startedAt: "2026-11-24T17:00:00.000Z",
+      at: "2026-11-24T17:00:00.000Z",
+    },
+    {
+      kind: "workout",
+      id: W,
+      field: "ended",
+      value: "2026-11-24T18:00:00.000Z",
+      at: "2026-11-24T18:00:00.000Z",
+    },
+    { kind: "workout", id: W, field: "effort", value: 4, at: "2026-11-24T18:05:00.000Z" },
+  ];
+  const context = await browser.newContext({ locale: "fr-FR", timezoneId: "Europe/Paris" });
+  const other = await context.newPage();
+  await openSettings(other, { changes: session });
+  await expect(other.getByText(/même hors ligne/)).toBeVisible();
+  const { text } = await exportText(other);
+  await context.close();
+  const file = JSON.parse(text) as { rows: { workouts: Record<string, unknown>[] } };
+  expect(file.rows.workouts).toEqual([
+    expect.objectContaining({ id: W, effort: 4, effortAt: "2026-11-24T18:05:00.000Z" }),
+  ]);
+  expect(file.rows).not.toHaveProperty("efforts");
+
+  const server = await openSettings(page);
+  await expect(page.getByText(/même hors ligne/)).toBeVisible();
+  const efforts = () =>
+    server.requests
+      .flatMap((r) => r.changes)
+      .filter((c) => c.kind === "workout" && c.field === "effort");
+  await choose(page, text);
+  await page.getByRole("button", { name: "Importer", exact: true }).click();
+  await expect(page.getByText(/^À jour/)).toBeVisible();
+  await expect.poll(efforts).toEqual([session[2]]);
+
+  await choose(page, text);
+  await expect(
+    page.getByText("Rien de nouveau\u202f: cet appareil a déjà tout ce fichier."),
+  ).toBeVisible();
+  expect(efforts()).toHaveLength(1);
 });
 
 // The file of an account deleted since: its ids are free again on the instance.

@@ -78,6 +78,13 @@
       "when": 1795730202132,
       "tag": "0010_account_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796112770083,
+      "tag": "0011_effort",
+      "breakpoints": true
     }
   ]
 }

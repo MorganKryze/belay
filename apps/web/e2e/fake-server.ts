@@ -227,6 +227,7 @@ export async function fakeServer(
           startedAt: ["startedAt", "startedAtAt"],
           ended: ["endedAt", "endedAtAt"],
           note: ["note", "noteAt"],
+          effort: ["effort", "effortAt"],
           exerciseNotes: ["exerciseNotes", "exerciseNotesAt"],
           removed: ["removed", "removedAt"],
         }[c.field];

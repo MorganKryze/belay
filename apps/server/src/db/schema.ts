@@ -346,6 +346,9 @@ export const workouts = pgTable(
     endedAtAt: ts("ended_at_at"),
     note: text("note"),
     noteAt: ts("note_at"),
+    // How hard the session felt, from its summary: 1 to 5, or none.
+    effort: smallint("effort"),
+    effortAt: ts("effort_at"),
     exerciseNotes: jsonb("exercise_notes").$type<Record<string, string>>(),
     exerciseNotesAt: ts("exercise_notes_at"),
     removed: boolean("removed").notNull().default(false),
@@ -365,6 +368,7 @@ export const workouts = pgTable(
     ),
     check("workouts_plan_size", sql`octet_length(${t.plan}::text) <= 16384`),
     check("workouts_note", sql`${t.note} IS NULL OR char_length(${t.note}) <= 500`),
+    check("workouts_effort", sql`${t.effort} IS NULL OR ${t.effort} BETWEEN 1 AND 5`),
     check(
       "workouts_exercise_notes_size",
       sql`${t.exerciseNotes} IS NULL OR octet_length(${t.exerciseNotes}::text) <= 32768`,

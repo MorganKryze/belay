@@ -310,7 +310,16 @@ describe("consent to the instance's privacy notice", () => {
       ).map((r) => r.tablename);
       const before = await dump(fresh.db, tables);
 
-      await runMigrations(fresh.db, "drizzle");
+      // Up to the consent migration only: a later one may add columns of its own.
+      const upTo0009 = mkdtempSync(join(tmpdir(), "belay-0009-"));
+      cpSync("drizzle", upTo0009, { recursive: true });
+      const journal9Path = join(upTo0009, "meta", "_journal.json");
+      const journal9 = JSON.parse(readFileSync(journal9Path, "utf8")) as {
+        entries: { idx: number }[];
+      };
+      journal9.entries = journal9.entries.filter((e) => e.idx <= 9);
+      writeFileSync(journal9Path, JSON.stringify(journal9));
+      await runMigrations(fresh.db, upTo0009);
 
       expect(await dump(fresh.db, tables)).toEqual(before);
       const rows = await fresh.db.execute<{ v: number | null; at: Date | null }>(

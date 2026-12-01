@@ -342,6 +342,8 @@ export async function localAt(tx: WriteTx, change: Change): Promise<string | nul
           return row?.endedAtAt ?? null;
         case "note":
           return row?.noteAt ?? null;
+        case "effort":
+          return row?.effortAt ?? null;
         case "exerciseNotes":
           return row?.exerciseNotesAt ?? null;
         case "removed":
@@ -504,9 +506,11 @@ export async function applyLocal(
               ? { ...row, endedAt: change.value, endedAtAt: change.at }
               : change.field === "note"
                 ? { ...row, note: change.value, noteAt: change.at }
-                : change.field === "exerciseNotes"
-                  ? { ...row, exerciseNotes: change.value, exerciseNotesAt: change.at }
-                  : { ...row, removed: change.value, removedAt: change.at },
+                : change.field === "effort"
+                  ? { ...row, effort: change.value, effortAt: change.at }
+                  : change.field === "exerciseNotes"
+                    ? { ...row, exerciseNotes: change.value, exerciseNotesAt: change.at }
+                    : { ...row, removed: change.value, removedAt: change.at },
       );
       return;
     }
@@ -642,9 +646,11 @@ async function revert(tx: WriteTx, change: Change): Promise<void> {
                 ? { ...row, endedAt: null, endedAtAt: null }
                 : change.field === "note"
                   ? { ...row, note: null, noteAt: null }
-                  : change.field === "exerciseNotes"
-                    ? { ...row, exerciseNotes: {}, exerciseNotesAt: null }
-                    : { ...row, removed: false, removedAt: null },
+                  : change.field === "effort"
+                    ? { ...row, effort: null, effortAt: null }
+                    : change.field === "exerciseNotes"
+                      ? { ...row, exerciseNotes: {}, exerciseNotesAt: null }
+                      : { ...row, removed: false, removedAt: null },
         );
       return;
     }

@@ -50,6 +50,8 @@ const workout = (n: number, at: (k: number) => string | null) => ({
   endedAtAt: at(62),
   note: "bonne séance",
   noteAt: at(63),
+  effort: at(66) === null ? null : 4,
+  effortAt: at(66),
   exerciseNotes: { "0": "coudes serrés" },
   exerciseNotesAt: at(64),
   removed: at(65) !== null,
@@ -295,6 +297,8 @@ function timesOf(rows: ExportRows): string[] {
 describe("the changes that rebuild exported rows", () => {
   it("rebuilds each written field with its own time, every kind", () => {
     const rows = fixture();
+    // A session whose effort was cleared after it was given.
+    rows.workouts.push({ ...workout(50, () => null), effort: null, effortAt: T(167) });
     const changes = changesFromRows(rows, EXPORTED);
     for (const c of changes) {
       expect(ChangeSchema.safeParse(c).success, JSON.stringify(c)).toBe(true);
@@ -325,8 +329,33 @@ describe("the changes that rebuild exported rows", () => {
       weightKg: null,
       at: T(2),
     });
+    expect(changes).toContainEqual({
+      kind: "workout",
+      id: id(20),
+      field: "effort",
+      value: 4,
+      at: T(166),
+    });
+    expect(changes).toContainEqual({
+      kind: "workout",
+      id: id(50),
+      field: "effort",
+      value: null,
+      at: T(167),
+    });
     const kinds = new Set(changes.map((c) => c.kind));
     expect(kinds.size).toBe(16);
+  });
+
+  it("a row without effortAt gives no effort change", () => {
+    const rows = empty();
+    // A row from before the effort existed: the keys are absent, not null.
+    const older: Record<string, unknown> = { ...workout(20, (k) => T(100 + k)) };
+    delete older.effort;
+    delete older.effortAt;
+    rows.workouts = [older as (typeof rows.workouts)[number], workout(30, () => null)];
+    const changes = changesFromRows(rows, EXPORTED);
+    expect(changes.some((c) => c.kind === "workout" && c.field === "effort")).toBe(false);
   });
 
   it("carries a set's values after its creation, at the time they were written", () => {
@@ -394,6 +423,17 @@ describe("the changes that rebuild exported rows", () => {
 });
 
 describe("the values an import would meet on both sides", () => {
+  it("leaves out an effort the file never wrote: a row from before the effort existed", () => {
+    const here = fixture();
+    const other = fixture();
+    const older: Record<string, unknown> = { ...other.workouts[0]! };
+    delete older.effort;
+    delete older.effortAt;
+    other.workouts[0] = older as (typeof other.workouts)[number];
+    expect(here.workouts[0]!.effort).not.toBeNull();
+    expect(overlapCount(here, other)).toEqual({ count: 0, values: [] });
+  });
+
   it("counts a value on both sides with other contents, and not an equal one or one side's only", () => {
     const here = fixture();
     expect(overlapCount(here, fixture())).toEqual({ count: 0, values: [] });
@@ -442,6 +482,19 @@ describe("the values an import would meet on both sides", () => {
       { kind: "profile", key: "", field: "heightCm" },
     ]);
     expect(count).toBe(16);
+  });
+
+  it("counts a session's effort held on both sides with different floors as one value", () => {
+    const other = fixture();
+    other.workouts[0]!.effort = 2;
+    other.workouts[0]!.effortAt = T(95);
+    expect(overlapCount(fixture(), other)).toEqual({
+      count: 1,
+      values: [{ kind: "workouts", key: id(20), field: "effort" }],
+    });
+    const same = fixture();
+    same.workouts[0]!.effortAt = T(96);
+    expect(overlapCount(fixture(), same)).toEqual({ count: 0, values: [] });
   });
 
   it("leaves out a value the file never wrote", () => {

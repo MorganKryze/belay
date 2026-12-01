@@ -263,6 +263,14 @@ describe("sending the local records into the account", () => {
     expect(readLastUser()?.id).toBe(USER);
   });
 
+  it("the account holds the local session's effort", async () => {
+    await recordChanges(local, [{ kind: "workout", id: W, field: "effort", value: 4, at: T(46) }]);
+    const server = echoing();
+    expect(await run(server.send)).toEqual({ kind: "done" });
+    const efforts = server.kept.filter((c) => c.kind === "workout" && c.field === "effort");
+    expect(efforts).toEqual([{ kind: "workout", id: W, field: "effort", value: 4, at: T(46) }]);
+  });
+
   it("writes nothing into the account's store before the server has acknowledged", async () => {
     const server = instance([() => ({ kind: "offline" })]);
     expect(await run(server.send)).toEqual({ kind: "stopped", reason: "offline" });

@@ -667,6 +667,7 @@ async function writeWorkouts(ctx: Ctx, all: Indexed<WorkoutChange>[]) {
         startedAt: workouts.startedAtAt,
         ended: workouts.endedAtAt,
         note: workouts.noteAt,
+        effort: workouts.effortAt,
         exerciseNotes: workouts.exerciseNotesAt,
         removed: workouts.removedAt,
       })
@@ -710,6 +711,7 @@ async function writeWorkouts(ctx: Ctx, all: Indexed<WorkoutChange>[]) {
       [`${r.id}|startedAt`, iso(r.startedAt)],
       [`${r.id}|ended`, iso(r.ended)],
       [`${r.id}|note`, iso(r.note)],
+      [`${r.id}|effort`, iso(r.effort)],
       [`${r.id}|exerciseNotes`, iso(r.exerciseNotes)],
       [`${r.id}|removed`, iso(r.removed)],
     ]),
@@ -736,9 +738,11 @@ async function writeWorkouts(ctx: Ctx, all: Indexed<WorkoutChange>[]) {
                     }
                   : c.field === "note"
                     ? { note: c.value, noteAt: at }
-                    : c.field === "exerciseNotes"
-                      ? { exerciseNotes: c.value, exerciseNotesAt: at }
-                      : { removed: c.value, removedAt: at }),
+                    : c.field === "effort"
+                      ? { effort: c.value, effortAt: at }
+                      : c.field === "exerciseNotes"
+                        ? { exerciseNotes: c.value, exerciseNotesAt: at }
+                        : { removed: c.value, removedAt: at }),
             serverSeq: nextSeq,
             updatedAt: sql`now()`,
           })
@@ -1223,6 +1227,8 @@ function rowsOf(items: Item[]) {
         endedAtAt: iso(r.endedAtAt),
         note: r.note,
         noteAt: iso(r.noteAt),
+        effort: r.effort,
+        effortAt: iso(r.effortAt),
         exerciseNotes: r.exerciseNotes ?? {},
         exerciseNotesAt: iso(r.exerciseNotesAt),
         removed: r.removed,

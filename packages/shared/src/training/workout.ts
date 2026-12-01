@@ -100,6 +100,10 @@ export const isSetKg = (v: number) =>
 export const isReps = (v: number) => isInt(v, REPS.min, REPS.max);
 export const isSeconds = (v: number) => isInt(v, SECONDS.min, SECONDS.max);
 export const isRir = (v: number | null) => v === null || isInt(v, 0, RIR_MAX);
+// How hard a session felt, given on its summary: five floors, 1 the easiest.
+export const EFFORT_FLOORS = 5;
+export const isEffort = (v: unknown): v is number =>
+  typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= EFFORT_FLOORS;
 // Counted in UTF-16 units, so never more than the database's characters.
 export const isNote = (v: string) => typeof v === "string" && v.length <= NOTE_MAX;
 export const isSessionCode = (v: string) => /^[A-Z]$/.test(v);

@@ -22,6 +22,7 @@ import {
   isNote,
   isPlan,
   isReps,
+  isEffort,
   isRir,
   isSeconds,
   isSessionCode,
@@ -150,6 +151,8 @@ export function isValidChange(change: Change): boolean {
           return change.value === null || isTimeOf(change.value, change.at);
         case "note":
           return change.value === null || (isNote(change.value) && change.value.trim() !== "");
+        case "effort":
+          return change.value === null || isEffort(change.value);
         case "exerciseNotes":
           return isExerciseNotes(change.value);
         case "removed":
