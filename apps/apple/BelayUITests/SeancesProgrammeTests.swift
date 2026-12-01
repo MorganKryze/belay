@@ -363,4 +363,41 @@ final class SeancesProgrammeTests: XCTestCase {
         XCTAssertFalse(compact, "no compact title")
     }
 
+    // MARK: Walk
+
+    /// One picture per step of the rhythm, written to BELAY_CAPTURE, at the default size and at
+    /// AX5: the row, the sheet in rotation, the proposed week, the refusal, the week saved.
+    func testRhythmWalk() throws {
+        guard let folder = ProcessInfo.processInfo.environment["BELAY_CAPTURE"] else {
+            throw XCTSkip("captures only on demand")
+        }
+        for (size, largest) in [("default", false), ("ax5", true)] {
+            func shoot(_ step: String) throws {
+                let name = "rhythm-\(step)-\(size)"
+                let picture = XCUIScreen.main.screenshot()
+                let attachment = XCTAttachment(screenshot: picture)
+                attachment.name = name
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                try picture.pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+            }
+            let app = XCUIApplication.fixture("weeks", appearance: .light, largest: largest)
+            app.tab("Séances")
+            let rhythm = element(app, "rhythm")
+            XCTAssertTrue(app.swipeUpUntil(rhythm))
+            try shoot("1-row")
+            rhythm.tap()
+            XCTAssertTrue(app.segmentedControls["rhythm-mode"].waitForExistence(timeout: 5))
+            try shoot("2-rotation")
+            chooseFixed(app)
+            XCTAssertTrue(day(app, 0).waitForExistence(timeout: 5))
+            try shoot("3-proposed")
+            let save = element(app, "rhythm-save")
+            XCTAssertTrue(app.reachFoot(save))
+            save.tap()
+            XCTAssertTrue(app.swipeDownUntil(app.staticTexts["Ta semaine"]))
+            try shoot("4-saved")
+            app.terminate()
+        }
+    }
 }

@@ -61,4 +61,34 @@ final class HealthHistoryTests: XCTestCase {
         let off = reglages("fresh")
         XCTAssertFalse(row(off).exists, "Santé off offers nothing")
     }
+
+    /// One picture per step, written to BELAY_CAPTURE, at the default size and at AX5: the offer
+    /// with what would go, then the history sent.
+    func testHealthHistoryWalk() throws {
+        guard let folder = ProcessInfo.processInfo.environment["BELAY_CAPTURE"] else {
+            throw XCTSkip("captures only on demand")
+        }
+        for (size, largest) in [("default", false), ("ax5", true)] {
+            func shoot(_ step: String) throws {
+                let name = "health-history-\(step)-\(size)"
+                let picture = XCUIScreen.main.screenshot()
+                let attachment = XCTAttachment(screenshot: picture)
+                attachment.name = name
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                try picture.pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+            }
+            let app = XCUIApplication.fixture(
+                "healthHistoryBoth", appearance: .light, largest: largest, more: ["-BelayHealth", "allowed"])
+            app.openReglages()
+            let offer = row(app)
+            XCTAssertTrue(app.swipeUpUntil(offer, swipes: 24))
+            try shoot("1-offer")
+            offer.tap()
+            let sent = app.staticTexts["Historique envoyé"]
+            XCTAssertTrue(sent.waitForExistence(timeout: 10))
+            try shoot("2-sent")
+            app.terminate()
+        }
+    }
 }
