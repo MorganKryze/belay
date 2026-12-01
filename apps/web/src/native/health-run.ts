@@ -11,12 +11,30 @@ import {
   healthProgress,
   markHistorySent,
   readHealth,
+  changeWritten,
   recordWritten,
   type Written,
 } from "./health";
-import { afterOutcome, keyOf, ownerOf, planHealth } from "./health-plan";
+import {
+  afterOutcome,
+  keyOf,
+  movedWeighing,
+  ownerOf,
+  planHealth,
+  weighingKey,
+} from "./health-plan";
 
-export type HealthRunner = { request(): void; foreground(): void; stop(): void };
+export type HealthRunner = {
+  request(): void;
+  foreground(): void;
+  stop(): void;
+  // Settles once no run is going, the batch Health is answering recorded.
+  idle(): Promise<void>;
+};
+
+// A moved weigh-in whose removal Health failed this many runs goes back to this account's plan:
+// two samples for a day beat one this account can neither edit nor delete.
+export const MOVED_REMOVAL_TRIES = 5;
 
 const IDLE: HealthProgress = { sending: null, pending: 0 };
 
@@ -33,6 +51,7 @@ export function createHealthRunner(
 ): HealthRunner {
   const owner = ownerOf(userId);
   let running = false;
+  let current: Promise<void> = Promise.resolve();
   let again = false;
   let stopped = false;
   // A write access withdrawn in iOS: that type waits for the next foreground.
@@ -51,6 +70,61 @@ export function createHealthRunner(
       tx.objectStore("sets").getAll(),
       tx.objectStore("weights").getAll(),
     ]);
+    // Weigh-ins another owner wrote (moved by an attach) go first, each removed under its own
+    // identifier; a day whose sample Health still holds is not written again under this owner's,
+    // so Health never holds two weigh-ins for one day. The entry stays until Health confirms.
+    const moved = Object.keys(written).flatMap((key) => {
+      const m = movedWeighing(key);
+      return m ? [{ key, ...m }] : [];
+    });
+    const heldElsewhere = new Set<string>();
+    const weighingsOpen = status.weighings === "allowed" && !blocked.weighings;
+    for (let i = 0; i < moved.length; i += HEALTH_BATCH) {
+      const batch = moved.slice(i, i + HEALTH_BATCH);
+      const outcomes: HealthOutcome[] =
+        stopped || !weighingsOpen
+          ? []
+          : await health({
+              op: "apply",
+              objects: batch.map(({ owner, date }): HealthObject => ({
+                kind: "weighingRemoved",
+                owner,
+                date,
+              })),
+            }).then(
+              (r) => r.outcomes,
+              (): HealthOutcome[] => [],
+            );
+      const handed: string[] = [];
+      await changeWritten(db, (stored) => {
+        let next = { ...stored };
+        batch.forEach((m, k) => {
+          const outcome = outcomes[k];
+          if (outcome === "denied") blocked.weighings = true;
+          const kept = next[m.key];
+          if (!kept) return;
+          const tries = ("tries" in kept ? (kept.tries ?? 0) : 0) + (outcome === "failed" ? 1 : 0);
+          if (outcome !== "removed" && tries < MOVED_REMOVAL_TRIES) {
+            heldElsewhere.add(m.date);
+            if (outcome === "failed" && (kept.state === "weighing" || kept.state === "removed"))
+              next[m.key] = { ...kept, tries };
+            return;
+          }
+          if (outcome !== "removed") handed.push(m.date);
+          // The day becomes this account's: an entry of its own, no longer holding a weigh-in,
+          // so the plan writes it whatever the account's turn-on, and compares no value.
+          const own = weighingKey(m.date);
+          next = Object.fromEntries(Object.entries(next).filter(([key]) => key !== m.key));
+          // Only a sample Health held is handed back; a day already removed is simply dropped.
+          if (kept.state === "weighing" && !next[own])
+            next[own] = { state: "removed", version: kept.version };
+        });
+        return next;
+      });
+      if (handed.length > 0)
+        console.warn("health: a moved weigh-in Health would not remove stays:", handed.length);
+      Object.assign(written, (await readHealth(db)).written);
+    }
     const objects = planHealth({
       workouts,
       sets,
@@ -63,7 +137,10 @@ export function createHealthRunner(
       },
       now: now(),
       owner,
-    });
+    }).filter(
+      (o) =>
+        !((o.kind === "weighing" || o.kind === "weighingRemoved") && heldElsewhere.has(o.date)),
+    );
     const history = settings.history === "asked";
     const total = objects.length;
     let pending = 0;
@@ -114,7 +191,7 @@ export function createHealthRunner(
       return;
     }
     running = true;
-    void (async () => {
+    current = (async () => {
       do {
         again = false;
         await once().catch(() => {
@@ -137,5 +214,6 @@ export function createHealthRunner(
     stop() {
       stopped = true;
     },
+    idle: () => current,
   };
 }

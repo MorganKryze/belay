@@ -69,9 +69,10 @@ export type HealthSettings = {
 // version is the last one written, so the next write is always greater.
 export type Written =
   | { state: "workout"; version: number; startedAt: number; endedAt: number }
-  | { state: "weighing"; version: number; kg: number }
+  // `tries`: on a weigh-in an attach moved, the removals Health failed so far.
+  | { state: "weighing"; version: number; kg: number; tries?: number }
   | { state: "skipped"; version: number; startedAt: number; endedAt: number }
-  | { state: "removed"; version: number };
+  | { state: "removed"; version: number; tries?: number };
 // The import's place in Health's body-mass history, and the days it filled: the `at` it wrote
 // (an edit in Belay changes it) and the reading's time (an earlier one may replace it).
 export type HealthImport = {
@@ -205,6 +206,17 @@ export async function recordWritten(
   const tx = db.transaction("meta", "readwrite");
   const written = ((await tx.store.get(WRITTEN_KEY)) as Record<string, Written> | undefined) ?? {};
   await tx.store.put({ ...written, ...entries }, WRITTEN_KEY);
+  await tx.done;
+}
+
+// Rewrites the record as `change` makes it, in one transaction.
+export async function changeWritten(
+  db: AccountDb,
+  change: (written: Record<string, Written>) => Record<string, Written>,
+): Promise<void> {
+  const tx = db.transaction("meta", "readwrite");
+  const written = ((await tx.store.get(WRITTEN_KEY)) as Record<string, Written> | undefined) ?? {};
+  await tx.store.put(change(written), WRITTEN_KEY);
   await tx.done;
 }
 

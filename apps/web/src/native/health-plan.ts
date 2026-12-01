@@ -20,6 +20,14 @@ export function ownerOf(userId: string): string {
   }
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
+// A weigh-in another account wrote, which an attach moved into this one's record: its key names
+// that account's owner, so the run removes that sample before it writes the day under its own.
+export const movedWeighingKey = (owner: string, date: string): string =>
+  `belay-weighing-${owner}-${date}`;
+export function movedWeighing(key: string): { owner: string; date: string } | null {
+  const m = /^belay-weighing-([0-9a-f]{8})-(\d{4}-\d{2}-\d{2})$/.exec(key);
+  return m ? { owner: m[1]!, date: m[2]! } : null;
+}
 // The record is the account database's own, so its keys need no owner.
 export const keyOf = (o: HealthObject): string =>
   o.kind === "workout" || o.kind === "workoutRemoved" ? sessionKey(o.id) : weighingKey(o.date);
