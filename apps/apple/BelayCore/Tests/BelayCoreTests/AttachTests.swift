@@ -23,15 +23,18 @@ final class AttachInstance: HTTPClient, Sendable {
   private let script: @Sendable (_ sync: Int, _ changes: Int) -> Int?
   private let refusedKind: String?
   private let onSync: @Sendable (Int) -> Void
+  /// The contract version `/api/instance` answers; nil answers nothing a Belay instance would.
+  private let api: Int?
 
   init(
-    refusing refusedKind: String? = nil, onSync: @escaping @Sendable (Int) -> Void = { _ in },
+    api: Int? = nil, refusing refusedKind: String? = nil, onSync: @escaping @Sendable (Int) -> Void = { _ in },
     script: @escaping @Sendable (Int, Int) -> Int? = { _, _ in nil }
   ) throws {
     server = try AccountStore.inMemory(userId: "server")
     self.refusedKind = refusedKind
     self.onSync = onSync
     self.script = script
+    self.api = api
   }
 
   /// Every sync answers `hasMore` while set: a server that never reaches the end.
@@ -58,6 +61,8 @@ final class AttachInstance: HTTPClient, Sendable {
     case "/api/me": return answer(200, #"{"id":"u1","displayName":"Ada"}"#, request)
     case "/api/consent", "/auth/logout": return answer(204, "", request)
     case "/api/sync": break
+    case "/api/instance" where api != nil:
+      return answer(200, #"{"app":"belay","api":\#(api!),"origin":"https://belay.example"}"#, request)
     default: return answer(404, "", request)
     }
     onSync(index)
@@ -451,6 +456,20 @@ actor Sante: HealthWriting {
     #expect(try rows(local).sets.count == 2)
   }
 
+  @Test func aResumeSendsNothingToAnInstanceAnsweringOneAndKeepsTheMark() async throws {
+    try session()
+    let stopped = try AttachInstance(script: { _, changes in changes > 0 ? 0 : nil })
+    _ = await attach(stopped).openPreview(userId: "u1")
+    #expect(await attach(stopped).run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.offline))
+
+    let behind = try AttachInstance(api: 1)
+    #expect(await attach(behind).resume(localId: "local", finish: finish) == nil)
+    #expect(behind.syncs.isEmpty)
+    #expect(marks.read()?.state == .offline)
+    #expect(localExists)
+    #expect(token.value.withLock { $0 } != nil)
+  }
+
   @Test func anOfflineStopKeepsTheMarkForTheResume() async throws {
     try session()
     let instance = try AttachInstance(script: { _, changes in changes > 0 ? 0 : nil })
@@ -712,7 +731,8 @@ actor Sante: HealthWriting {
       await attach.cancel(userId: "u1")
       reached.formUnion(instance.seen.map(\.path))
     }
-    #expect(reached == ["/api/sync", "/auth/logout"])
+    // The resume asks the version first, without the token.
+    #expect(reached == ["/api/instance", "/api/sync", "/auth/logout"])
   }
 
   // Two steps at once.
