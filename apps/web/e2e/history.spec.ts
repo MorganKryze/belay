@@ -392,3 +392,42 @@ test.describe("with Sessions only, on Wednesday 7 October 2026", () => {
     await expect(page.getByRole("list", { name: "Legend" }).getByRole("listitem")).toHaveCount(2);
   });
 });
+
+// A session with an effort: its row carries the mark, its page the tile, read only.
+test.describe("the effort of a session", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-10-07T18:00:00+02:00"));
+  });
+  const effort: Change = {
+    kind: "workout",
+    id: id(2),
+    field: "effort",
+    value: 4,
+    at: "2026-10-07T09:30:00.000Z",
+  };
+  for (const theme of ["light", "dark"] as const) {
+    for (const width of [360, 390, 1280]) {
+      test(`the row and the tile have no axe violation and no overflow, ${theme} at ${width} px`, async ({
+        page,
+      }) => {
+        await page.addInitScript((t) => localStorage.setItem("belay.theme", t), theme);
+        await page.setViewportSize({ width, height: 800 });
+        await openHistory(page, [...month("2026-10"), effort]);
+        if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
+        const row = page.getByRole("region", { name: "Recent" }).getByRole("link").first();
+        await expect(row).toContainText("Hard");
+        const over = () =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          );
+        expect(await over()).toBeLessThanOrEqual(0);
+        await expectNoAxeViolations(page);
+        await row.click();
+        const tile = page.getByRole("group", { name: "Effort" });
+        await expect(tile).toContainText("Hard");
+        expect(await over()).toBeLessThanOrEqual(0);
+        await expectNoAxeViolations(page);
+      });
+    }
+  }
+});

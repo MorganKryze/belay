@@ -373,4 +373,20 @@ describe("the History segment", () => {
       ),
     ).toBeTruthy();
   });
+
+  it("the history row carries the mark of its effort", async () => {
+    await seed(ADA.id, [
+      ...MONTH,
+      { kind: "workout", id: id(2), field: "effort", value: 5, at: "2026-10-05T17:30:00.000Z" },
+    ]);
+    fakeApi({ me: ADA });
+    renderRoute("/workouts?tab=history");
+    const list = await screen.findByRole("region", { name: "Recent" });
+    const rows = within(list).getAllByRole("link");
+    expect(rows.map((a) => a.textContent?.replace(/\s+/g, " "))).toEqual([
+      "Tue, Oct 6 · 1 h 10 Session C · Glutes + light pull",
+      "Mon, Oct 5 · 58 min Session B · Legs All out",
+      "Fri, Oct 2 · 1 h 04 Session A · Push",
+    ]);
+  });
 });

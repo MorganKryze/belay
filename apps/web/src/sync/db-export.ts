@@ -54,6 +54,8 @@ export async function importChanges(
         counts.written++;
         if (change.kind === "workout" && change.field === "effort" && change.value !== null)
           counts.efforts++;
+        // An effort alone is no entry: the session is already counted, and its effort has its own count.
+        if (change.kind === "workout" && change.field === "effort") continue;
         entries.add(entryOf(change));
       }
       counts.entries = entries.size;

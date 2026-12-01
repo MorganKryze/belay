@@ -201,6 +201,23 @@ describe("a session logged afterwards (spec D10)", () => {
     // Begun at noon, before Monday's B at 18:00: B stays the last one, C comes next.
     expect(nextInRotation((await stored()).history.workouts, rotation, null)?.code).toBe("C");
   });
+  it.each([
+    ["en", "Save", "Add at least one set"],
+    ["fr", "Enregistrer", "Ajoute au moins une série"],
+  ])(
+    "refuses to save a session logged with no set, in %s, and writes nothing",
+    async (lang, save, message) => {
+      await seed(ADA.id, PAST);
+      await i18n.changeLanguage(lang);
+      fakeApi({ me: ADA });
+      renderRoute("/workout/edit?code=B&date=2026-10-06&minutes=60");
+      await waitFor(() => slot("Barbell full squat"));
+      const before = (await stored()).outbox.length;
+      fireEvent.click(screen.getByRole("button", { name: save }));
+      expect((await screen.findByRole("alert")).textContent).toBe(message);
+      expect((await stored()).outbox.length).toBe(before);
+    },
+  );
 });
 
 describe("correcting a finished session (spec D9)", () => {

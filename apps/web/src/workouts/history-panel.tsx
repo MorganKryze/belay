@@ -1,4 +1,5 @@
 import { type ISODate, toISODate } from "@belay/shared/body/dates";
+import { EffortMark } from "@/components/effort-mark";
 import { SignInLink } from "@/components/sign-in-link";
 import type { Activity } from "@belay/shared/training/activities";
 import type { Workout } from "@belay/shared/training/workout";
@@ -166,6 +167,11 @@ function History({ account }: { account: OpenAccount }) {
                       t,
                     )}`}
                     sub={workoutTitle(item.workout, sessions, t)}
+                    value={
+                      item.workout.effort != null ? (
+                        <EffortMark floor={item.workout.effort} />
+                      ) : undefined
+                    }
                     trailing="push"
                   />
                 ) : (
