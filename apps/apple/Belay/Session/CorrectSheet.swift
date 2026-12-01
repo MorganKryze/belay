@@ -96,8 +96,13 @@ struct CorrectSheet: View {
                 if !adding {
                     Section {
                         Button(role: .destructive) { asking = true } label: {
-                            Label { Text("Supprimer la série", tableName: "SessionTools") } icon: { Image(systemName: "trash") }
-                                .frame(minHeight: 44)
+                            // A row of its own, not a Label: the list's label style held the title to one height.
+                            HStack(spacing: 14) {
+                                Image(systemName: "trash").accessibilityHidden(true)
+                                Text("Supprimer la série", tableName: "SessionTools").fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 44)
                         }
                         .foregroundStyle(.danger)
                         .accessibilityIdentifier("correct-remove")
