@@ -1451,6 +1451,16 @@
           }
         }
       }
+    },
+    "Une partie a été envoyée ; le reste reste sur ce téléphone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part was sent; the rest stays on this phone"
+          }
+        }
+      }
     }
   }
 }

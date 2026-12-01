@@ -135,6 +135,15 @@ public struct AttachMarks: @unchecked Sendable {
     "outbox", "rejected", "efforts", "activeSession", "healthSettings", "healthWritten", "stepsWritten",
   ]
 
+  static let signingInKey = "belay.attach.signingIn"
+
+  /// The origin a sign-in was under way on, until its preview's mark or its cancel.
+  public func signingIn() -> String? { defaults.string(forKey: Self.signingInKey) }
+
+  func setSigningIn(_ origin: String?) { defaults.set(origin, forKey: Self.signingInKey) }
+
+  public func clearSigningIn() { setSigningIn(nil) }
+
   func write(_ mark: AttachMark) {
     guard let data = try? JSONEncoder().encode(mark) else { return }
     defaults.set(data, forKey: Self.key)
@@ -323,6 +332,8 @@ public struct Attach: Sendable {
           run: kept?.run ?? UUIDv7.make(at: Date()), consent: kept?.consent,
           pulled: kept?.pulled ?? !exists, refused: kept?.refused ?? [], local: kept?.local, abandoned: kept?.abandoned))
       else { return .failed }
+      // The mark now ends this session at a launch: the sign-in's key has done its part.
+      if marks.signingIn() == origin { marks.setSigningIn(nil) }
       guard let account = try? store(userId) else { return .failed }
       return await pull(account, userId: userId, rounds: Self.maxRounds)
     }
@@ -410,28 +421,28 @@ public struct Attach: Sendable {
     }
   }
 
-  /// The account a sign-in mark names: none yet.
-  static let signingIn = ""
+  /// Written before the sign-in keeps its token, whatever mark is there: a kill before the
+  /// preview leaves the instance named, so the next launch ends that session.
+  public func markSignIn() {
+    marks.setSigningIn(origin)
+  }
 
-  /// Written before the sign-in keeps its token: a kill before the preview leaves a `preview`
-  /// mark naming no account, so the next launch ends that session rather than keep it. Never
-  /// over a mark already there, which a launch resumes or ends on its own. False when one was.
-  @discardableResult
-  public func markSignIn() -> Bool {
-    marks.replace(nil, with: AttachMark(
-      account: Self.signingIn, origin: origin, batchSize: Bounds.maxChanges, state: .preview,
-      run: UUIDv7.make(at: Date()), consent: nil, pulled: false, refused: [], local: nil, abandoned: nil))
+  /// At launch: a sign-in a kill cut before its preview ends, its token logged out and forgotten.
+  public func endSignInCutShort() async {
+    guard marks.signingIn() == origin else { return }
+    marks.setSigningIn(nil)
+    await endSession()
   }
 
   /// « Pas maintenant », a preview left, or a step before « Envoyer » failing: no mark, the store
   /// the preview pulled goes when nothing waits in its queue, and the session ends. `userId` nil:
-  /// the account was never named, only the sign-in's mark goes. The tap `keeper` holds for this
+  /// the account was never named, only the sign-in's key goes. The tap `keeper` holds for this
   /// instance goes too: one the server never recorded is not sent for another sign-in.
   public func cancel(userId: String?, keeper: ConsentKeeper? = nil) async {
     keeper?.forget(at: session.instance)
     await serial { () async -> Void in
-      if let mark = marks.read(in: folder), mark.origin == origin,
-         mark.account == Self.signingIn || mark.account == userId { drop(mark) }
+      if marks.signingIn() == origin { marks.setSigningIn(nil) }
+      if let userId, let mark = marks.read(in: folder), mark.origin == origin, mark.account == userId { drop(mark) }
       await endSession()
     }
   }

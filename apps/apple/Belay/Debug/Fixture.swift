@@ -115,12 +115,16 @@ import WebKit
 /// `/api/me` and the sync meet 410 at once. `killed` has a deletion recorded and its session still
 /// kept, as a kill between the two leaves them.
 ///
+/// `localAttachProfile` holds only a profile, `localAttachRemoved` only a removed weigh-in.
 /// `localAttach` is local with three weigh-ins, the last today, on an instance whose sync lands
 /// with nothing new, for « Connecter à un serveur »; `localAttachBusy` has a séance open too.
 /// `-BelayAttach offline` has every sync carrying changes meet no network. Other words, comma
 /// separated: `meOffline` (`/api/me` meets no network), `refusing` (a finished séance with one set
 /// too, and every weigh-in and set the sync refuses), `held` (the account's pull holds two
-/// weigh-ins), `logoutHangs` (`/auth/logout` never answers).
+/// weigh-ins), `logoutHangs` (`/auth/logout` never answers), `meHangs` (`/api/me` never answers),
+/// `pullFails` (a sync carrying no change fails), `consentMidRun` (once changes went, the next
+/// sync asks consent again), `resuming` (an offline attach waits at launch, its consent recorded)
+/// with `syncHangs` (every sync waits). `refusing` refuses the séance too.
 ///
 /// `oldWebData` stands for the launch before the update: `doneToday`'s store, with a cookie, local
 /// storage and a database in the web view's data, and the erase not run, so the next launch, on
@@ -219,12 +223,33 @@ enum Fixture {
                     if mode == "localAttachBusy" {
                         _ = try TrainingModel(store: store, didWrite: {}, now: Date.init, timeZone: .current).start()
                     }
+                    if attachFlags.contains("resuming"), let url = URL(string: origin) {
+                        try session.keep(origin: url.absoluteString, token: "fixture-token")
+                        let mark: [String: Any] = [
+                            "account": userId, "origin": url.absoluteString, "batchSize": 100, "state": "offline",
+                            "run": "fixture-run", "consent": ["version": 1, "at": "2026-11-06T08:00:00.000Z"],
+                            "pulled": false, "refused": [] as [Any], "local": id,
+                        ]
+                        defaults.set(try JSONSerialization.data(withJSONObject: mark), forKey: "belay.attach")
+                    }
                     if attachFlags.contains("refusing") {
                         let model = TrainingModel(store: store, didWrite: {}, now: Date.init, timeZone: .current)
                         _ = try model.start()
                         try model.act { _ = try $0.logNext(count: nil, weightKg: nil, expecting: nil) }
                         try model.finish()
                         try model.closeSummary(note: "")
+                    }
+                }
+                // Only what the counts leave out: a profile, or a weigh-in removed.
+                if mode == "localAttachProfile" || mode == "localAttachRemoved" {
+                    let store = try AccountStore.openLocal(id: id, in: folder)
+                    let actions = BodyActions(store: store, now: { Self.now }, timeZone: .current)
+                    if mode == "localAttachProfile" {
+                        try actions.setProfile(.height, .set(175))
+                    } else {
+                        let today = toISODate(Self.now, timeZone: .current)
+                        try actions.weigh(date: today, kg: 80)
+                        try actions.deleteWeight(date: today)
                     }
                 }
                 if mode == "localForgotten" || mode == "localForgetting" {
@@ -340,7 +365,7 @@ enum Fixture {
     }
 
     private static let localModes: Set = [
-        "local", "localForgotten", "localForgetting", "localStaleSession", "localOrphans", "localAttach", "localAttachBusy",
+        "local", "localForgotten", "localForgetting", "localStaleSession", "localOrphans", "localAttach", "localAttachBusy", "localAttachProfile", "localAttachRemoved",
     ]
     /// The fixture instance's kept consent, as an instance's sign-in keeps it.
     nonisolated static let consentKey = "consent.\(origin)"
@@ -1020,6 +1045,11 @@ enum Fixture {
                 Color.clear
                     .frame(width: 1, height: 1)
                     .accessibilityElement()
+                    .accessibilityIdentifier("debug-signing-in")
+                    .accessibilityValue(Self.defaults.map { AttachMarks(defaults: $0).signingIn() == nil ? "no" : "yes" } ?? "no")
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
                     .accessibilityIdentifier("debug-page")
                     .accessibilityValue(shownPage.withLock { $0 })
             }
@@ -1445,6 +1475,8 @@ private nonisolated struct FixtureClient: HTTPClient {
     static let consentHeld = Mutex<Bool?>(nil)
     /// Whether the instance deleted the account: every call with its token then meets 410.
     static let deleted = Mutex(Fixture.deleteMode == "elsewhere")
+    /// `consentMidRun`: a sync carrying changes was answered.
+    static let changesWent = Mutex(false)
     let refusesSync: Bool
     let refusesMe: Bool
     let meUnreachable: Bool
@@ -1508,11 +1540,25 @@ private nonisolated struct FixtureClient: HTTPClient {
             answer = "{}"
             status = 401
         // `-BelayAttach offline`: a sync carrying changes meets no network; a pull goes through.
+        case "/api/sync" where answersSync && Fixture.attachFlags.contains("syncHangs"):
+            try await Task.sleep(for: .seconds(3_600))
+            throw URLError(.timedOut)
+        case "/api/sync" where answersSync && Fixture.attachFlags.contains("pullFails"):
+            answer = "{}"
+            status = 500
+        case "/api/sync" where answersSync && Fixture.attachFlags.contains("consentMidRun")
+            && Self.changesWent.withLock({ $0 }):
+            answer = #"{"error":"consent_required"}"#
+            status = 403
+        case "/api/sync" where answersSync && Fixture.attachFlags.contains("consentMidRun")
+            && !(request.httpBody.map { String(decoding: $0, as: UTF8.self).contains(#""changes":[]"#) } ?? true):
+            Self.changesWent.withLock { $0 = true }
+            answer = #"{"cursor":"fixture","workouts":[],"sets":[],"activities":[],"rejected":[],"hasMore":false}"#
         case "/api/sync" where answersSync && Fixture.attachFlags.contains("refusing"):
             // Every weigh-in and set carried is refused; a pull goes through.
             let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             let changes = body?["changes"] as? [[String: Any]] ?? []
-            let refused = changes.enumerated().filter { ["weight", "set"].contains($0.element["kind"] as? String) }
+            let refused = changes.enumerated().filter { ["weight", "set", "workout"].contains($0.element["kind"] as? String) }
                 .map { #"{"index":\#($0.offset),"reason":"invalid"}"# }.joined(separator: ",")
             answer = #"{"cursor":"fixture","workouts":[],"sets":[],"activities":[],"rejected":[\#(refused)],"hasMore":false}"#
         case "/api/sync" where answersSync && Fixture.attachFlags.contains("held"):
@@ -1542,6 +1588,9 @@ private nonisolated struct FixtureClient: HTTPClient {
                 ? #"{"app":"belay","api":\#(api),"origin":"\#(Fixture.origin)"}"#
                 : #"{"app":"belay","api":\#(api),"origin":"\#(Fixture.origin)","consentVersion":1,"privacy":\#(privacy)}"#
         case "/auth/native/token": answer = #"{"token":"fixture-token"}"#
+        case "/api/me" where Fixture.attachFlags.contains("meHangs"):
+            try await Task.sleep(for: .seconds(3_600))
+            throw URLError(.timedOut)
         case "/api/me" where Fixture.attachFlags.contains("meOffline"): throw URLError(.notConnectedToInternet)
         case "/auth/logout" where Fixture.attachFlags.contains("logoutHangs"):
             try await Task.sleep(for: .seconds(3_600))

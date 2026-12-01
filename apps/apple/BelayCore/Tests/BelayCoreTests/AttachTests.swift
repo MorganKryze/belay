@@ -554,27 +554,40 @@ actor Sante: HealthWriting {
 
   @Test func aKillBetweenTheSignInAndThePreviewEndsTheSessionAtTheNextLaunch() async throws {
     let instance = try AttachInstance()
-    let attach = attach(instance)
-    #expect(attach.markSignIn())
+    attach(instance).markSignIn()
     // The sign-in kept its token, then the app was killed before the preview.
-    let launched = self.attach(instance)
 
-    #expect(await launched.resume(localId: "local", finish: finish) == nil)
+    await attach(instance).endSignInCutShort()
     #expect(token.value.withLock { $0 } == nil)
     #expect(instance.events.filter { $0 == "/auth/logout" }.count == 1)
-    #expect(marks.read() == nil)
+    #expect(marks.signingIn() == nil)
   }
 
-  @Test func theSignInMarkNeverReplacesAnAttachWaitingToResume() async throws {
-    let instance = try AttachInstance()
-    let attach = attach(instance)
-    _ = await attach.openPreview(userId: "u1")
+  @Test func aKillDuringASignInEndsItsSessionBesideAnotherInstancesMark() async throws {
+    let other = try AttachInstance()
+    _ = await attach(other, at: URL(string: "https://other.example")!).openPreview(userId: "u1")
     var mark = try #require(marks.read())
     mark.state = .offline
     marks.write(mark)
+    let instance = try AttachInstance()
+    attach(instance).markSignIn()
 
-    #expect(!attach.markSignIn())
+    #expect(marks.read() == mark, "the other attach's mark stays")
+    #expect(marks.signingIn() == origin.absoluteString)
+    await attach(instance).endSignInCutShort()
+    #expect(token.value.withLock { $0 } == nil)
+    #expect(instance.events.filter { $0 == "/auth/logout" }.count == 1)
     #expect(marks.read() == mark)
+  }
+
+  @Test func thePreviewClearsTheSignInKey() async throws {
+    let instance = try AttachInstance()
+    let attach = attach(instance)
+    attach.markSignIn()
+    _ = await attach.openPreview(userId: "u1")
+    #expect(marks.signingIn() == nil)
+    await attach.endSignInCutShort()
+    #expect(!instance.events.contains("/auth/logout"), "a launch after the preview leaves it to the mark")
   }
 
   @Test func aStopBeforeTheAccountIsKnownDropsTheSignInMarkAndTheKeptTap() async throws {
@@ -587,7 +600,7 @@ actor Sante: HealthWriting {
 
     await attach.cancel(userId: nil, keeper: keeper)
 
-    #expect(marks.read() == nil)
+    #expect(marks.signingIn() == nil)
     #expect(keeper.kept(for: at) == nil)
     #expect(Array(instance.events.suffix(2)) == ["forget", "/auth/logout"])
   }

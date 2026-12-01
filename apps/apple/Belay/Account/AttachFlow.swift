@@ -1,5 +1,6 @@
 import BelayCore
 import os
+import Synchronization
 import SwiftUI
 
 /// « Connecter à un serveur » in local mode: the address, the instance's notice, its sign-in, then
@@ -23,6 +24,8 @@ final class AttachFlow {
         case later
         /// The notice, the sign-in or the account stopped it: nothing left this phone.
         case nothingSent
+        /// The account stopped it after some batches went: those are on it, the rest stays here.
+        case partlySent
         case done
     }
 
@@ -111,13 +114,14 @@ final class AttachFlow {
             Self.log.error("attach preview not counted: \(String(describing: error), privacy: .public)")
             return stop(.nothingSent)
         }
-        // Nothing here to send: no preview to read, the account opens.
-        if plan.counts == ImportCounts() { return await send() }
+        // Nothing would reach the account: no preview to read, the account opens. The counts
+        // leave out the profile, the target, notes and removed rows, so they cannot tell.
+        if plan.changes == 0 && plan.overlap.isEmpty { return await send() }
         step = .preview(plan)
     }
 
     /// A step before « Envoyer » failed: said at once; the session ends behind it, its token
-    /// forgotten before the logout, which may never answer. The earlier address stays.
+    /// forgotten before the logout, which may never answer.
     private func stop(_ outcome: Step) {
         step = outcome
         end()
@@ -134,9 +138,11 @@ final class AttachFlow {
     func send(abandoning: Bool = false) async {
         guard let attach, let instance, let userId, !running else { return }
         step = .sending(sent: 0, total: 0)
+        let went = Mutex(false)
         let result = await account.runAttach(
             attach, at: instance, userId: userId, consent: consent, abandoning: abandoning,
             progress: { [weak self] sent, total in
+                if sent > 0 { went.withLock { $0 = true } }
                 Task { @MainActor in
                     guard let self, case .sending = self.step else { return }
                     self.step = .sending(sent: sent, total: total)
@@ -150,7 +156,7 @@ final class AttachFlow {
             refusedNames = held.map { Self.name($0, rows: rows) }
             step = .refused(held)
         case .stopped(.offline), .stopped(.failed): step = .later
-        case .stopped: step = .nothingSent
+        case .stopped: step = went.withLock { $0 } ? .partlySent : .nothingSent
         }
     }
 
@@ -211,7 +217,7 @@ final class AttachFlow {
         guard !running else { return }
         let ends: Bool
         switch step {
-        case .later, .waiting, .done, .nothingSent, .busy: ends = false
+        case .later, .waiting, .done, .nothingSent, .partlySent, .busy: ends = false
         case .address, .preparing, .preview, .refused, .sending: ends = true
         }
         account.closeAttach()

@@ -73,6 +73,10 @@ struct AttachView: View {
             outcome(
                 symbol: "iphone", id: "attach-nothing",
                 Text("Rien n’a été envoyé\u{202F}: tes données restent sur ce téléphone", tableName: "Account"), nil)
+        case .partlySent:
+            outcome(
+                symbol: "iphone", id: "attach-partly",
+                Text("Une partie a été envoyée\u{202F}; le reste reste sur ce téléphone", tableName: "Account"), nil)
         case .done:
             outcome(
                 symbol: "checkmark.circle", id: "attach-done",
@@ -357,6 +361,8 @@ struct AttachView: View {
         case .later: words = String(localized: "L’envoi reprendra à la prochaine ouverture", table: "Account")
         case .nothingSent:
             words = String(localized: "Rien n’a été envoyé\u{202F}: tes données restent sur ce téléphone", table: "Account")
+        case .partlySent:
+            words = String(localized: "Une partie a été envoyée\u{202F}; le reste reste sur ce téléphone", table: "Account")
         case .done: words = String(localized: "Tes données sont sur \(flow.host)", table: "Account")
         default: return
         }

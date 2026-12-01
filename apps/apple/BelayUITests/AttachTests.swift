@@ -71,6 +71,78 @@ final class AttachTests: XCTestCase {
         ended(app)
     }
 
+    /// Each stop before the preview: nothing sent, and nothing promised for later.
+    private func nothingSent(attach: String?, more: [String] = []) {
+        let app = launch("localAttach", attach: attach, more: more)
+        signIn(app)
+        XCTAssertTrue(element(app, "attach-nothing").waitForExistence(timeout: 15), "nothing left the phone")
+        XCTAssertFalse(element(app, "attach-later").exists, "no resume is promised")
+        ended(app)
+        app.terminate()
+    }
+
+    func testAConsentTheServerDoesNotTakeSaysNothingWasSent() {
+        nothingSent(attach: nil, more: ["-BelayConsent", "failing"])
+    }
+
+    func testAPullThatFailsSaysNothingWasSent() {
+        nothingSent(attach: "pullFails")
+    }
+
+    func testTheIdentityStopForgetsTheKeptTap() {
+        let app = launch("localAttach", attach: "meOffline")
+        signIn(app)
+        XCTAssertTrue(element(app, "attach-nothing").waitForExistence(timeout: 15))
+        let none = NSPredicate(format: "value BEGINSWITH 'kept·none'")
+        expectation(for: none, evaluatedWith: element(app, "debug-consent"))
+        waitForExpectations(timeout: 10)
+    }
+
+    func testTheSignInIsMarkedUntilThePreview() {
+        let app = launch("localAttach", attach: "meHangs")
+        signIn(app)
+        let marked = NSPredicate(format: "value == 'yes'")
+        expectation(for: marked, evaluatedWith: element(app, "debug-signing-in"))
+        waitForExpectations(timeout: 10)
+    }
+
+    func testAStopAfterSomeChangesWentSaysAPartWent() {
+        let app = launch("localAttach", attach: "consentMidRun")
+        preview(app)
+        element(app, "attach-send").tap()
+        let partly = element(app, "attach-partly")
+        XCTAssertTrue(partly.waitForExistence(timeout: 20), "the stop is said")
+        XCTAssertTrue(partly.label.contains("Une partie a été envoyée"), partly.label)
+        XCTAssertFalse(element(app, "attach-nothing").exists)
+    }
+
+    func testAPhoneHoldingOnlyAProfileStillShowsThePreview() {
+        let app = launch("localAttachProfile")
+        preview(app)
+    }
+
+    func testAPhoneHoldingOnlyARemovedWeighInStillShowsThePreview() {
+        let app = launch("localAttachRemoved")
+        preview(app)
+    }
+
+    func testAResumeAtLaunchSaysWhyTheRowAndTheStartWait() {
+        let app = launch("localAttach", attach: "resuming,syncHangs")
+        let open = app.buttons["Voir la séance"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        XCTAssertTrue(element(app, "start-attaching").waitForExistence(timeout: 10), "the start says why it waits")
+        XCTAssertFalse(app.buttons["Commencer la séance"].isEnabled, "the start waits")
+        app.navigationBars.buttons.firstMatch.tap()
+        let settings = app.buttons["settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let row = element(app, "local-connect")
+        for _ in 0..<30 where !row.isHittable { app.swipeUp() }
+        XCTAssertFalse(row.isEnabled, "the row waits")
+        XCTAssertTrue(element(app, "local-attaching").exists, "and says why")
+    }
+
     func testAStopIsSaidAtOnceWhileTheLogoutNeverAnswers() {
         let app = launch("localAttach", attach: "meOffline,logoutHangs")
         signIn(app)
@@ -87,6 +159,10 @@ final class AttachTests: XCTestCase {
         let set = rows.matching(NSPredicate(format: "label BEGINSWITH 'Série'")).firstMatch
         XCTAssertTrue(set.exists, "a set is named")
         XCTAssertTrue(set.label.contains("série 1"), "its exercise and number: \(set.label)")
+        let year = String(Calendar.current.component(.year, from: .now))
+        let seance = rows.matching(NSPredicate(format: "label BEGINSWITH 'Séance, '")).firstMatch
+        XCTAssertTrue(seance.exists, "the séance is named")
+        XCTAssertTrue(seance.label.contains(" · ") && seance.label.contains(year), "its name and day: \(seance.label)")
         // No id, as a UUID's dashes and hex would read.
         XCTAssertFalse(rows.matching(NSPredicate(format: "label MATCHES '.*[0-9a-f]{8}-[0-9a-f]{4}.*'")).firstMatch.exists,
                        "no raw key")

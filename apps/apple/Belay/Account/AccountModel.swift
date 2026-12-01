@@ -187,6 +187,7 @@ final class AccountModel {
         path.start(queue: .main)
         // A session kept from an earlier launch learns what the instance says of it now.
         recheck()
+        endSignInCutShort()
         resumeAttach()
     }
 
@@ -204,6 +205,16 @@ final class AccountModel {
             guard result == .done else { return }
             await self?.attached(userId: mark.account, at: instance, from: local)
         }
+    }
+
+    /// An attach's sign-in a kill cut before its preview: that session ends, logged out. Only a
+    /// local phone signs in for an attach; one signed in since keeps its session.
+    private func endSignInCutShort() {
+        let marks = AttachMarks(defaults: defaults)
+        guard let origin = marks.signingIn() else { return }
+        guard case .local = state, let instance = Instance(storedOrigin: origin) else { return marks.clearSigningIn() }
+        let attach = makeAttach(at: instance)
+        Task.detached { await attach.endSignInCutShort() }
     }
 
     private func resumeEnded() { resumingAttach = false }
