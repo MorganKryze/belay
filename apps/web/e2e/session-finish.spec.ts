@@ -172,7 +172,10 @@ test("deleting takes two confirmations and leaves no session behind", async ({ p
   await expect.poll(() => ends(page, server)).toEqual(["removed"]);
   await expect(sessionBar(page)).toHaveCount(0);
   await page.goto("/workouts?tab=history");
-  // Only Monday's session: the one deleted is in no list.
+  // The history lists one month: the seeded session, three days back, may sit in the previous one.
+  if (DAY.getMonth() !== new Date().getMonth())
+    await page.getByRole("button", { name: "Previous month" }).click();
+  // Only the seeded session: the one deleted is in no list.
   await expect(page.getByRole("link", { name: /Session A · Push/ })).toHaveCount(1);
 });
 
