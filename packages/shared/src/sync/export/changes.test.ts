@@ -349,8 +349,11 @@ describe("the changes that rebuild exported rows", () => {
 
   it("a row without effortAt gives no effort change", () => {
     const rows = empty();
-    const { effort: _, effortAt: __, ...older } = workout(20, (k) => T(100 + k));
-    rows.workouts = [older, workout(30, () => null)];
+    // A row from before the effort existed: the keys are absent, not null.
+    const older: Record<string, unknown> = { ...workout(20, (k) => T(100 + k)) };
+    delete older.effort;
+    delete older.effortAt;
+    rows.workouts = [older as (typeof rows.workouts)[number], workout(30, () => null)];
     const changes = changesFromRows(rows, EXPORTED);
     expect(changes.some((c) => c.kind === "workout" && c.field === "effort")).toBe(false);
   });
