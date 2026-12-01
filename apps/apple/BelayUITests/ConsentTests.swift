@@ -111,6 +111,17 @@ final class ConsentTests: XCTestCase {
         XCTAssertFalse(app.buttons["sync-consent"].exists, "no bar either")
     }
 
+    func testAFinishedSeanceShowsTheNoticeOnceItsSummaryCloses() {
+        let app = launch("finished", consent: "none", api: "same")
+        let resume = app.buttons["Reprendre"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 15), "the séance is open")
+        resume.tap()
+        app.finishSession()
+        XCTAssertFalse(app.navigationBars["Ton accord"].waitForExistence(timeout: 3), "nothing over the summary")
+        app.buttons["summary-close"].tap()
+        XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 15), "the notice comes once it closes")
+    }
+
     func testAnOldAccountRefusingIsSignedOutHere() {
         let app = launch("fresh", consent: "none", api: "same")
         openTheNoticeFromTheBanner(app)

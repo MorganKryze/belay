@@ -197,9 +197,10 @@ struct RootView: View {
         }
     }
 
-    /// The instance asks consent, no notice is up and no séance is open.
+    /// The instance asks consent, no notice is up, no séance is open and no cover is up:
+    /// the app's own sheet cannot show over a cover, so a finished séance's summary closes first.
     private var consentDue: Bool {
-        account.syncStatus == .consentRequired && account.consentAsk == nil && training.open == nil
+        account.syncStatus == .consentRequired && account.consentAsk == nil && training.open == nil && !model.coverOpen
     }
 
     /// A tab's own stack, bound to its stored path.
