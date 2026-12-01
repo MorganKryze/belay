@@ -38,6 +38,35 @@ public struct HistoryActions: Sendable {
     }
   }
 
+  /// Saves a program's schedule from the rhythm sheet as one change, against `opened`, the
+  /// schedule the sheet opened on (its mode as it ran). The same mode with the same fixed days
+  /// writes nothing, so a schedule synced in while the sheet was open is never overwritten by an
+  /// untouched sheet; a fixed week naming no session of the rotation writes nothing either. Back
+  /// in rotation, the stored days are kept. Returns whether a change was written.
+  @discardableResult
+  public func setSchedule(programId: String, schedule: Schedule, opened: Schedule) throws -> Bool {
+    try store.writer.write { db in
+      let programs = try AccountStore.programs(db)
+      guard let row = programs.programs.first(where: { $0.id == programId && !$0.removed }) else {
+        throw HistoryError.notLive
+      }
+      let rotation = rotationOf(programs)
+      let fixed = schedule.mode == .fixed
+      if fixed
+        && !schedule.days.contains(where: { day in rotation.contains { $0.sessionId == day } })
+      {
+        return false
+      }
+      let same = schedule.mode == opened.mode && (!fixed || schedule.days == opened.days)
+      if same { return false }
+      let value = Schedule(mode: schedule.mode, days: fixed ? schedule.days : row.schedule.days)
+      try AccountStore.write(
+        db,
+        [.program(ProgramChange(id: programId, at: Instant.string(now()), edit: .schedule(value)))])
+      return true
+    }
+  }
+
   /// Deletes an ended session, its sets with it as the server reads them. Deleting one already
   /// gone writes nothing.
   public func removeSession(workoutId: String) throws {

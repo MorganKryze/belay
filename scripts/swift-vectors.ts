@@ -281,7 +281,11 @@ import {
   type Week,
   weekdayOf,
 } from "../packages/shared/src/training/schedule";
-import { STARTING_DAYS, weekOrder } from "../packages/shared/src/training/schedule-week";
+import {
+  proposeWeek,
+  STARTING_DAYS,
+  weekOrder,
+} from "../packages/shared/src/training/schedule-week";
 import { isEffort } from "../packages/shared/src/training/workout";
 import * as fx from "../packages/shared/src/training/schedule-fixtures";
 import type { EditRow } from "../apps/web/src/workouts/editor";
@@ -5750,6 +5754,109 @@ function afterwardsVectors() {
   return { times, changes, defaults };
 }
 
+// The week the rhythm sheet proposes on switching to fixed days: a weekday learned from the last
+// 28 days before today (a session there in 2 distinct weeks, the most often, a tie to the earlier
+// letter), else the starting pattern for 1 to 8 sessions. Each case reads its days in its zone.
+// Built after the afterwards file: the fixtures' ids count up, and the other files keep theirs.
+function rhythmVectors() {
+  const zones = ["Europe/Paris", "America/Los_Angeles", "Pacific/Kiritimati", "UTC"];
+  const today = fx.NEXT_MON;
+  const back = (days: number) => addDays(today, -days);
+  const three = rotationOf(fx.stored(3));
+  const histories: [string, () => Done[], string | null][] = [
+    ["no history", () => [], null],
+    [
+      "A on Mondays, B on Wednesdays",
+      () => [fx.A(back(7)), fx.A(back(14)), fx.B(back(12)), fx.B(back(19)), fx.B(back(26))],
+      null,
+    ],
+    [
+      "A and B tie on Tuesday",
+      () => [fx.B(back(6)), fx.A(back(13)), fx.B(back(20)), fx.A(back(27))],
+      null,
+    ],
+    [
+      "B leads A on Tuesday",
+      () => [fx.B(back(6)), fx.A(back(13)), fx.B(back(20)), fx.B(back(27))],
+      null,
+    ],
+    [
+      "A twice on one Monday",
+      () => [
+        fx.A(back(7)),
+        fx.A(back(7), { startedAt: fx.local(back(7), 8), endedAt: fx.local(back(7), 9) }),
+      ],
+      null,
+    ],
+    ["A once", () => [fx.A(back(7))], null],
+    ["A on the 28th day back and the 21st", () => [fx.A(back(28)), fx.A(back(21))], null],
+    ["A on the 29th day back and the 22nd", () => [fx.A(back(29)), fx.A(back(22))], null],
+    ["A today and a week ago", () => [fx.A(today), fx.A(back(7))], null],
+    [
+      "A by letter before the program became active",
+      () => [fx.did("A", null, back(7)), fx.did("A", null, back(14))],
+      fx.local(back(3), 12),
+    ],
+    [
+      "A by letter after the program became active",
+      () => [fx.did("A", null, back(7)), fx.did("A", null, back(14))],
+      fx.local(back(20), 12),
+    ],
+    [
+      "A by id before the program became active",
+      () => [fx.A(back(7)), fx.A(back(14))],
+      fx.local(back(3), 12),
+    ],
+    ["A removed once", () => [fx.A(back(7)), fx.A(back(14), { removed: true })], null],
+    ["A not ended once", () => [fx.A(back(7)), fx.A(back(14), { endedAt: null })], null],
+    [
+      "a session out of the rotation",
+      () => [fx.did("Z", fx.UNKNOWN, back(7)), fx.did("Z", fx.UNKNOWN, back(14))],
+      null,
+    ],
+    [
+      "A at 23:30 on Sundays",
+      () => [
+        fx.A(back(8), { startedAt: fx.local(back(8), 23, 30), endedAt: fx.local(back(7), 0, 30) }),
+        fx.A(back(15), {
+          startedAt: fx.local(back(15), 23, 30),
+          endedAt: fx.local(back(14), 0, 30),
+        }),
+      ],
+      null,
+    ],
+  ];
+  const learned = zones.flatMap((zone) =>
+    inZone(zone, () =>
+      histories.map(([name, make, activeAt]) => {
+        const workouts = make();
+        return {
+          name: `${zone}: ${name}`,
+          timeZone: zone,
+          workouts: workouts.map(asRow),
+          rotation: three,
+          today,
+          activeAt,
+          result: proposeWeek(workouts, three, today, activeAt),
+        };
+      }),
+    ),
+  );
+  const starting = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
+    const rotation = n === 0 ? [] : rotationOf(fx.stored(n));
+    return {
+      name: `${rotation.length} sessions, no history`,
+      timeZone: "UTC",
+      workouts: [],
+      rotation,
+      today,
+      activeAt: null,
+      result: proposeWeek([], rotation, today, null),
+    };
+  });
+  return { proposeWeek: [...learned, ...starting] };
+}
+
 const rules = rulesVectors();
 const tools = toolVectors();
 const files = [
@@ -5775,6 +5882,7 @@ const files = [
   { path: core("Tests/BelayCoreTests/Vectors/body.json"), data: bodyVectors() },
   { path: core("Tests/BelayCoreTests/Vectors/export.json"), data: exportVectors() },
   { path: core("Tests/BelayCoreTests/Vectors/afterwards.json"), data: afterwardsVectors() },
+  { path: core("Tests/BelayCoreTests/Vectors/rhythm.json"), data: rhythmVectors() },
   { path: core("Sources/BelayCore/Resources/seed.json"), data: SEED },
   { path: core("Sources/BelayCore/Resources/science.json"), data: scienceCatalogue() },
   { path: core("Sources/BelayCore/Resources/figure.json"), data: bodyFigure() },
