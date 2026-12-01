@@ -273,6 +273,44 @@ describe("a session on the phone", () => {
     expect((await readRejected(db)).map((r) => r.reason)).toEqual(["refused", "unknown_exercise"]);
   });
 
+  it("keeps a session's effort with its time", async () => {
+    await recordChanges(db, [
+      start(),
+      { kind: "workout", id: W, field: "effort", value: 3, at: LATER },
+    ]);
+    expect((await readHistory(db)).workouts).toEqual([workoutRow({ effort: 3, effortAt: LATER })]);
+  });
+
+  it("a refused effort goes back to none", async () => {
+    await recordChanges(db, [
+      start(),
+      { kind: "workout", id: W, field: "effort", value: 3, at: LATER },
+    ]);
+    const sent = await readOutbox(db);
+    await applyServer(db, sent, answer({ rejected: [{ index: 1, reason: "refused" }] }));
+    expect((await readHistory(db)).workouts[0]).toMatchObject({ effort: null, effortAt: null });
+  });
+
+  it("keeps a pending effort over an older one the server's row holds", async () => {
+    await recordChanges(db, [start()]);
+    await applyServer(db, await readOutbox(db), answer({}));
+    await recordChanges(db, [{ kind: "workout", id: W, field: "effort", value: 4, at: LATER }]);
+    await applyServer(
+      db,
+      [],
+      answer({
+        workouts: [
+          workoutRow({ effort: 1, effortAt: AT, note: "dure", noteAt: "2026-10-07T17:20:00.000Z" }),
+        ],
+      }),
+    );
+    expect((await readHistory(db)).workouts[0]).toMatchObject({
+      effort: 4,
+      effortAt: LATER,
+      note: "dure",
+    });
+  });
+
   it("keeps a pulled effort with its time", async () => {
     await applyServer(db, [], answer({ workouts: [workoutRow({ effort: 4, effortAt: LATER })] }));
     expect((await readHistory(db)).workouts).toEqual([workoutRow({ effort: 4, effortAt: LATER })]);
