@@ -430,8 +430,10 @@ export function overlapCount(
       if (!mine) continue;
       for (const field of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
         if (isTime(field)) continue;
-        const time = timeKey(theirs, field);
-        if (time !== undefined && theirs[time] === null) continue;
+        // A time the file holds as null, or lacks while this side has one, means the file never
+        // wrote the value: a row from before the field existed.
+        const time = timeKey(theirs, field) ?? timeKey(mine, field);
+        if (time !== undefined && (theirs[time] ?? null) === null) continue;
         if (canonical(mine[field]) !== canonical(theirs[field])) values.push({ kind, key, field });
       }
     }

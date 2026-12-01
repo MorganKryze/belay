@@ -423,6 +423,17 @@ describe("the changes that rebuild exported rows", () => {
 });
 
 describe("the values an import would meet on both sides", () => {
+  it("leaves out an effort the file never wrote: a row from before the effort existed", () => {
+    const here = fixture();
+    const other = fixture();
+    const older: Record<string, unknown> = { ...other.workouts[0]! };
+    delete older.effort;
+    delete older.effortAt;
+    other.workouts[0] = older as (typeof other.workouts)[number];
+    expect(here.workouts[0]!.effort).not.toBeNull();
+    expect(overlapCount(here, other)).toEqual({ count: 0, values: [] });
+  });
+
   it("counts a value on both sides with other contents, and not an equal one or one side's only", () => {
     const here = fixture();
     expect(overlapCount(here, fixture())).toEqual({ count: 0, values: [] });
