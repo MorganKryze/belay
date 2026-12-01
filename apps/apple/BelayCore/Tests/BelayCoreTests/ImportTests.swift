@@ -167,6 +167,21 @@ private func file(_ name: String) throws -> ExportFile {
     #expect(try queued() == waiting)
   }
 
+  @Test func aClearCountsNoEffortAndAnEffortAloneNoEntry() throws {
+    let file = try file("legacy")
+    let ended = file.rows.workouts[0]
+    let first = try store.importFile(file)
+    #expect(first.efforts == 3)
+    let again = try store.importFile(file)
+    #expect(again.efforts == 0 && again.entries == 0, "a second import counts none")
+    let floor = WorkoutChange(id: ended.id, at: "2026-11-20T08:00:00.000Z", edit: .effort(2))
+    let given = try store.importChanges([.workout(floor)])
+    #expect(given.efforts == 1 && given.entries == 0, "an effort is not a saisie")
+    let clear = WorkoutChange(id: ended.id, at: "2026-11-20T08:10:00.000Z", edit: .effort(nil))
+    let cleared = try store.importChanges([.workout(clear)])
+    #expect(cleared.written == 1 && cleared.efforts == 0)
+  }
+
   @Test func aRenamedCreatineKeepsItsKind() throws {
     let file = try file("ahead")
     _ = try store.importFile(file)

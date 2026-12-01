@@ -529,7 +529,8 @@ private func changeObjects(_ rows: Object, exportedAt: String) -> [Object] {
 
 /// What an import wrote, or with a dry run would write: the changes written, those the merge
 /// refuses (a rep range or warm-ups for another measure than the slot's), the entries as the
-/// queue counts them (a session with its sets is one), and the sessions whose effort it writes.
+/// queue counts them (a session with its sets is one, an effort alone none), and the sessions it
+/// gives a floor to.
 public struct Imported: Sendable, Equatable {
   public var written = 0
   public var refused = 0
@@ -575,7 +576,11 @@ extension AccountStore {
           }
           try Rows.enqueue(db, change)
           counts.written += 1
-          if case .workout(let w) = change, case .effort = w.edit { counts.efforts += 1 }
+          // A floor written counts as an effort, a clear as none; an effort alone is no entry.
+          if case .workout(let w) = change, case .effort(let floor) = w.edit {
+            if floor != nil { counts.efforts += 1 }
+            continue
+          }
           entries.insert(change.entry)
         }
         counts.entries = entries.count

@@ -5,7 +5,6 @@ import {
   type Counts,
   countsOf,
   type ExportRows,
-  legacyEffortChanges,
   type Overlap,
   overlapCount,
 } from "@belay/shared/sync/export/changes";
@@ -102,7 +101,7 @@ export type Preview =
       overlap: { count: number; values: Overlap[] };
       // Another account of this same instance wrote the file.
       otherAccount: boolean;
-      // Sessions whose effort comes with an older file, dated at the session's end.
+      // The sessions the import would give a floor to, as the dry run writes them.
       efforts: number;
       // Changes the merge would refuse, left out of the import.
       refused: number;
@@ -141,7 +140,7 @@ export async function previewImport(
   if (!read.ok) return read;
   const { rows, source, exportedAt } = read.file;
   const changes = changesFromRows(rows, exportedAt);
-  const { refused, entries } = await importChanges(db, changes, { dry: true });
+  const { refused, entries, efforts } = await importChanges(db, changes, { dry: true });
   const current = await readExportRows(db);
   return {
     ok: true,
@@ -153,7 +152,7 @@ export async function previewImport(
       here.account !== undefined &&
       source.origin === here.origin &&
       source.account !== here.account,
-    efforts: legacyEffortChanges(rows).length,
+    efforts,
     refused,
     entries,
     changes,

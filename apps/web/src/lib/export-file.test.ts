@@ -163,6 +163,37 @@ describe("previewing an import", () => {
       .map((workoutId) => ({ workoutId, floor: 4 }));
     const preview = await previewImport(db, JSON.stringify(file), here);
     expect(preview).toMatchObject({ ok: true, efforts: n });
+    if (!preview.ok) return;
+    await applyImport(db, preview.changes);
+    const again = await previewImport(db, JSON.stringify(file), here);
+    expect(again).toMatchObject({ ok: true, efforts: 0 });
+  });
+
+  it("counts no effort for a session whose effort the file clears", async () => {
+    const file = JSON.parse((await exportOf(other)).text) as { rows: Record<string, unknown> };
+    file.rows.workouts = [
+      {
+        id: WORKOUT_1,
+        sessionCode: "A",
+        sessionName: "Poussée",
+        plan: [...sessionByCode("A", starterProgram)!.slots],
+        planAt: null,
+        startedAt: T(2),
+        startedAtAt: null,
+        endedAt: T(10),
+        endedAtAt: T(10),
+        note: null,
+        noteAt: null,
+        effort: null,
+        effortAt: T(11),
+        exerciseNotes: {},
+        exerciseNotesAt: null,
+        removed: false,
+        removedAt: null,
+      },
+    ];
+    const preview = await previewImport(db, JSON.stringify(file), here);
+    expect(preview).toMatchObject({ ok: true, efforts: 0 });
   });
 
   it.each([
