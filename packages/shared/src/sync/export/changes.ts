@@ -44,7 +44,7 @@ export type ExportRows = {
 // A file from before the effort was a field of the session: its `efforts` list, read only.
 export type LegacyEfforts = { efforts?: { workoutId: string; floor: number | null }[] };
 
-// The effort a file from before M3 gives: each floor of a session in the file, ended, whose row
+// The effort a file from before the session row carried its effort gives: each floor of a session in the file, ended, whose row
 // holds no effort time of its own, dated at the session's end. A row's own effort is never
 // replaced, an open session has no end to date by, and no floor, or one outside the floors, is no effort.
 // A session is named in any case, and of two rows holding it, the last is read.

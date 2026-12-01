@@ -5449,7 +5449,7 @@ function exportVectors() {
       ],
     },
   };
-  // A file from before M3: efforts as a list. One session ended with no effort of its own (dated
+  // A file from before the session row carried its effort: efforts as a list. One session ended with no effort of its own (dated
   // at its end), one open (none), one whose row holds its own effort (kept).
   const [ended, open] = full.rows.workouts;
   const legacy: ExportFile = {
