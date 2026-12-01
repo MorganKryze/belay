@@ -61,10 +61,11 @@ public struct ExportFile: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey { case workoutId, floor }
 
-    // Any number reads, as the web reads it; the session's id is held in lower case.
+    // Any number reads, as the web reads it; the session's id is held as written, the import
+    // matching it in any case.
     public init(from decoder: any Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
-      workoutId = try c.decode(String.self, forKey: .workoutId).lowercased()
+      workoutId = try c.decode(String.self, forKey: .workoutId)
       let number = try c.decodeNullable(Double.self, forKey: .floor)
       floor = number.flatMap { $0 == $0.rounded() && abs($0) < 1e9 ? Int($0) : nil }
     }

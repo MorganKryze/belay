@@ -47,11 +47,12 @@ export type LegacyEfforts = { efforts?: { workoutId: string; floor: number | nul
 // The effort a file from before M3 gives: each floor of a session in the file, ended, whose row
 // holds no effort time of its own, dated at the session's end. A row's own effort is never
 // replaced, an open session has no end to date by, and no floor, or one outside the floors, is no effort.
+// A session is named in any case, and of two rows holding it, the last is read.
 export function legacyEffortChanges(rows: ExportRows & LegacyEfforts): Change[] {
-  const byId = new Map(rows.workouts.map((w) => [w.id, w]));
+  const byId = new Map(rows.workouts.map((w) => [w.id.toLowerCase(), w]));
   const out: Change[] = [];
   for (const e of rows.efforts ?? []) {
-    const w = byId.get(e.workoutId);
+    const w = byId.get(e.workoutId.toLowerCase());
     if (!isEffort(e.floor) || !w || w.endedAt === null || (w.effortAt ?? null) !== null) continue;
     out.push({ kind: "workout", id: w.id, field: "effort", value: e.floor, at: w.endedAt });
   }

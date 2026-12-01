@@ -2406,6 +2406,238 @@
             "removedAt": null,
             "effort": 3,
             "effortAt": "2026-11-20T07:45:00.000Z"
+          },
+          {
+            "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d16",
+            "sessionCode": "B",
+            "sessionId": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d08",
+            "sessionName": "Haut",
+            "plan": [
+              {
+                "exerciseId": "ds:0025",
+                "sets": 4,
+                "repRange": [
+                  6,
+                  8
+                ],
+                "rirTarget": [
+                  1,
+                  2
+                ],
+                "restSec": 150,
+                "warmupSets": 2,
+                "isMain": true,
+                "groupKey": null
+              },
+              {
+                "exerciseId": "ds:0405",
+                "sets": 3,
+                "repRange": [
+                  8,
+                  10
+                ],
+                "rirTarget": [
+                  1,
+                  2
+                ],
+                "restSec": 120,
+                "warmupSets": 1,
+                "isMain": true,
+                "groupKey": null
+              },
+              {
+                "exerciseId": "ds:0739",
+                "sets": 3,
+                "repRange": [
+                  10,
+                  12
+                ],
+                "rirTarget": [
+                  1,
+                  2
+                ],
+                "restSec": 120,
+                "warmupSets": 2,
+                "isMain": true,
+                "groupKey": null
+              },
+              {
+                "exerciseId": "ds:0334",
+                "sets": 3,
+                "repRange": [
+                  12,
+                  20
+                ],
+                "rirTarget": [
+                  0,
+                  1
+                ],
+                "restSec": 0,
+                "warmupSets": 0,
+                "isMain": false,
+                "groupKey": "4"
+              },
+              {
+                "exerciseId": "ds:0201",
+                "sets": 3,
+                "repRange": [
+                  10,
+                  15
+                ],
+                "rirTarget": [
+                  0,
+                  1
+                ],
+                "restSec": 0,
+                "warmupSets": 0,
+                "isMain": false,
+                "groupKey": "4"
+              },
+              {
+                "exerciseId": "ds:0605",
+                "sets": 3,
+                "repRange": [
+                  10,
+                  15
+                ],
+                "rirTarget": [
+                  0,
+                  1
+                ],
+                "restSec": 75,
+                "warmupSets": 0,
+                "isMain": false,
+                "groupKey": "4"
+              }
+            ],
+            "planAt": "2026-11-20T07:12:00.000Z",
+            "startedAt": "2026-11-20T07:12:00.000Z",
+            "startedAtAt": "2026-11-20T07:12:00.000Z",
+            "endedAt": null,
+            "endedAtAt": null,
+            "note": null,
+            "noteAt": null,
+            "exerciseNotes": {},
+            "exerciseNotesAt": null,
+            "removed": false,
+            "removedAt": null
+          },
+          {
+            "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d16",
+            "sessionCode": "A",
+            "sessionId": null,
+            "sessionName": "Poussée",
+            "plan": [
+              {
+                "exerciseId": "ds:0025",
+                "sets": 4,
+                "repRange": [
+                  6,
+                  8
+                ],
+                "rirTarget": [
+                  1,
+                  2
+                ],
+                "restSec": 150,
+                "warmupSets": 2,
+                "isMain": true,
+                "groupKey": null
+              },
+              {
+                "exerciseId": "ds:0405",
+                "sets": 3,
+                "repRange": [
+                  8,
+                  10
+                ],
+                "rirTarget": [
+                  1,
+                  2
+                ],
+                "restSec": 120,
+                "warmupSets": 1,
+                "isMain": true,
+                "groupKey": null
+              },
+              {
+                "exerciseId": "ds:0739",
+                "sets": 3,
+                "repRange": [
+                  10,
+                  12
+                ],
+                "rirTarget": [
+                  1,
+                  2
+                ],
+                "restSec": 120,
+                "warmupSets": 2,
+                "isMain": true,
+                "groupKey": null
+              },
+              {
+                "exerciseId": "ds:0334",
+                "sets": 3,
+                "repRange": [
+                  12,
+                  20
+                ],
+                "rirTarget": [
+                  0,
+                  1
+                ],
+                "restSec": 0,
+                "warmupSets": 0,
+                "isMain": false,
+                "groupKey": "4"
+              },
+              {
+                "exerciseId": "ds:0201",
+                "sets": 3,
+                "repRange": [
+                  10,
+                  15
+                ],
+                "rirTarget": [
+                  0,
+                  1
+                ],
+                "restSec": 0,
+                "warmupSets": 0,
+                "isMain": false,
+                "groupKey": "4"
+              },
+              {
+                "exerciseId": "ds:0605",
+                "sets": 3,
+                "repRange": [
+                  10,
+                  15
+                ],
+                "rirTarget": [
+                  0,
+                  1
+                ],
+                "restSec": 75,
+                "warmupSets": 0,
+                "isMain": false,
+                "groupKey": "4"
+              }
+            ],
+            "planAt": null,
+            "startedAt": "2026-11-20T07:12:00.000Z",
+            "startedAtAt": null,
+            "endedAt": "2026-11-20T07:40:00.000Z",
+            "endedAtAt": "2026-11-20T07:40:00.000Z",
+            "note": "Bonne séance",
+            "noteAt": "2026-11-20T07:41:00.000Z",
+            "exerciseNotes": {
+              "0": "Prise serrée"
+            },
+            "exerciseNotesAt": "2026-11-20T07:42:00.000Z",
+            "removed": false,
+            "removedAt": null
           }
         ],
         "sets": [
@@ -2603,6 +2835,10 @@
           {
             "workoutId": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d15",
             "floor": 5
+          },
+          {
+            "workoutId": "0199C3A2-7B1E-7CC0-8F3E-2D4B5A6C7D16",
+            "floor": 2
           }
         ]
       }
@@ -6208,9 +6444,366 @@
       },
       {
         "kind": "workout",
+        "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d16",
+        "field": "start",
+        "sessionCode": "B",
+        "sessionId": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d08",
+        "sessionName": "Haut",
+        "plan": [
+          {
+            "exerciseId": "ds:0025",
+            "sets": 4,
+            "repRange": [
+              6,
+              8
+            ],
+            "rirTarget": [
+              1,
+              2
+            ],
+            "restSec": 150,
+            "warmupSets": 2,
+            "isMain": true,
+            "groupKey": null
+          },
+          {
+            "exerciseId": "ds:0405",
+            "sets": 3,
+            "repRange": [
+              8,
+              10
+            ],
+            "rirTarget": [
+              1,
+              2
+            ],
+            "restSec": 120,
+            "warmupSets": 1,
+            "isMain": true,
+            "groupKey": null
+          },
+          {
+            "exerciseId": "ds:0739",
+            "sets": 3,
+            "repRange": [
+              10,
+              12
+            ],
+            "rirTarget": [
+              1,
+              2
+            ],
+            "restSec": 120,
+            "warmupSets": 2,
+            "isMain": true,
+            "groupKey": null
+          },
+          {
+            "exerciseId": "ds:0334",
+            "sets": 3,
+            "repRange": [
+              12,
+              20
+            ],
+            "rirTarget": [
+              0,
+              1
+            ],
+            "restSec": 0,
+            "warmupSets": 0,
+            "isMain": false,
+            "groupKey": "4"
+          },
+          {
+            "exerciseId": "ds:0201",
+            "sets": 3,
+            "repRange": [
+              10,
+              15
+            ],
+            "rirTarget": [
+              0,
+              1
+            ],
+            "restSec": 0,
+            "warmupSets": 0,
+            "isMain": false,
+            "groupKey": "4"
+          },
+          {
+            "exerciseId": "ds:0605",
+            "sets": 3,
+            "repRange": [
+              10,
+              15
+            ],
+            "rirTarget": [
+              0,
+              1
+            ],
+            "restSec": 75,
+            "warmupSets": 0,
+            "isMain": false,
+            "groupKey": "4"
+          }
+        ],
+        "startedAt": "2026-11-20T07:12:00.000Z",
+        "at": "2026-11-20T07:12:00.000Z"
+      },
+      {
+        "kind": "workout",
+        "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d16",
+        "field": "plan",
+        "value": [
+          {
+            "exerciseId": "ds:0025",
+            "sets": 4,
+            "repRange": [
+              6,
+              8
+            ],
+            "rirTarget": [
+              1,
+              2
+            ],
+            "restSec": 150,
+            "warmupSets": 2,
+            "isMain": true,
+            "groupKey": null
+          },
+          {
+            "exerciseId": "ds:0405",
+            "sets": 3,
+            "repRange": [
+              8,
+              10
+            ],
+            "rirTarget": [
+              1,
+              2
+            ],
+            "restSec": 120,
+            "warmupSets": 1,
+            "isMain": true,
+            "groupKey": null
+          },
+          {
+            "exerciseId": "ds:0739",
+            "sets": 3,
+            "repRange": [
+              10,
+              12
+            ],
+            "rirTarget": [
+              1,
+              2
+            ],
+            "restSec": 120,
+            "warmupSets": 2,
+            "isMain": true,
+            "groupKey": null
+          },
+          {
+            "exerciseId": "ds:0334",
+            "sets": 3,
+            "repRange": [
+              12,
+              20
+            ],
+            "rirTarget": [
+              0,
+              1
+            ],
+            "restSec": 0,
+            "warmupSets": 0,
+            "isMain": false,
+            "groupKey": "4"
+          },
+          {
+            "exerciseId": "ds:0201",
+            "sets": 3,
+            "repRange": [
+              10,
+              15
+            ],
+            "rirTarget": [
+              0,
+              1
+            ],
+            "restSec": 0,
+            "warmupSets": 0,
+            "isMain": false,
+            "groupKey": "4"
+          },
+          {
+            "exerciseId": "ds:0605",
+            "sets": 3,
+            "repRange": [
+              10,
+              15
+            ],
+            "rirTarget": [
+              0,
+              1
+            ],
+            "restSec": 75,
+            "warmupSets": 0,
+            "isMain": false,
+            "groupKey": "4"
+          }
+        ],
+        "at": "2026-11-20T07:12:00.000Z"
+      },
+      {
+        "kind": "workout",
+        "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d16",
+        "field": "startedAt",
+        "value": "2026-11-20T07:12:00.000Z",
+        "at": "2026-11-20T07:12:00.000Z"
+      },
+      {
+        "kind": "workout",
+        "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d16",
+        "field": "start",
+        "sessionCode": "A",
+        "sessionId": null,
+        "sessionName": "Poussée",
+        "plan": [
+          {
+            "exerciseId": "ds:0025",
+            "sets": 4,
+            "repRange": [
+              6,
+              8
+            ],
+            "rirTarget": [
+              1,
+              2
+            ],
+            "restSec": 150,
+            "warmupSets": 2,
+            "isMain": true,
+            "groupKey": null
+          },
+          {
+            "exerciseId": "ds:0405",
+            "sets": 3,
+            "repRange": [
+              8,
+              10
+            ],
+            "rirTarget": [
+              1,
+              2
+            ],
+            "restSec": 120,
+            "warmupSets": 1,
+            "isMain": true,
+            "groupKey": null
+          },
+          {
+            "exerciseId": "ds:0739",
+            "sets": 3,
+            "repRange": [
+              10,
+              12
+            ],
+            "rirTarget": [
+              1,
+              2
+            ],
+            "restSec": 120,
+            "warmupSets": 2,
+            "isMain": true,
+            "groupKey": null
+          },
+          {
+            "exerciseId": "ds:0334",
+            "sets": 3,
+            "repRange": [
+              12,
+              20
+            ],
+            "rirTarget": [
+              0,
+              1
+            ],
+            "restSec": 0,
+            "warmupSets": 0,
+            "isMain": false,
+            "groupKey": "4"
+          },
+          {
+            "exerciseId": "ds:0201",
+            "sets": 3,
+            "repRange": [
+              10,
+              15
+            ],
+            "rirTarget": [
+              0,
+              1
+            ],
+            "restSec": 0,
+            "warmupSets": 0,
+            "isMain": false,
+            "groupKey": "4"
+          },
+          {
+            "exerciseId": "ds:0605",
+            "sets": 3,
+            "repRange": [
+              10,
+              15
+            ],
+            "rirTarget": [
+              0,
+              1
+            ],
+            "restSec": 75,
+            "warmupSets": 0,
+            "isMain": false,
+            "groupKey": "4"
+          }
+        ],
+        "startedAt": "2026-11-20T07:12:00.000Z",
+        "at": "2026-11-20T07:12:00.000Z"
+      },
+      {
+        "kind": "workout",
+        "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d16",
+        "field": "ended",
+        "value": "2026-11-20T07:40:00.000Z",
+        "at": "2026-11-20T07:40:00.000Z"
+      },
+      {
+        "kind": "workout",
+        "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d16",
+        "field": "note",
+        "value": "Bonne séance",
+        "at": "2026-11-20T07:41:00.000Z"
+      },
+      {
+        "kind": "workout",
+        "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d16",
+        "field": "exerciseNotes",
+        "value": {
+          "0": "Prise serrée"
+        },
+        "at": "2026-11-20T07:42:00.000Z"
+      },
+      {
+        "kind": "workout",
         "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d05",
         "field": "effort",
         "value": 4,
+        "at": "2026-11-20T07:40:00.000Z"
+      },
+      {
+        "kind": "workout",
+        "id": "0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d16",
+        "field": "effort",
+        "value": 2,
         "at": "2026-11-20T07:40:00.000Z"
       },
       {

@@ -479,10 +479,11 @@ private func changeObjects(_ rows: Object, exportedAt: String) -> [Object] {
   // A file from before the effort was a session's field lists its efforts apart: each floor of an
   // ended session in the file whose row holds no effort time of its own is that session's effort,
   // dated at its end. A row's own effort is never replaced, an open session has no end to date by,
-  // and no floor, or one off the scale, is no effort.
+  // and no floor, or one off the scale, is no effort. A session is named in any case, and of two
+  // rows holding it, the last is read.
   var sessions: [String: Object] = [:]
   for r in list("workouts") {
-    guard case .string(let id)? = r["id"], sessions[id.lowercased()] == nil else { continue }
+    guard case .string(let id)? = r["id"] else { continue }
     sessions[id.lowercased()] = r
   }
   for e in list("efforts") {

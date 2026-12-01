@@ -147,8 +147,10 @@ private func file(_ name: String) throws -> ExportFile {
     #expect(try effortOf(ended.id)! == (4, ended.endedAt))
     #expect(try effortOf(open.id)! == (nil, nil), "an open session has no end to date by")
     #expect(try effortOf(own.id)! == (3, own.effortAt), "a row's own effort is never replaced")
-    #expect(try queuedEfforts().sorted() == [ended.id, own.id].sorted())
-    #expect(imported.efforts == 2)
+    let twice = file.rows.workouts[4]
+    #expect(try effortOf(twice.id)! == (2, twice.endedAt), "named in capitals, its last row read")
+    #expect(try queuedEfforts().sorted() == [ended.id, own.id, twice.id].sorted())
+    #expect(imported.efforts == 3)
     #expect(try store.efforts().isEmpty, "no draft: the effort is the session's own")
   }
 

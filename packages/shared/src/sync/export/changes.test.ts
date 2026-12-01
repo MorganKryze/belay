@@ -394,6 +394,25 @@ describe("the changes that rebuild exported rows", () => {
       expect(effortChanges(rows)).toEqual([]);
     });
 
+    it("matches a session named in capitals", () => {
+      const rows = {
+        ...legacy([{ workoutId: id(20).toUpperCase(), floor: 5 }]),
+        workouts: [bare(20)],
+      };
+      expect(effortChanges(rows)).toEqual([
+        { kind: "workout", id: id(20), field: "effort", value: 5, at: T(21) },
+      ]);
+    });
+
+    it("takes the last of two rows holding the same session", () => {
+      const open = { ...bare(20), endedAt: null };
+      const efforts = legacy([{ workoutId: id(20), floor: 5 }]);
+      expect(effortChanges({ ...efforts, workouts: [open, bare(20)] })).toEqual([
+        { kind: "workout", id: id(20), field: "effort", value: 5, at: T(21) },
+      ]);
+      expect(effortChanges({ ...efforts, workouts: [bare(20), open] })).toEqual([]);
+    });
+
     it("a legacy effort never replaces the row's own", () => {
       const own = { ...bare(20), effort: 2, effortAt: T(90) };
       const rows = { ...legacy([{ workoutId: id(20), floor: 5 }]), workouts: [own] };

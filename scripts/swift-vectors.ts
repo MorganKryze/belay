@@ -5459,11 +5459,16 @@ function exportVectors() {
         ended!,
         { ...open!, removed: false, removedAt: null },
         { ...ended!, id: id(15), effort: 3, effortAt: T(45) },
+        // The same session twice: the last row is the one read, here ended.
+        { ...open!, id: id(16), removed: false, removedAt: null },
+        { ...ended!, id: id(16) },
       ],
       efforts: [
         { workoutId: ended!.id, floor: 4 },
         { workoutId: open!.id, floor: 3 },
         { workoutId: id(15), floor: 5 },
+        // Named in capitals: the same session.
+        { workoutId: id(16).toUpperCase(), floor: 2 },
       ],
     },
   };
