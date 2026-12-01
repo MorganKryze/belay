@@ -107,6 +107,8 @@ struct AfterwardsEditor: View {
     @State private var sheet: SetSheet?
     @State private var empty = false
     @State private var failed = false
+    /// « Enregistrer » is writing: a second tap does nothing.
+    @State private var saving = false
     @Environment(\.dismiss) private var dismiss
 
     private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "afterwards")
@@ -200,14 +202,18 @@ struct AfterwardsEditor: View {
     }
 
     private func save() {
+        // A second tap while the first writes would log the session twice.
+        guard !saving else { return }
         guard !draft.sets.isEmpty else {
             empty = true
             return
         }
+        saving = true
         do {
             try training.logAfterwards(code: code, date: date, minutes: minutes, sets: draft.written)
             dismiss()
         } catch {
+            saving = false
             Self.log.error("session not logged: \(AccountStore.logLabel(error), privacy: .public)")
             failed = true
         }

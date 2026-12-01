@@ -75,6 +75,16 @@ final class SeancesAfterwardsTests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "past.set").count, 2)
     }
 
+    func testADoubleTapOnEnregistrerLogsTheSessionOnce() {
+        let app = editor()
+        addSet(app, kg: "60")
+        element(app, "afterwards-save").doubleTap()
+        let monday = rows(app).matching(NSPredicate(format: "label CONTAINS %@", "Lundi 5 octobre"))
+        XCTAssertTrue(monday.firstMatch.waitForExistence(timeout: 5), "Historique shows the session on Monday")
+        XCTAssertEqual(monday.count, 1, "one session written, not two")
+        XCTAssertEqual(rows(app).count, 2)
+    }
+
     func testAnnulerWritesNothing() {
         let app = editor()
         addSet(app, kg: "60")
