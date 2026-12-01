@@ -193,6 +193,8 @@
       "importing": "Import en cours…",
       "imported_one": "{{count}} saisie importée.",
       "imported_other": "{{count}} saisies importées.",
+      "importedEfforts_one": "{{count}} effort importé.",
+      "importedEfforts_other": "{{count}} efforts importés.",
       "nothingNew": "Rien de nouveau : cet appareil a déjà tout ce fichier.",
       "importFailed": "Import impossible : rien n’a été écrit. Réessaie.",
       "notBelay": "Ce fichier ne contient pas de données Belay.",

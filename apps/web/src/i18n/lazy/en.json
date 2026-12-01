@@ -193,6 +193,8 @@
       "importing": "Importing…",
       "imported_one": "{{count}} entry imported.",
       "imported_other": "{{count}} entries imported.",
+      "importedEfforts_one": "{{count}} effort imported.",
+      "importedEfforts_other": "{{count}} efforts imported.",
       "nothingNew": "Nothing new: this device already has all of this file.",
       "importFailed": "Couldn't import: nothing was written. Try again.",
       "notBelay": "This file holds no Belay data.",

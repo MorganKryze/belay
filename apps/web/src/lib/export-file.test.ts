@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answer } from "@/test/answer";
 import { type AccountDb, applyServer, openAccountDb, readOutbox, recordChanges } from "@/sync/db";
 import { readExportRows } from "@/sync/db-export";
+import en from "../i18n/lazy/en.json";
+import fr from "../i18n/lazy/fr.json";
 import { applyImport, buildExport, previewImport, saveExport } from "./export-file";
 
 const saveDocument = vi.fn();
@@ -275,5 +277,22 @@ describe("saving the file on Android", () => {
     expect(await saveExport(file, false)).toBe("saved");
     expect(click).toHaveBeenCalledOnce();
     expect(saveDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe("the imported-efforts sentence", () => {
+  const sentence = (lang: "en" | "fr", n: number) => {
+    const data = (lang === "en" ? en : fr).settings.data as unknown as Record<string, string>;
+    const form = new Intl.PluralRules(lang).select(n) === "one" ? "one" : "other";
+    return data[`importedEfforts_${form}`]!.replace("{{count}}", String(n));
+  };
+
+  it.each([
+    [0, "0 efforts importés.", "0 efforts imported."],
+    [1, "1 effort importé.", "1 effort imported."],
+    [2, "2 efforts importés.", "2 efforts imported."],
+  ])("reads right at %i", (n, french, english) => {
+    expect(sentence("fr", n)).toBe(n === 0 ? "0 effort importé." : french);
+    expect(sentence("en", n)).toBe(english);
   });
 });

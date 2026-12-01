@@ -214,7 +214,15 @@ export function DataGroup({ account }: { account: OpenAccount }) {
       const entries = await applyImport(account.db, preview.changes);
       await queryClient.invalidateQueries({ queryKey: ["local", userId] });
       account.engine.schedule();
-      say(t("settings.data.imported", { count: entries }));
+      const efforts = preview.efforts;
+      say(
+        [
+          entries > 0 ? t("settings.data.imported", { count: entries }) : "",
+          efforts > 0 ? t("settings.data.importedEfforts", { count: efforts }) : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
       focusStatus.current = true;
     } catch {
       say(t("settings.data.importFailed"), true);
@@ -356,9 +364,10 @@ function ImportPreview({
     DAYS.has(k) ? t("settings.data.days", { count }) : String(count);
   // Another account's file imports: once that account is deleted its ids are free; while it
   // lives, the server refuses each change it still holds and Réglages lists them.
-  const importable = preview.entries > 0;
+  const importable = preview.entries > 0 || preview.efforts > 0;
   // Nothing new only when the file brings something and this device has all of it.
-  const nothingNew = preview.entries === 0 && preview.refused === 0 && kinds.length > 0;
+  const nothingNew =
+    preview.entries === 0 && preview.efforts === 0 && preview.refused === 0 && kinds.length > 0;
   return (
     <>
       <p className={`${note} text-muted-foreground`}>
