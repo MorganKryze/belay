@@ -816,6 +816,29 @@ private actor FakeHealth: HealthWriting {
     #expect(try store.history().workouts.first { $0.id == w }?.effort == 3)
   }
 
+  @Test func aFloorQueuedAgainAndRefusedIsNotQueuedAtTheNextLaunches() throws {
+    let store = try AccountStore.inMemory(userId: userId)
+    try finished(store, w)
+    try store.giveEffort(workoutId: w, floor: 3)
+    try store.settleEffort(workoutId: w, at: Fixture.time(40))
+    try store.writer.write { try $0.execute(sql: "DELETE FROM outbox") }
+    var row = try #require(try store.history().workouts.first { $0.id == w })
+    row.effort = nil
+    row.effortAt = nil
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [row]))
+    try store.settleEndedEfforts(except: nil, at: Fixture.time(70))
+    #expect(try effortChanges(store).count == 1)
+    // The account refuses it: the change is gone and the session reverts to no effort.
+    try store.writer.write { try $0.execute(sql: "DELETE FROM outbox") }
+    try store.applyServer(sent: [], response: Fixture.response(workouts: [row]))
+    #expect(try store.history().workouts.first { $0.id == w }?.effort == nil)
+
+    for minutes in [80.0, 90, 100] {
+      try store.settleEndedEfforts(except: nil, at: Fixture.time(minutes))
+    }
+    #expect(try effortChanges(store).isEmpty, "a refused change stays reverted")
+  }
+
   @Test func aScoreRelatedBeforeItsFloorWasKeptIsNeitherWrittenAgainNorLeftBehind() async throws {
     let store = try storeOn()
     let health = FakeHealth()

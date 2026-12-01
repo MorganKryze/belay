@@ -13,6 +13,9 @@ public struct SessionEffort: Codable, Sendable, Equatable {
   public var settled: Bool
   public var relatedAt: String?
   public var relatedFloor: Int?
+  /// Its floor was queued again once for a session's row that had lost it: never again, so a
+  /// refusal stays reverted.
+  public var requeued: Bool?
 
   public init(
     workoutId: String, floor: Int?, settled: Bool, relatedAt: String?, relatedFloor: Int? = nil
@@ -59,10 +62,15 @@ extension AccountStore {
         else { continue }
         if !effort.settled {
           if try Self.settle(db, effort, at: at) { queued = true }
-        } else if effort.floor != nil, row.effort == nil, row.effortAt == nil {
+        } else if effort.floor != nil, effort.requeued != true, row.effort == nil,
+          row.effortAt == nil
+        {
           // A settled floor the session's row lost (sent back from before its effort): queued
-          // again at the session's end. A clear made anywhere carries its time, so is never this.
-          if try Self.settle(db, effort, at: endedAt) { queued = true }
+          // again once, at the session's end. A clear made anywhere carries its time, so is never
+          // this; a refusal of the change sent again reverts it to this, and stays so.
+          var marked = effort
+          marked.requeued = true
+          if try Self.settle(db, marked, at: endedAt) { queued = true }
         }
       }
       return queued
