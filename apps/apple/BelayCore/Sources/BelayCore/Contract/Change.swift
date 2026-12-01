@@ -220,6 +220,8 @@ public struct WorkoutChange: Codable, Sendable, Equatable {
     case ended(String?)
     /// Nil clears the note.
     case note(String?)
+    /// How hard the session felt, one of `SessionEffort.floors`; nil clears it.
+    case effort(Int?)
     /// By slot index, "0" to "29".
     case exerciseNotes([String: String])
     case removed(Bool)
@@ -249,6 +251,7 @@ public struct WorkoutChange: Codable, Sendable, Equatable {
     case "startedAt": edit = .startedAt(try c.decode(String.self, forKey: .value))
     case "ended": edit = .ended(try c.decodeNullable(String.self, forKey: .value))
     case "note": edit = .note(try c.decodeNullable(String.self, forKey: .value))
+    case "effort": edit = .effort(try c.decodeNullable(Int.self, forKey: .value))
     case "exerciseNotes": edit = .exerciseNotes(try c.decode([String: String].self, forKey: .value))
     case "removed": edit = .removed(try c.decode(Bool.self, forKey: .value))
     default: throw unknownField(field, c)
@@ -279,6 +282,9 @@ public struct WorkoutChange: Codable, Sendable, Equatable {
     case .note(let note):
       try c.encode("note", forKey: .field)
       try c.encode(note, forKey: .value)
+    case .effort(let floor):
+      try c.encode("effort", forKey: .field)
+      try c.encode(floor, forKey: .value)
     case .exerciseNotes(let notes):
       try c.encode("exerciseNotes", forKey: .field)
       try c.encode(notes, forKey: .value)

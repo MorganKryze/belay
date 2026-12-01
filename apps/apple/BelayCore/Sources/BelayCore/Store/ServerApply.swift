@@ -129,6 +129,7 @@ extension AccountStore {
       case .startedAt: row.startedAtAt = nil
       case .ended: (row.endedAt, row.endedAtAt) = (nil, nil)
       case .note: (row.note, row.noteAt) = (nil, nil)
+      case .effort: (row.effort, row.effortAt) = (nil, nil)
       case .exerciseNotes: (row.exerciseNotes, row.exerciseNotesAt) = ([:], nil)
       case .removed: (row.removed, row.removedAt) = (false, nil)
       }

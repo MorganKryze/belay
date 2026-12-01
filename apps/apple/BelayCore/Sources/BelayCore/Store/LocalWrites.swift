@@ -192,6 +192,7 @@ extension AccountStore {
       case .startedAt: return row?.startedAtAt
       case .ended: return row?.endedAtAt
       case .note: return row?.noteAt
+      case .effort: return row?.effortAt
       case .exerciseNotes: return row?.exerciseNotesAt
       case .removed: return row?.removedAt
       }
@@ -239,6 +240,7 @@ extension AccountStore {
       case .startedAt(let time): (row.startedAt, row.startedAtAt) = (time, c.at)
       case .ended(let time): (row.endedAt, row.endedAtAt) = (time, c.at)
       case .note(let note): (row.note, row.noteAt) = (note, c.at)
+      case .effort(let floor): (row.effort, row.effortAt) = (floor, c.at)
       case .exerciseNotes(let notes): (row.exerciseNotes, row.exerciseNotesAt) = (notes, c.at)
       case .removed(let removed): (row.removed, row.removedAt) = (removed, c.at)
       }

@@ -18,6 +18,7 @@
     "maxPosition": 49,
     "maxWarmups": 3,
     "noteMax": 500,
+    "effortFloors": 5,
     "sessionNameMax": 40,
     "programNameMax": 60,
     "positionMax": 999,
@@ -523,6 +524,41 @@
       "name": "note: emoji one past",
       "valid": false,
       "json": "{\"kind\":\"workout\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00\",\"field\":\"note\",\"value\":\"💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪💪\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "effort: cleared",
+      "valid": true,
+      "json": "{\"kind\":\"workout\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00\",\"field\":\"effort\",\"value\":null,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "effort: lowest floor",
+      "valid": true,
+      "json": "{\"kind\":\"workout\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00\",\"field\":\"effort\",\"value\":1,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "effort: highest floor",
+      "valid": true,
+      "json": "{\"kind\":\"workout\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00\",\"field\":\"effort\",\"value\":5,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "effort: below the floors",
+      "valid": false,
+      "json": "{\"kind\":\"workout\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00\",\"field\":\"effort\",\"value\":0,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "effort: past the floors",
+      "valid": false,
+      "json": "{\"kind\":\"workout\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00\",\"field\":\"effort\",\"value\":6,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "effort: not whole",
+      "valid": false,
+      "json": "{\"kind\":\"workout\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00\",\"field\":\"effort\",\"value\":2.5,\"at\":\"2026-11-06T09:30:00.123Z\"}"
+    },
+    {
+      "name": "effort: a string",
+      "valid": false,
+      "json": "{\"kind\":\"workout\",\"id\":\"019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00\",\"field\":\"effort\",\"value\":\"3\",\"at\":\"2026-11-06T09:30:00.123Z\"}"
     },
     {
       "name": "exerciseNotes: none",
@@ -5686,5 +5722,74 @@
         "result": false
       }
     ]
-  }
+  },
+  "workoutRows": [
+    {
+      "name": "without the effort",
+      "row": {
+        "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00",
+        "sessionCode": "A",
+        "plan": [],
+        "planAt": null,
+        "startedAt": "2026-11-06T09:29:00.123Z",
+        "startedAtAt": null,
+        "endedAt": null,
+        "endedAtAt": null,
+        "note": null,
+        "noteAt": null,
+        "exerciseNotes": {},
+        "exerciseNotesAt": null,
+        "removed": false,
+        "removedAt": null
+      },
+      "effort": null,
+      "effortAt": null
+    },
+    {
+      "name": "with the effort",
+      "row": {
+        "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00",
+        "sessionCode": "A",
+        "plan": [],
+        "planAt": null,
+        "startedAt": "2026-11-06T09:29:00.123Z",
+        "startedAtAt": null,
+        "endedAt": null,
+        "endedAtAt": null,
+        "note": null,
+        "noteAt": null,
+        "exerciseNotes": {},
+        "exerciseNotesAt": null,
+        "removed": false,
+        "removedAt": null,
+        "effort": 4,
+        "effortAt": "2026-11-06T09:30:00.123Z"
+      },
+      "effort": 4,
+      "effortAt": "2026-11-06T09:30:00.123Z"
+    },
+    {
+      "name": "with a cleared effort",
+      "row": {
+        "id": "019a5a3c-7b2e-7d41-9c3f-2b8e4d6a1f00",
+        "sessionCode": "A",
+        "plan": [],
+        "planAt": null,
+        "startedAt": "2026-11-06T09:29:00.123Z",
+        "startedAtAt": null,
+        "endedAt": null,
+        "endedAtAt": null,
+        "note": null,
+        "noteAt": null,
+        "exerciseNotes": {},
+        "exerciseNotesAt": null,
+        "removed": false,
+        "removedAt": null,
+        "effort": null,
+        "effortAt": "2026-11-06T09:30:00.123Z"
+      },
+      "effort": null,
+      "effortAt": "2026-11-06T09:30:00.123Z"
+    }
+  ]
 }

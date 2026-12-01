@@ -26,6 +26,7 @@ private struct Vectors: Decodable {
     let maxPosition: Int
     let maxWarmups: Int
     let noteMax: Int
+    let effortFloors: Int
     let sessionNameMax: Int
     let programNameMax: Int
     let positionMax: Int
@@ -198,6 +199,15 @@ private struct Vectors: Decodable {
   let ids: [IdCase]
   let instants: [InstantCase]
   let predicates: Predicates
+  let workoutRows: [WorkoutRowCase]
+
+  /// A server's session row, with the effort it carries or none.
+  struct WorkoutRowCase: Decodable {
+    let name: String
+    let row: JSONValue
+    let effort: Int?
+    let effortAt: String?
+  }
 
   static func load() throws -> Vectors {
     let url = try #require(
@@ -235,6 +245,7 @@ struct ContractVectorTests {
     #expect(Bounds.maxPosition == ts.maxPosition)
     #expect(Bounds.maxWarmups == ts.maxWarmups)
     #expect(Bounds.noteMax == ts.noteMax)
+    #expect(SessionEffort.floors == 1...ts.effortFloors)
     #expect(Bounds.sessionNameMax == ts.sessionNameMax)
     #expect(Bounds.programNameMax == ts.programNameMax)
     #expect(Bounds.positionMax == ts.positionMax)
@@ -274,6 +285,17 @@ struct ContractVectorTests {
       let change = try? ChangeJSON.decode(Data(vector.json.utf8))
       let verdict = change.map { isValid($0, now: now, timeZone: paris) } ?? false
       #expect(verdict == vector.valid, "\(vector.name)")
+    }
+  }
+
+  /// A row with or without the effort reads as the server wrote it and goes back the same.
+  @Test func aWorkoutRowCarriesItsEffort() throws {
+    for vector in try Vectors.load().workoutRows {
+      let bytes = try JSONEncoder().encode(vector.row)
+      let row = try JSONDecoder().decode(WorkoutRow.self, from: bytes)
+      #expect(row.effort == vector.effort && row.effortAt == vector.effortAt, "\(vector.name)")
+      let back = try json(JSONEncoder().encode(row))
+      #expect(withoutNulls(back) == withoutNulls(vector.row), "\(vector.name)")
     }
   }
 
