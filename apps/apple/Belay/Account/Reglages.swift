@@ -15,6 +15,9 @@ struct ReglagesView: View {
     /// The imports' switches, which go on only with Santé's, and turn it on first.
     @State private var importOn = false
     @State private var stepsOn = false
+    /// What came before the switch: offered, asked, or sent; and what would go.
+    @State private var history = HealthHistory.no
+    @State private var historyCounts: (sessions: Int, weighings: Int)?
     /// The switch whose last turn-on iOS refused, Santé's own or one turning it on; it can try again.
     @State private var refused: HealthSwitch?
     /// The server's refusals, read again at each sync that records one.
@@ -54,6 +57,7 @@ struct ReglagesView: View {
                     }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("health-steps-switch")
+                    if healthOn { historyRow }
                 } header: {
                     Text("Sur cet iPhone", tableName: "Health").textCase(nil).foregroundStyle(.ink)
                 } footer: {
@@ -62,7 +66,7 @@ struct ReglagesView: View {
                             refused.refusal
                         } else {
                             Text(
-                                "Tes séances terminées, avec leur intensité, et tes pesées vont dans Santé à partir du moment où tu actives. Importer les pesées ajoute à Belay celles d’une balance connectée ou saisies dans Santé ; une pesée déjà dans Belay n’est jamais remplacée. Importer les pas ajoute tes pas de Santé des 7 derniers jours ; des pas saisis ailleurs ne sont jamais remplacés. Si rien n’arrive, vérifie que Belay peut lire le poids et les pas dans l’app Santé › ta photo › Confidentialité › Apps › Belay. Désactiver laisse dans Santé ce qui y est déjà.",
+                                "Tes séances terminées, avec leur intensité, et tes pesées vont dans Santé à partir du moment où tu actives. « Envoyer l’historique à Santé » y ajoute celles d’avant ; une fois l’historique envoyé, les séances qu’apporte plus tard la connexion à un serveur y vont aussi. Importer les pesées ajoute à Belay celles d’une balance connectée ou saisies dans Santé ; une pesée déjà dans Belay n’est jamais remplacée. Importer les pas ajoute tes pas de Santé des 7 derniers jours ; des pas saisis ailleurs ne sont jamais remplacés. Si rien n’arrive, vérifie que Belay peut lire le poids et les pas dans l’app Santé › ta photo › Confidentialité › Apps › Belay. Désactiver laisse dans Santé ce qui y est déjà.",
                                 tableName: "Health")
                         }
                     }
@@ -89,6 +93,14 @@ struct ReglagesView: View {
         .navigationTitle("Réglages")
         .largeTitleOnly()
         .onAppear(perform: readHealth)
+        .onChange(of: account.healthSending == nil) { _, idle in
+            // VoiceOver hears the start and the end only, never each object sent.
+            if !idle, let sending = account.healthSending {
+                AccessibilityNotification.Announcement(Self.sendingText(sending)).post()
+            } else {
+                readHealth()
+            }
+        }
         .task(followRefusals)
     }
 
@@ -186,8 +198,87 @@ struct ReglagesView: View {
             healthOn = settings.on
             importOn = settings.importOn
             stepsOn = settings.stepsOn
+            history = settings.history
+            historyCounts = settings.on && settings.history == .no ? account.healthHistoryCounts() : nil
         } catch {
             Self.log.error("health switch not read: \(AccountStore.logLabel(error), privacy: .public)")
+        }
+    }
+
+    /// While the history goes, its progress; before, the offer with what would go; once a run left
+    /// nothing of it, « Historique envoyé ». Asked and waiting for a run, nothing.
+    @ViewBuilder private var historyRow: some View {
+        if let sending = account.healthSending {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: Self.sendingText(sending)).foregroundStyle(.ink).monospacedDigit()
+                ProgressView(value: Double(sending.done), total: Double(max(sending.total, 1)))
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("health-sending")
+        } else if history == .no, let counts = historyCounts {
+            Button(action: sendHistory) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Envoyer l’historique à Santé", tableName: "Health").foregroundStyle(.ink)
+                        if let line = Self.historyLine(counts) {
+                            Text(verbatim: line).font(.subheadline).foregroundStyle(.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                } icon: {
+                    Image(systemName: "paperplane").foregroundStyle(.ink)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("health-history")
+        } else if history == .sent {
+            Label {
+                Text("Historique envoyé", tableName: "Health").foregroundStyle(.ink)
+            } icon: {
+                Image(systemName: "checkmark").foregroundStyle(.ink)
+            }
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("health-history-sent")
+        }
+    }
+
+    /// « Envoi… 3 sur 12 ».
+    private static func sendingText(_ sending: HealthProgress) -> String {
+        String(localized: "Envoi… \(sending.done) sur \(sending.total)", table: "Health")
+    }
+
+    /// What would go, in the web's sentences; nil with nothing to send.
+    private static func historyLine(_ counts: (sessions: Int, weighings: Int)) -> String? {
+        let sessions = String(localized: "\(counts.sessions) séances", table: "Health")
+        let weighings = String(localized: "\(counts.weighings) pesées", table: "Health")
+        if counts.sessions > 0, counts.weighings > 0 {
+            return String(
+                localized: "\(sessions) et \(weighings) d’avant l’activation. Rien n’est envoyé en double.", table: "Health")
+        }
+        let count = max(counts.sessions, counts.weighings)
+        guard count > 0 else { return nil }
+        let what = counts.sessions > 0 ? sessions : weighings
+        return count == 1
+            ? String(localized: "\(what) d’avant l’activation. Rien n’est envoyé en double.", table: "Health")
+            : String(localized: "Tes \(what) d’avant l’activation. Rien n’est envoyé en double.", table: "Health")
+    }
+
+    /// The history asked and a run started; once Health is idle the section reads what it left.
+    private func sendHistory() {
+        guard account.askHealthHistory() else { return }
+        history = .asked
+        Task {
+            await account.healthIdle()
+            readHealth()
+            if history == .sent {
+                AccessibilityNotification.Announcement(String(localized: "Historique envoyé", table: "Health")).post()
+            }
         }
     }
 

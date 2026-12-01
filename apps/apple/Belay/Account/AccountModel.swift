@@ -662,6 +662,40 @@ final class AccountModel {
         }
     }
 
+    /// How far the history being sent to Health is; nil while none is sent.
+    var healthSending: HealthProgress? { healthRuns.sending }
+
+    /// What « Envoyer l’historique à Santé » would send now; nil when the store does not read.
+    func healthHistoryCounts() -> (sessions: Int, weighings: Int)? {
+        guard let store else { return nil }
+        do {
+            let history = try store.history()
+            return historyCounts(
+                workouts: history.workouts, sets: history.sets, weights: try store.weights(),
+                turnedOnAt: try store.healthSettings().turnedOnAt, written: try store.healthWritten(), timeZone: .current)
+        } catch {
+            Self.log.error("health history not counted: \(AccountStore.logLabel(error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Asks for the history and starts a run at once: a local account has no sync to trigger
+    /// one, so without it the history would wait for the next session finished. Whether it was kept.
+    func askHealthHistory() -> Bool {
+        guard let store else { return false }
+        do {
+            try store.askHealthHistory()
+        } catch {
+            Self.log.error("health history not asked: \(AccountStore.logLabel(error), privacy: .public)")
+            return false
+        }
+        runHealth()
+        return true
+    }
+
+    /// Returns once no Health run is going nor waiting.
+    func healthIdle() async { await healthRuns.idle() }
+
     /// The Santé switch turned on: iOS is asked now, never at launch, and the switch stays on only
     /// when it lets Belay write workouts. Whether it did.
     func turnHealthOn() async -> Bool {

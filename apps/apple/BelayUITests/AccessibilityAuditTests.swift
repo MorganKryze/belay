@@ -426,6 +426,16 @@ final class AccessibilityAuditTests: XCTestCase {
         }
     }
 
+    /// Santé's section with the history to send, then while it is sent.
+    func testSanteHistoryPassesTheAudit() {
+        eachConfiguration("healthHistory2", more: ["-BelayHealth", "allowed"]) { app, place in
+            app.openReglages()
+            let row = element(app, "health-history")
+            XCTAssertTrue(app.swipeUpUntil(row, swipes: 24), "« Envoyer l’historique à Santé » is reached")
+            check(app, "Santé history", at: place)
+        }
+    }
+
     /// Réglages and its Unités audited; the Thème menu and the sign-out question asserted.
     func testReglagesPassesTheAudit() {
         eachConfiguration("fresh") { app, place in

@@ -54,7 +54,9 @@ import WebKit
 /// 1 h 30 today, `activityMany` with that climb and 8 437 steps typed today; `stepsOff` with Santé on
 /// and its steps import off, `stepsNone` with both on and no steps, `stepsActivity` as `stepsNone`
 /// with the climb of `activityOne`. With `-BelayHealth allowed` Santé holds 8 437 steps today,
-/// which the import brings in after the first sync.
+/// which the import brings in after the first sync. `healthHistory0`, `healthHistory1` and
+/// `healthHistory2` have Santé on since the launch with that many sessions kept before it,
+/// `healthHistoryBoth` two sessions and two weigh-ins, for « Envoyer l’historique à Santé ».
 ///
 /// The tools' modes: `tools` with a full profile, a week of weigh-ins around 80 kg and a waist of
 /// 84,5 cm two days ago, for the fields a tool opens on; `toolsEmpty` with none of them.
@@ -421,7 +423,7 @@ enum Fixture {
         "bodyUsual", "bodyOutOfRange", "bodyEarly", "bodyFirst", "healthCard", "weighedFromHealth", "measures", "intake",
         "supplements", "trend", "tools", "toolsEmpty", "profileEmpty", "supplementsEmpty", "refused", "pending0",
         "pending1", "pending2", "queueUnreadable", "synced3", "activityNone", "activityOne", "activityMany", "stepsOff",
-        "stepsNone", "stepsActivity", "demo",
+        "stepsNone", "stepsActivity", "demo", "healthHistory0", "healthHistory1", "healthHistory2", "healthHistoryBoth",
     ]
 
     /// `-BelayAfterwards "<code> <date> <minutes>"` opens the editor of a session logged afterwards
@@ -678,6 +680,16 @@ enum Fixture {
                         id: "00000000-0000-7000-8000-0000000000f2", date: today,
                         fields: ActivityFields(type: "climbing", durationMin: 90, climbStyle: "boulder")))
             }
+        case "healthHistory0", "healthHistory1", "healthHistory2", "healthHistoryBoth":
+            let seed = rotationOf(try store.programs())
+            let sessions = mode == "healthHistoryBoth" ? 2 : Int(mode.dropFirst("healthHistory".count)) ?? 0
+            for back in 0..<sessions {
+                _ = try kept(seed[back % seed.count], startedAt: now.addingTimeInterval(-Double(back + 2) * 86_400), in: store)
+            }
+            if mode == "healthHistoryBoth" {
+                for back in 2..<4 { try actions.weigh(date: addDays(today, -back), kg: 80) }
+            }
+            try store.setHealthOn(true, now: now)
         case "weighedFromHealth":
             try store.setHealthOn(true, now: now)
             try store.setHealthImportOn(true)
