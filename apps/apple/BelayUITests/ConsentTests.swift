@@ -122,6 +122,23 @@ final class ConsentTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 15), "the notice comes once it closes")
     }
 
+    func testAnUnreadableNoticeCanBePutOffAndTheAppStaysUsable() {
+        let app = launch("fresh", consent: "unreadable", api: "same")
+        let later = element(app, "consent-later")
+        XCTAssertTrue(later.waitForExistence(timeout: 15), "« Plus tard » is offered")
+        later.tap()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5), "back in the app")
+        XCTAssertFalse(app.navigationBars["Ton accord"].waitForExistence(timeout: 3), "not asked again at once")
+        XCTAssertFalse(app.textFields["signin-address"].exists, "still signed in")
+        let open = app.buttons["Voir la séance"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "Accueil is reached")
+        open.tap()
+        let start = app.buttons["Commencer la séance"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "a séance can start")
+        start.tap()
+        XCTAssertTrue(app.buttons["log-set"].waitForExistence(timeout: 5), "the séance's cover")
+    }
+
     func testAnOldAccountRefusingIsSignedOutHere() {
         let app = launch("fresh", consent: "none", api: "same")
         openTheNoticeFromTheBanner(app)
@@ -151,10 +168,10 @@ final class ConsentTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 10), "the notice asks again")
     }
 
-    func testAnUnreadableNoticeOffersOnlyARetryAndSignsNoOneOut() {
+    func testAnUnreadableNoticeRefusesNothingAndSignsNoOneOut() {
         let app = launch("fresh", consent: "unreadable", api: "same")
         XCTAssertTrue(element(app, "consent-retry").waitForExistence(timeout: 15), "a retry is offered")
-        XCTAssertFalse(element(app, "consent-refuse").exists, "nothing closes the sheet unanswered")
+        XCTAssertFalse(element(app, "consent-refuse").exists, "nothing refused from an unread notice")
         XCTAssertFalse(app.textFields["signin-address"].exists, "still signed in")
     }
 

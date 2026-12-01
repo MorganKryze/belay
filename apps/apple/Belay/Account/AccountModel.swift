@@ -72,6 +72,9 @@ final class AccountModel {
     private(set) var loops: Loops?
     /// The notice shown now, over the sign-in or the app; nil while none is.
     private(set) var consentAsk: ConsentAsk?
+    /// « Plus tard » after an unreadable notice: it is asked again on the next sync's answer or the
+    /// next return to the app, not at once.
+    private(set) var consentLater = false
     /// « J'accepte » or « Réessayer » is under way: the screen shows it working.
     private(set) var accepting = false
     /// The notice is being read after the address: the sign-in screen shows it working.
@@ -471,6 +474,7 @@ final class AccountModel {
                 // A 410 on the sync: the account was deleted elsewhere, so its copy here goes.
                 if status == .accountDeleted { return eraseDeleted(account, elsewhere: true) }
                 syncStatus = status.noticed(after: syncStatus)
+                consentLater = false
             }
         }
         Task { await engine.sync() }
@@ -934,6 +938,19 @@ final class AccountModel {
     func dismissConsent() {
         guard !accepting else { return }
         consentAsk = nil
+    }
+
+    /// « Plus tard » on a notice that could not be read: nothing is decided, the app stays usable
+    /// offline, and the notice is asked again later.
+    func putConsentOff() {
+        guard !accepting, consentAsk?.notice == nil else { return }
+        consentAsk = nil
+        consentLater = true
+    }
+
+    /// Back in the app: a notice put off is due again.
+    func askConsentAgain() {
+        consentLater = false
     }
 
     /// « J'accepte »: the tap is kept for the instance, then the step goes on; the screen stays,

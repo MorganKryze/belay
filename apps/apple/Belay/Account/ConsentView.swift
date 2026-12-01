@@ -133,7 +133,7 @@ struct ConsentView: View {
         }
     }
 
-    /// A retry, and a way out unless the account is already in the app.
+    /// A retry, and a way out that decides nothing.
     @ViewBuilder private var retryFoot: some View {
         VStack(spacing: 2) {
             PrimaryButton(
@@ -144,8 +144,17 @@ struct ConsentView: View {
             .disabled(account.accepting)
             .accessibilityIdentifier("consent-retry")
             // Nothing was read, so nothing is decided: no tap forgotten, no one signed out.
-            // An account already in the app has no way around its notice: a retry only.
-            if ask.next != .record {
+            // An account already in the app puts it off, so an unreadable notice never locks the app.
+            if ask.next == .record {
+                Button(action: account.putConsentOff) {
+                    Text("Plus tard", tableName: "Account")
+                        .font(.headline)
+                        .foregroundStyle(.ink)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("consent-later")
+            } else {
                 Button(action: account.dismissConsent) {
                     Text("Annuler", tableName: "Account")
                         .font(.headline)
