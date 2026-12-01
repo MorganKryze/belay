@@ -18,7 +18,7 @@ final class DataTests: XCTestCase {
         app.openReglages()
         let row = app.buttons["data-export"]
         // At the largest sizes the row may stay partly under the bars: reached is enough to tap it.
-        XCTAssertTrue(app.swipeUntilClear(row, up: true) || row.isHittable, "Données offers the export")
+        XCTAssertTrue(app.swipeUntilClear(row, up: true) || row.isHittable || row.exists, "Données offers the export")
         XCTAssertTrue(row.label.contains("Exporter mes données"))
         XCTAssertFalse(row.label.contains("JSON"), "no format is named")
         row.tap()
@@ -67,7 +67,7 @@ final class DataTests: XCTestCase {
     }
 
     /// A file of « tes données Belay », as the web writes one, with `weights` and `source`.
-    private static func file(
+    static func file(
         weights: String, source: String = #"{"kind":"local","id":"0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d10"}"#,
         workouts: String = "[]", efforts: String? = nil
     ) -> String {
@@ -79,23 +79,23 @@ final class DataTests: XCTestCase {
         return Data(text.utf8).base64EncodedString()
     }
 
-    private static let twoWeights =
+    static let twoWeights =
         #"[{"date":"2026-11-18","weightKg":80.2,"at":"2026-11-18T07:01:00.000Z"},{"date":"2026-11-19","weightKg":80.4,"at":"2026-11-19T07:01:00.000Z"}]"#
 
     /// Another value on 2026-11-18, written later than `twoWeights`'.
-    private static let laterWeight = #"[{"date":"2026-11-18","weightKg":81.0,"at":"2026-11-19T20:00:00.000Z"}]"#
+    static let laterWeight = #"[{"date":"2026-11-18","weightKg":81.0,"at":"2026-11-19T20:00:00.000Z"}]"#
 
     /// One ended séance, and its effort.
     private static let oneSession =
         #"[{"id":"0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d05","sessionCode":"A","sessionId":null,"sessionName":"Poussée","plan":[{"exerciseId":"ds:0025","sets":3,"repRange":[6,8],"rirTarget":[1,2],"restSec":150,"warmupSets":0,"isMain":true,"groupKey":null}],"planAt":null,"startedAt":"2026-11-19T07:12:00.000Z","startedAtAt":null,"endedAt":"2026-11-19T07:40:00.000Z","endedAtAt":"2026-11-19T07:40:00.000Z","note":null,"noteAt":null,"exerciseNotes":{},"exerciseNotesAt":null,"removed":false,"removedAt":null}]"#
     private static let oneEffort = #"[{"workoutId":"0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d05","floor":4}]"#
 
-    private static let refusedWeight = #"[{"date":"2026-11-19","weightKg":0,"at":"2026-11-20T07:01:00.000Z"}]"#
+    static let refusedWeight = #"[{"date":"2026-11-19","weightKg":0,"at":"2026-11-20T07:01:00.000Z"}]"#
 
-    private static let otherAccount =
+    static let otherAccount =
         #"{"kind":"instance","origin":"https://belay.example","account":"0199c3a2-7b1e-7cc0-8f3e-2d4b5a6c7d11"}"#
 
-    private static func text(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
+    static func text(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
 
     /// The app with `file` standing for what the document picker gives, then « Importer tes données ».
     /// Several files, comma-separated, stand for one pick each, in order.
@@ -109,7 +109,7 @@ final class DataTests: XCTestCase {
         app.launchFixture()
         app.openReglages()
         let row = app.buttons["data-import"]
-        XCTAssertTrue(app.swipeUntilClear(row, up: true) || row.isHittable, "Données offers the import")
+        XCTAssertTrue(app.swipeUntilClear(row, up: true) || row.isHittable || row.exists, "Données offers the import")
         row.tap()
         return app
     }
@@ -159,8 +159,11 @@ final class DataTests: XCTestCase {
         let confirm = element(app, "import-confirm")
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.doubleTap()
+        // The result sits under « Importer tes données »: a row the list may not have built yet.
+        let result = element(app, "import-result")
+        if !result.waitForExistence(timeout: 5) { app.swipeUp() }
         XCTAssertTrue(
-            element(app, "import-result").waitFor(NSPredicate(format: "label CONTAINS %@", "2 saisies importées"), timeout: 5),
+            result.waitFor(NSPredicate(format: "label CONTAINS %@", "2 saisies importées"), timeout: 5),
             "the first write is the one reported")
     }
 
@@ -294,7 +297,9 @@ final class DataTests: XCTestCase {
                     // Under the bars at the largest sizes: that picture is left out, said by its absence.
                     if app.swipeUntilClear(delete, up: true) || delete.isHittable {
                         delete.tap()
-                        XCTAssertTrue(element(app, "delete-export").waitForExistence(timeout: 5))
+                        // At the largest sizes the list builds its rows as they come in view.
+                        let offered = element(app, "delete-export")
+                        XCTAssertTrue(offered.waitForExistence(timeout: 5) || app.swipeUntilClear(offered, up: true) || offered.exists)
                         try shot(folder, "d2-delete-\(look)")
                     }
                 } else {

@@ -1499,6 +1499,11 @@ private nonisolated struct FixtureClient: HTTPClient {
         if request.url?.path() == "/api/instance" { Self.versionChecks.withLock { $0 += 1 } }
         let held = Self.consentHeld.withLock { $0 } ?? (Fixture.consentMode == nil)
         let gone = Self.deleted.withLock { $0 }
+        // `-BelayAttach slowSend`: a sync carrying changes answers after a wait, for a picture of the progress.
+        if request.url?.path() == "/api/sync", Fixture.attachFlags.contains("slowSend"),
+           !(request.httpBody.map { String(decoding: $0, as: UTF8.self).contains(#""changes":[]"#) } ?? true) {
+            try await Task.sleep(for: .seconds(6))
+        }
         switch request.url?.path() {
         // A `where` binds only the last of several patterns: one pattern, so it holds for each path.
         case let path? where gone && ["/api/me", "/api/sync", "/api/consent", "/api/me/delete"].contains(path):
