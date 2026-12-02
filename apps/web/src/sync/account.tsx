@@ -47,7 +47,15 @@ import type { VersionGap } from "@/lib/contract";
 import { contractCheck, forgetInstance, nativeSession, offersLocalMode } from "@/lib/platform";
 import { quietHealthRun } from "@/native/health-seal";
 import { createSyncEngine, type SyncEngine } from "./engine";
-import { clearLastUser, type LastUser, readLastUser, writeLastUser } from "./last-user";
+import {
+  clearErased,
+  clearLastUser,
+  type LastUser,
+  markErased,
+  readLastUser,
+  wasErased,
+  writeLastUser,
+} from "./last-user";
 import { LOCAL_ERASING_KEY, readAttach, readLocalId } from "@/lib/local-mode";
 
 // erase: after the server's own 204 or 410 for this account's deletion, every tab drops its copy.
@@ -177,13 +185,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     networkMode: "always",
     enabled: localId === null && swept,
   });
-  useEffect(() => {
-    if (me.data) writeLastUser(me.data);
-  }, [me.data]);
   // The signed-in account; otherwise the last one on this device: offline, server unreachable,
   // or a session that expired (its entries wait on the device for the next sign-in).
   // The account this tab erased, or heard another tab erase: never opened again.
   const [erased, setErased] = useState<string | null>(null);
+  useEffect(() => {
+    if (!me.data) return;
+    writeLastUser(me.data);
+    // The server answers for the account: whatever erased it here (a backup since restored, say)
+    // no longer holds. Runs on a new answer only, never on one kept from before the erase.
+    const alive = me.data.id;
+    if (!wasErased(alive)) return;
+    clearErased();
+    setErased((was) => (was === alive ? null : was));
+  }, [me.data]);
   const known = localId !== null ? { id: localId, displayName: "" } : (me.data ?? readLastUser());
   const user = known && known.id !== erased ? known : null;
   const userId = user?.id;
@@ -245,6 +260,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }));
   useEffect(() => {
     if (!userId || !swept) return;
+    // Erased by another tab, its delete maybe not landed yet: opening it now would create it
+    // again, empty, once the delete is done.
+    if (wasErased(userId)) {
+      setErased((was) => was ?? userId);
+      return;
+    }
     let cancelled = false;
     let close = () => {};
     openAccountDb(userId, {
@@ -252,8 +273,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       onLost: (lost) => {
         if (cancelled) return;
         setOpened(null);
-        // Another tab is erasing it: its message closes this one for good.
-        if (lost?.deleted) return;
+        // Another tab is erasing it: its message closes this one for good, or its mark if the
+        // message went out before this tab listened.
+        if (lost?.deleted) {
+          if (wasErased(userId)) setErased((was) => was ?? userId);
+          return;
+        }
         setReopen((n) => n + 1);
       },
     }).then(
@@ -347,6 +372,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           void erase();
         });
         async function erase() {
+          markErased(userId!);
           const told = channel();
           told?.postMessage({ deleted: userId });
           told?.close();

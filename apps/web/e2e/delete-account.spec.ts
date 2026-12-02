@@ -222,6 +222,30 @@ test("a deletion made elsewhere erases this device and says so", async ({ page }
   await expect.poll(() => databases(page)).not.toContain(`belay.${ADA.id}`);
 });
 
+test("a page that missed the erase message still lands on the first screen and says so", async ({
+  page,
+  context,
+}) => {
+  const server = await openSettings(page);
+  // This page hears no message, as one that opened the store after it went out.
+  const other = await context.newPage();
+  await other.addInitScript(() => {
+    Reflect.deleteProperty(window, "BroadcastChannel");
+  });
+  await fakeServer(other);
+  await other.goto("/");
+  await expect(other.getByRole("link", { name: "Réglages" }).first()).toBeVisible();
+
+  await deleteElsewhere(server);
+  await page.goto("/");
+  await expect(page.getByText(DELETED)).toBeVisible();
+  await expect(other.getByText(DELETED)).toBeVisible();
+  await expect(other.getByRole("main").getByRole("link", { name: "Se connecter" })).toBeVisible();
+  // The erased store is never opened again.
+  await other.waitForTimeout(500);
+  expect(await databases(other)).not.toContain(`belay.${ADA.id}`);
+});
+
 test("an open session is finished or deleted first", async ({ page }) => {
   const at = new Date(Date.now() - 10 * 60_000).toISOString();
   await fakeServer(page, {
