@@ -194,6 +194,8 @@ final class TrainingModel {
     /// The live programs in the shared order, and the active one.
     private(set) var programs: [ProgramChoice] = []
     private(set) var activeProgramId: String?
+    /// The active rotation holds a session, so one can be logged afterwards.
+    private(set) var canLog = false
 
     private let store: AccountStore
     /// Every write to the open session goes through these, each one transaction of the store.
@@ -261,6 +263,31 @@ final class TrainingModel {
         refresh()
     }
 
+    /// What the rhythm sheet opens on, or nil without a live active program rotating a session.
+    func rhythmChoices() -> RhythmChoices? {
+        guard let snapshot = last else { return nil }
+        let programs = snapshot.programs
+        let rotation = rotationOf(programs)
+        guard !rotation.isEmpty, let program = programs.programs.first(where: { $0.id == programs.activeId && !$0.removed })
+        else { return nil }
+        // The mode as the program runs, which the save compares with, and seven days.
+        var opened = program.schedule
+        opened.mode = fixedWeek(programs, rotation: rotation) == nil ? .rotation : .fixed
+        opened.days = (0..<7).map { $0 < opened.days.count ? opened.days[$0] : nil }
+        let proposal = proposeWeek(
+            snapshot.history.workouts, rotation: rotation, today: toISODate(now(), timeZone: timeZone),
+            activeAt: programs.activeAt, timeZone: timeZone)
+        return RhythmChoices(
+            programId: program.id, rotation: rotation, opened: opened, proposal: proposal)
+    }
+
+    /// Saves the rhythm sheet's schedule against the one it opened on, as one change sent on the
+    /// next sync, or nothing when it is the same.
+    func setSchedule(programId: String, schedule: Schedule, opened: Schedule) throws {
+        if try history.setSchedule(programId: programId, schedule: schedule, opened: opened) { didWrite() }
+        refresh()
+    }
+
     /// Starts the next session, or takes up the one already open, here or elsewhere; its id.
     func start() throws -> String {
         let snapshot = try store.read()
@@ -276,6 +303,45 @@ final class TrainingModel {
             throw TrainingError.nothingToStart
         }
         return try start(template, snapshot: snapshot)
+    }
+
+    /// What « Saisir une séance » offers now, or nil when the active rotation holds no session.
+    func logChoices() -> LogChoices? {
+        guard let snapshot = last else { return nil }
+        let rotation = rotationOf(snapshot.programs)
+        let at = now()
+        guard
+            let next = plannedNext(
+                snapshot.history.workouts, programs: snapshot.programs, rotation: rotation,
+                today: toISODate(at, timeZone: timeZone), timeZone: timeZone)
+        else { return nil }
+        return LogChoices(
+            rotation: rotation.map { LogChoices.Session(code: $0.code, name: $0.name) }, next: next.code, today: at)
+    }
+
+    /// The plan's estimate, in minutes, for a session of the active rotation on that day.
+    func estimate(code: String, date: String) -> Int {
+        guard let snapshot = last, let template = rotationOf(snapshot.programs).first(where: { $0.code == code })
+        else { return 0 }
+        return estimatedMinutes(planFor(template, activities: snapshot.activities, date: date))
+    }
+
+    /// A session of the active rotation as the editor of a session logged afterwards lists it on
+    /// that day, or nil when the rotation holds no such letter.
+    func afterwardsPlan(code: String, date: String) -> AfterwardsPlan? {
+        guard let snapshot = last, let template = rotationOf(snapshot.programs).first(where: { $0.code == code })
+        else { return nil }
+        let plan = planFor(template, activities: snapshot.activities, date: date)
+        return AfterwardsPlan(
+            name: template.name, slots: liveSlots(plan).map { AfterwardsPlan.Planned(index: $0, slot: plan[$0]) })
+    }
+
+    /// Writes a session logged afterwards in one write, then lets the sync and Health know.
+    func logAfterwards(code: String, date: String, minutes: Int, sets: [AfterwardsSet]) throws {
+        try history.logAfterwards(code: code, date: date, minutes: minutes, sets: sets)
+        didWrite()
+        health()
+        refresh()
     }
 
     /// A session of the active program as it would start today, or nil when it is not one.
@@ -554,6 +620,8 @@ final class TrainingModel {
         let active = snapshot.programs.programs.contains { $0.id == snapshot.programs.activeId && !$0.removed }
             ? snapshot.programs.activeId : nil
         if activeProgramId != active { activeProgramId = active }
+        let loggable = !rotationOf(snapshot.programs).isEmpty
+        if canLog != loggable { canLog = loggable }
         if let workout = openWorkout(snapshot.history.workouts, forgotten: (sets, at)) {
             let own = sets.filter { $0.workoutId == workout.id && !$0.removed }
             let due = snapshot.active.flatMap { active in

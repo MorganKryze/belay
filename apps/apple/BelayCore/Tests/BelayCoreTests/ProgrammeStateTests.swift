@@ -104,4 +104,21 @@ import Testing
     p.programs[0].removed = true
     #expect(state(programs: p, now: thursday).program == nil)
   }
+
+  /// Fixed days saved from the rhythm sheet are what the week, the counts and the rhythm read.
+  @Test("fixed days saved show in the week")
+  func fixedDaysSavedShowInTheWeek() throws {
+    let store = try AccountStore.inMemory(userId: "u1")
+    let actions = HistoryActions(store: store, now: { Days.at("2026-11-12T09:00") })
+    let rotation = rotationOf(try store.programs())
+    let id = try #require(Seed.programs.activeId)
+    let opened = try #require(try store.programs().programs.first { $0.id == id }).schedule
+    let days = [rotation[1].sessionId, nil, nil, rotation[0].sessionId, nil, nil, nil]
+    try actions.setSchedule(
+      programId: id, schedule: Schedule(mode: .fixed, days: days), opened: opened)
+    let s = state(programs: try store.programs(), now: thursday)
+    #expect(try #require(s.week).map { $0.session?.code } == ["B", nil, nil, "A", nil, nil, nil])
+    #expect(s.perWeek == PerWeek(sessions: 2, rest: 5))
+    #expect(s.rhythm == .fixed(sessions: 2))
+  }
 }

@@ -64,23 +64,14 @@ final class WalkTests: XCTestCase {
         let folder = try folder()
         for (size, extra) in Self.sizes {
             let app = launch("running", ["-BelayConsent", "none", "-BelayApi", "same"] + extra)
-            XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 15))
-            try step("05-bar-on-accueil", size, in: folder)
-            let resume = app.buttons["Reprendre"]
-            for _ in 0..<6 where !resume.isHittable { app.swipeUp() }
-            resume.tap()
-            XCTAssertTrue(app.buttons["Réduire la séance"].waitForExistence(timeout: 5))
-            try step("06-bar-on-cover", size, in: folder)
-            let bar = app.buttons.matching(identifier: "sync-consent").allElementsBoundByIndex.first { $0.isHittable }
-            try XCTUnwrap(bar, "the cover's bar").tap()
-            let refuse = element(app, "consent-refuse")
-            XCTAssertTrue(refuse.waitForExistence(timeout: 10))
-            try step("07-notice", size, in: folder)
-            for _ in 0..<12 where !refuse.isHittable { app.swipeUp() }
-            refuse.tap()
-            XCTAssertTrue(app.alerts["Termine ta séance avant de te déconnecter."].waitForExistence(timeout: 5))
-            try step("08-finish-first", size, in: folder)
+            XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 15))
+            try step("05-seance-goes-on", size, in: folder)
             app.terminate()
+            let fresh = launch("fresh", ["-BelayConsent", "none", "-BelayApi", "same"] + extra)
+            let refuse = element(fresh, "consent-refuse")
+            XCTAssertTrue(refuse.waitForExistence(timeout: 15))
+            try step("07-notice", size, in: folder)
+            fresh.terminate()
         }
     }
 

@@ -77,33 +77,35 @@ struct SessionPreview: View {
             }
             .headerProminence(.increased)
             .listRowBackground(Color.surface)
+            FootRow { foot }
         }
         .belayList()
         .navigationTitle(SessionText.short(next.code))
         .navigationBarTitleDisplayMode(.large)
         .largeTitleOnly()
         .scrollEdgeEffectStyle(.hard, for: .bottom)
-        .safeAreaBar(edge: .bottom) {
-            FootBar {
-                // A session already open, this one or another, is taken up: never a second one.
-                if training.open != nil {
-                    PrimaryButton(title: "Reprendre la séance", place: .foot) { openCover(Morph.start) }
-                        .zoomSource(Morph.start, in: space, radius: 30)
-                } else {
-                    VStack(spacing: 4) {
-                        // An attach holds this iPhone's records: the séance waits for its end, and says why.
-                        if attaching {
-                            Text("Envoi de tes données vers ton serveur en cours", tableName: "Account")
-                                .font(.footnote).foregroundStyle(.muted)
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("start-attaching")
-                        }
-                        PrimaryButton(title: "Commencer la séance", place: .foot, action: start)
-                            .disabled(attaching)
-                            .zoomSource(Morph.start, in: space, radius: 30)
-                    }
+        .footActions { foot }
+    }
+
+    /// The foot: the start, or the session already open.
+    @ViewBuilder private var foot: some View {
+        // A session already open, this one or another, is taken up: never a second one.
+        if training.open != nil {
+            PrimaryButton(title: "Reprendre la séance", place: .foot) { openCover(Morph.start) }
+                .zoomSource(Morph.start, in: space, radius: 30)
+        } else {
+            VStack(spacing: 4) {
+                // An attach holds this iPhone's records: the séance waits for its end, and says why.
+                if attaching {
+                    Text("Envoi de tes données vers ton serveur en cours", tableName: "Account")
+                        .font(.footnote).foregroundStyle(.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("start-attaching")
                 }
+                PrimaryButton(title: "Commencer la séance", place: .foot, action: start)
+                    .disabled(attaching)
+                    .zoomSource(Morph.start, in: space, radius: 30)
             }
         }
     }

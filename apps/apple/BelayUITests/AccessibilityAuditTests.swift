@@ -101,10 +101,10 @@ final class AccessibilityAuditTests: XCTestCase {
     }
 
     /// Runs `walk` once per configuration on a fresh launch of `fixture`, named for the failures.
-    private func eachConfiguration(_ fixture: String, _ walk: (XCUIApplication, Place) -> Void) {
+    private func eachConfiguration(_ fixture: String, more: [String] = [], _ walk: (XCUIApplication, Place) -> Void) {
         for configuration in Self.configurations {
             let app = XCUIApplication.fixture(
-                fixture, appearance: configuration.appearance, largest: configuration.largest)
+                fixture, appearance: configuration.appearance, largest: configuration.largest, more: more)
             walk(app, Place(appearance: configuration.appearance, largest: configuration.largest))
             app.terminate()
         }
@@ -277,9 +277,11 @@ final class AccessibilityAuditTests: XCTestCase {
             XCTAssertTrue(field.waitForExistence(timeout: 10))
             field.tap()
             field.typeText("belay.example")
-            element(app, "attach-submit").tap()
+            let submit = element(app, "attach-submit")
+            XCTAssertTrue(app.reachFoot(submit, timeout: 2))
+            submit.tap()
             let accept = element(app, "consent-accept")
-            XCTAssertTrue(accept.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.reachFoot(accept))
             accept.tap()
             XCTAssertTrue(element(app, "attach-question").waitForExistence(timeout: 15), "the preview shows")
             check(app, "attach preview", at: place)
@@ -379,6 +381,58 @@ final class AccessibilityAuditTests: XCTestCase {
             row.tap()
             XCTAssertTrue(app.navigationBars["Séance A"].waitForExistence(timeout: 5), "the past session opens")
             check(app, "past session", at: place)
+        }
+    }
+
+    /// A past session's editor, opened on Monday's session A, then its sheet « Saisir une séance ».
+    func testLoggingAPastSessionPassesTheAudit() {
+        let more = ["-BelayNow", "2026-10-07T20:00:00"]
+        eachConfiguration("pastSession", more: more + ["-BelayAfterwards", "A 2026-10-05 60"]) { app, place in
+            app.tab("Séances")
+            XCTAssertTrue(app.navigationBars["Séance A"].waitForExistence(timeout: 10), "the editor opens")
+            let save = element(app, "afterwards-save")
+            check(app, "afterwards editor", at: place)
+            if place.largest {
+                app.footScrolls(save)
+            }
+        }
+        eachConfiguration("pastSession", more: more) { app, place in
+            app.openHistory()
+            let entry = element(app, "history-log")
+            XCTAssertTrue(app.swipeUpUntil(entry), "Historique offers « Saisir une séance »")
+            entry.tap()
+            // At AX5 « Saisir les séries » ends the sheet's list, built only once scrolled near.
+            XCTAssertTrue(element(app, "log-date").waitForExistence(timeout: 5), "the sheet opens")
+            check(app, "log sheet", at: place)
+            let open = element(app, "log-open")
+            XCTAssertTrue(app.swipeUpUntil(open), "« Saisir les séries » is reached")
+            open.tap()
+            XCTAssertTrue(app.navigationBars["Séance B"].waitForExistence(timeout: 5), "the editor opens on the planned session")
+        }
+    }
+
+    /// The rhythm sheet on fixed days, its save reached by scrolling at AX5.
+    func testRhythmSheetPassesTheAudit() {
+        eachConfiguration("fresh") { app, place in
+            app.tab("Séances")
+            let rhythm = element(app, "rhythm")
+            XCTAssertTrue(app.swipeUpUntil(rhythm), "« Rythme » is reached")
+            rhythm.tap()
+            let mode = app.segmentedControls["rhythm-mode"]
+            XCTAssertTrue(mode.waitForExistence(timeout: 5), "the rhythm sheet opens")
+            mode.buttons["Jours fixes"].tap()
+            check(app, "rhythm sheet", at: place)
+            if place.largest { app.footScrolls(element(app, "rhythm-save")) }
+        }
+    }
+
+    /// Santé's section with the history to send, then while it is sent.
+    func testSanteHistoryPassesTheAudit() {
+        eachConfiguration("healthHistory2", more: ["-BelayHealth", "allowed"]) { app, place in
+            app.openReglages()
+            let row = element(app, "health-history")
+            XCTAssertTrue(app.swipeUpUntil(row, swipes: 24), "« Envoyer l’historique à Santé » is reached")
+            check(app, "Santé history", at: place)
         }
     }
 

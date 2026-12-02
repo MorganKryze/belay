@@ -38,16 +38,19 @@ final class AttachTests: XCTestCase {
         connect(app)
         address(app)
         let accept = element(app, "consent-accept")
-        XCTAssertTrue(accept.waitForExistence(timeout: 10), "the notice comes before the sign-in")
+        XCTAssertTrue(app.reachFoot(accept), "the notice comes before the sign-in")
         accept.tap()
     }
 
     private func address(_ app: XCUIApplication) {
-        let field = app.textFields["attach-address"]
+        // At the accessibility sizes the address wraps: a text view, not a field.
+        let field = element(app, "attach-address")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the address comes first")
         field.tap()
         field.typeText("belay.example")
-        element(app, "attach-submit").tap()
+        let submit = element(app, "attach-submit")
+        XCTAssertTrue(app.reachFoot(submit, timeout: 2))
+        submit.tap()
     }
 
     /// From the address to « Avant d'envoyer ».
@@ -263,6 +266,16 @@ final class AttachTests: XCTestCase {
         XCTAssertTrue(element(app, "local-line").waitForExistence(timeout: 5), "still local")
     }
 
+    /// At the largest text size « Avant d'envoyer » ends on its actions, reached by scrolling.
+    func testThePreviewActionsScrollAtTheLargestSize() {
+        let app = launch("localAttach", more: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        preview(app)
+        let send = element(app, "attach-send")
+        app.footScrolls(send)
+        send.tap()
+        XCTAssertTrue(element(app, "attach-done").waitForExistence(timeout: 20), "the send goes")
+    }
+
     /// The captures for a review, only when BELAY_CAPTURE names a folder.
     func testAttachCaptures() throws {
         guard let folder = ProcessInfo.processInfo.environment["BELAY_CAPTURE"] else {
@@ -279,7 +292,9 @@ final class AttachTests: XCTestCase {
             preview(app)
             try XCUIScreen.main.screenshot().pngRepresentation.write(
                 to: URL(fileURLWithPath: folder).appendingPathComponent("d5-preview-\(name).png"))
-            element(app, "attach-send").tap()
+            let send = element(app, "attach-send")
+            XCTAssertTrue(app.reachFoot(send))
+            send.tap()
             XCTAssertTrue(element(app, "attach-done").waitForExistence(timeout: 20))
             try XCUIScreen.main.screenshot().pngRepresentation.write(
                 to: URL(fileURLWithPath: folder).appendingPathComponent("d5-done-\(name).png"))

@@ -37,6 +37,26 @@ import Testing
     #expect(weeks.map(\.id) == weeks.map(\.start))
   }
 
+  /// A session logged afterwards starts at noon on its day and keeps its length, so it lands on
+  /// that day in every zone, even one that ends now in the morning.
+  @Test(arguments: zones)
+  func aSessionLoggedAfterwardsSitsOnItsDay(zone: String) {
+    let tz = TimeZone(identifier: zone)!
+    let now = Days.at("2026-11-12T09:30", tz)
+    let workouts = [("2026-11-10", 75, "past"), ("2026-11-12", 90, "today")].map {
+      day, minutes, id in
+      let times = loggedTimes(date: day, minutes: minutes, now: now, timeZone: tz)
+      var w = Days.workout(id, "A", Days.a, start: Instant.date(times.startedAt)!)
+      w.endedAt = times.endedAt
+      return w
+    }
+    let rows = historyWeeks(History(workouts: workouts, sets: []), now: now, timeZone: tz)
+      .flatMap(\.rows)
+    #expect(rows.map(\.workoutId) == ["today", "past"])
+    #expect(rows.map(\.day) == ["2026-11-12", "2026-11-10"])
+    #expect(rows.map(\.durationMs) == [90, 75].map { $0 * 60_000 })
+  }
+
   /// Removed sessions and the one still open are not history; a week left with none is not shown.
   @Test func removedAndOpenLeftOut() {
     let workouts = [

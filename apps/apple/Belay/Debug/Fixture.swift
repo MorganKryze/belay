@@ -32,7 +32,8 @@ import WebKit
 /// session B kept yesterday; `noProgram` with the starting program removed, another one to choose
 /// and a session kept once, `firstLaunch` the same with none kept; `weeks` with 60 sessions over
 /// the last 12 weeks, one across a DST change where the zone has one; `pastSession` with session A
-/// kept yesterday, its warm-up, its sets and an effort.
+/// kept yesterday, its warm-up, its sets and an effort; `rotation0`, `rotation4` and `rotation5` with
+/// an active program rotating that many sessions, none kept.
 ///
 /// The body's modes, on the same clock, each with the Health import's card answered but
 /// `healthCard`'s: `bodyUsual` with five weeks of weigh-ins losing 0,1 kg a day, today's at
@@ -53,7 +54,9 @@ import WebKit
 /// 1 h 30 today, `activityMany` with that climb and 8 437 steps typed today; `stepsOff` with Santé on
 /// and its steps import off, `stepsNone` with both on and no steps, `stepsActivity` as `stepsNone`
 /// with the climb of `activityOne`. With `-BelayHealth allowed` Santé holds 8 437 steps today,
-/// which the import brings in after the first sync.
+/// which the import brings in after the first sync. `healthHistory0`, `healthHistory1` and
+/// `healthHistory2` have Santé on since the launch with that many sessions kept before it,
+/// `healthHistoryBoth` two sessions and two weigh-ins, for « Envoyer l’historique à Santé ».
 ///
 /// The tools' modes: `tools` with a full profile, a week of weigh-ins around 80 kg and a waist of
 /// 84,5 cm two days ago, for the fields a tool opens on; `toolsEmpty` with none of them.
@@ -413,15 +416,29 @@ enum Fixture {
 
     private static let dayModes: Set = [
         "doneToday", "fixedWeek", "restDay", "doneEarly", "noProgram", "firstLaunch", "weeks", "pastSession",
-        "oldWebData", "demo",
+        "oldWebData", "demo", "rotation0", "rotation4", "rotation5",
     ]
 
     private static let bodyModes: Set = [
         "bodyUsual", "bodyOutOfRange", "bodyEarly", "bodyFirst", "healthCard", "weighedFromHealth", "measures", "intake",
         "supplements", "trend", "tools", "toolsEmpty", "profileEmpty", "supplementsEmpty", "refused", "pending0",
         "pending1", "pending2", "queueUnreadable", "synced3", "activityNone", "activityOne", "activityMany", "stepsOff",
-        "stepsNone", "stepsActivity", "demo",
+        "stepsNone", "stepsActivity", "demo", "healthHistory0", "healthHistory1", "healthHistory2", "healthHistoryBoth",
     ]
+
+    /// `-BelayAfterwards "<code> <date> <minutes>"` opens the editor of a session logged afterwards
+    /// the first time Séances shows, as « Saisir une séance » would.
+    @MainActor private static var afterwardsTaken = false
+
+    @MainActor static func takeAfterwards() -> (code: String, date: String, minutes: Int)? {
+        guard !afterwardsTaken, let text = UserDefaults.standard.string(forKey: "BelayAfterwards") else { return nil }
+        afterwardsTaken = true
+        let parts = text.split(separator: " ").map(String.init)
+        guard parts.count == 3, let minutes = Int(parts[2]) else {
+            preconditionFailure("-BelayAfterwards does not read: \(text)")
+        }
+        return (parts[0], parts[1], minutes)
+    }
 
     /// The clock `-BelayNow` sets: that local time at launch, running on from there.
     nonisolated static let clock: (@Sendable () -> Date)? = {
@@ -483,6 +500,8 @@ enum Fixture {
                 if round % 3 == 0 { try store.giveEffort(workoutId: id, floor: round % 5 + 1) }
                 round += 1
             }
+        case "rotation0", "rotation4", "rotation5":
+            try serve(program(fixed: nil, count: Int(mode.dropFirst("rotation".count))), to: store, active: true)
         case "pastSession":
             let id = try kept(
                 seed[0], startedAt: now.addingTimeInterval(-86_400), in: store, warmup: true, name: "Pectoraux et dos")
@@ -496,11 +515,22 @@ enum Fixture {
     /// « Haut / Bas »: three sessions with the starting program's slots, rotating or on the
     /// weekdays given (Monday 0, to the session's index). The starting program is removed, so
     /// unless this one is made active nothing is planned.
-    private static func program(fixed: [Int: Int]?) throws -> [String: Any] {
+    /// With `count`, that many sessions rotate instead, the starting ones' slots taken in turn.
+    private static func program(fixed: [Int: Int]?, count: Int? = nil) throws -> [String: Any] {
         let seed = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Seed.programs)) as? [String: Any]
         guard let seed, var starter = (seed["programs"] as? [[String: Any]])?.first,
-              let sessions = seed["sessions"] as? [[String: Any]], let slots = seed["slots"] as? [[String: Any]]
+              let starting = seed["sessions"] as? [[String: Any]], var slots = seed["slots"] as? [[String: Any]]
         else { preconditionFailure("the starting program does not read") }
+        var sessions = starting
+        if let count {
+            sessions = (0..<count).map { place in
+                starting[place % starting.count].merging(["id": "copy-\(place)", "position": place]) { $1 }
+            }
+            slots = sessions.enumerated().flatMap { place, _ in
+                slots.filter { $0["sessionId"] as? String == starting[place % starting.count]["id"] as? String }
+                    .map { $0.merging(["sessionId": "copy-\(place)"]) { $1 } }
+            }
+        }
         let programId = "00000000-0000-7000-8000-0000000000f0"
         let sessionIds = sessions.indices.map { String(format: "00000000-0000-7000-8000-0000000000f%d", $0 + 1) }
         let days: [Any] = (0..<7).map { day in fixed?[day].map { sessionIds[$0] as Any } ?? NSNull() }
@@ -650,6 +680,16 @@ enum Fixture {
                         id: "00000000-0000-7000-8000-0000000000f2", date: today,
                         fields: ActivityFields(type: "climbing", durationMin: 90, climbStyle: "boulder")))
             }
+        case "healthHistory0", "healthHistory1", "healthHistory2", "healthHistoryBoth":
+            let seed = rotationOf(try store.programs())
+            let sessions = mode == "healthHistoryBoth" ? 2 : Int(mode.dropFirst("healthHistory".count)) ?? 0
+            for back in 0..<sessions {
+                _ = try kept(seed[back % seed.count], startedAt: now.addingTimeInterval(-Double(back + 2) * 86_400), in: store)
+            }
+            if mode == "healthHistoryBoth" {
+                for back in 2..<4 { try actions.weigh(date: addDays(today, -back), kg: 80) }
+            }
+            try store.setHealthOn(true, now: now)
         case "weighedFromHealth":
             try store.setHealthOn(true, now: now)
             try store.setHealthImportOn(true)

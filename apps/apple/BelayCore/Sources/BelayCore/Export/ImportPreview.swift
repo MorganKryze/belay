@@ -58,6 +58,15 @@ public struct ImportPreview: Sendable, Equatable {
   public var imported: Imported
 }
 
+extension ImportPreview {
+  /// The import would write something: an entry, an effort, or a value such as an effort cleared.
+  public var importable: Bool { imported.written > 0 }
+  /// The file holds entries, this phone already has all of them, and none is refused.
+  public var nothingNew: Bool {
+    imported.written == 0 && imported.refused == 0 && counts != ImportCounts()
+  }
+}
+
 extension AccountStore {
   /// The web's `previewImport`: the import run and rolled back, then the file compared with what
   /// this store holds. `here` is where this phone's own export would say it comes from.

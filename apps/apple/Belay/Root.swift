@@ -36,6 +36,8 @@ enum Route: Hashable {
     case preview(sessionId: String)
     /// A session kept, from Séances' Historique.
     case past(workoutId: String)
+    /// The editor of a session logged afterwards, from Historique's « Saisir une séance ».
+    case afterwards(code: String, date: String, minutes: Int)
     /// Ta tendance and its weeks, from Corps's « Tes semaines ».
     case trend
     /// « Comment c’est calculé » for an entry of the science catalogue (« target-rate »).
@@ -140,13 +142,8 @@ struct RootView: View {
         TabView(selection: $model.tab) {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 Tab(value: tab) {
-                    // Stacked above the tab's stack, not inset over it: an inset never moves the
-                    // navigation bar, so a bar grown by large text would sit over the title.
-                    VStack(spacing: 0) {
-                        consentBar
-                        NavigationStack(path: path(tab)) {
-                            root(tab).navigationDestination(for: Route.self, destination: destination)
-                        }
+                    NavigationStack(path: path(tab)) {
+                        root(tab).navigationDestination(for: Route.self, destination: destination)
                     }
                 } label: {
                     tabLabel(tab)
@@ -168,24 +165,16 @@ struct RootView: View {
         .environment(\.push, PushAction { [model] route in model[path: model.tab].append(route) })
         .tint(.ink)
         .fullScreenCover(isPresented: $model.coverOpen) {
-            // The cover is a presentation of its own: the bar is said there too, stacked above it so
-            // the cover's toolbar (Réduire, the clock, pause) stays below it and in reach.
-            VStack(spacing: 0) {
-                consentBar
-                SessionCover(training: training) { model.coverOpen = false }
-            }
-            .zoomed(from: model.coverSource, in: space, reduceMotion: reduceMotion)
-            .environment(\.zoomSpace, space)
-            .tint(.ink)
-            // The app's own sheet cannot show over a cover: the notice the bar opens is shown here.
-            .sheet(isPresented: Binding(
-                get: { account.appConsent != nil },
-                set: { shown in if !shown { account.dismissConsent() } }
-            )) {
-                if let ask = account.appConsent {
-                    NavigationStack { ConsentView(account: account, ask: ask) }
-                }
-            }
+            SessionCover(training: training) { model.coverOpen = false }
+                .zoomed(from: model.coverSource, in: space, reduceMotion: reduceMotion)
+                .environment(\.zoomSpace, space)
+                .tint(.ink)
+        }
+        // A missing consent opens the instance's notice on its own, in a sheet the person must
+        // answer (hosted at the app's root). It waits while a séance is open, so the séance is never
+        // interrupted nor lost; it comes back after each close with nothing decided.
+        .task(id: consentDue) {
+            if consentDue { await account.openConsent() }
         }
         // A session closed elsewhere (another device, a forgotten one) takes its cover with it; one
         // finished here keeps it for its summary. Either way its preview is done with: the cover
@@ -193,6 +182,7 @@ struct RootView: View {
         // Back in front, the day may have turned while the app was away.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                account.askConsentAgain()
                 training.refresh()
                 corps.refresh()
             }
@@ -208,11 +198,11 @@ struct RootView: View {
         }
     }
 
-    /// The missing consent's bar, while the instance asks for one.
-    @ViewBuilder private var consentBar: some View {
-        if account.syncStatus == .consentRequired {
-            ConsentBar { Task { await account.openConsent() } }
-        }
+    /// The instance asks consent, no notice is up or put off, no séance is open and no cover is up:
+    /// the app's own sheet cannot show over a cover, so a finished séance's summary closes first.
+    private var consentDue: Bool {
+        account.syncStatus == .consentRequired && account.consentAsk == nil && !account.consentLater
+            && training.open == nil && !model.coverOpen
     }
 
     /// A tab's own stack, bound to its stored path.
@@ -263,6 +253,8 @@ struct RootView: View {
                         workoutId: workoutId, store: store, didWrite: account.didWrite,
                         health: account.runHealth, now: Self.clock)
                 })
+        case .afterwards(let code, let date, let minutes):
+            AfterwardsEditor(training: training, code: code, date: date, minutes: minutes)
         case .trend: TrendView(corps: corps) { model.corpsPath.append($0) }
         case .science(let id): ScienceView(id: id)
         case .measures: MeasuresView(corps: corps)

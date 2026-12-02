@@ -104,31 +104,64 @@ struct ConsentView: View {
                     .accessibilityIdentifier("consent-withdraw")
             }
             .listRowBackground(Color.surface)
+            FootRow { foot }
         }
         .belayList()
-        .safeAreaBar(edge: .bottom) { foot }
+        .footActions { foot }
     }
 
     private var foot: some View {
-        FootBar {
-            VStack(spacing: 2) {
-                PrimaryButton(
-                    title: account.accepting ? "Un instant…" : "J’accepte", place: .foot, tableName: "Account"
-                ) {
-                    Task { await account.acceptConsent() }
-                }
-                .disabled(account.accepting)
-                .accessibilityIdentifier("consent-accept")
-                Button {
-                    Task { await account.refuseConsent() }
-                } label: {
-                    Text("Refuser", tableName: "Account")
+        VStack(spacing: 2) {
+            PrimaryButton(
+                title: account.accepting ? "Un instant…" : "J’accepte", place: .foot, tableName: "Account"
+            ) {
+                Task { await account.acceptConsent() }
+            }
+            .disabled(account.accepting)
+            .accessibilityIdentifier("consent-accept")
+            Button {
+                Task { await account.refuseConsent() }
+            } label: {
+                Text("Refuser", tableName: "Account")
+                    .font(.headline)
+                    .foregroundStyle(.ink)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .disabled(account.accepting)
+            .accessibilityIdentifier("consent-refuse")
+        }
+    }
+
+    /// A retry, and a way out that decides nothing.
+    @ViewBuilder private var retryFoot: some View {
+        VStack(spacing: 2) {
+            PrimaryButton(
+                title: account.accepting ? "Un instant…" : "Réessayer", place: .foot, tableName: "Account"
+            ) {
+                Task { await account.retryConsent() }
+            }
+            .disabled(account.accepting)
+            .accessibilityIdentifier("consent-retry")
+            // Nothing was read, so nothing is decided: no tap forgotten, no one signed out.
+            // An account already in the app puts it off, so an unreadable notice never locks the app.
+            if ask.next == .record {
+                Button(action: account.putConsentOff) {
+                    Text("Plus tard", tableName: "Account")
                         .font(.headline)
                         .foregroundStyle(.ink)
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.plain)
-                .disabled(account.accepting)
+                .accessibilityIdentifier("consent-later")
+            } else {
+                Button(action: account.dismissConsent) {
+                    Text("Annuler", tableName: "Account")
+                        .font(.headline)
+                        .foregroundStyle(.ink)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("consent-refuse")
             }
         }
@@ -149,30 +182,10 @@ struct ConsentView: View {
                 .accessibilityIdentifier("consent-unreachable")
             }
             .listRowBackground(Color.surface)
+            FootRow { retryFoot }
         }
         .belayList()
-        .safeAreaBar(edge: .bottom) {
-            FootBar {
-                VStack(spacing: 2) {
-                    PrimaryButton(
-                        title: account.accepting ? "Un instant…" : "Réessayer", place: .foot, tableName: "Account"
-                    ) {
-                        Task { await account.retryConsent() }
-                    }
-                    .disabled(account.accepting)
-                    .accessibilityIdentifier("consent-retry")
-                    // Nothing was read, so nothing is decided: no tap forgotten, no one signed out.
-                    Button(action: account.dismissConsent) {
-                        Text("Annuler", tableName: "Account")
-                            .font(.headline)
-                            .foregroundStyle(.ink)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("consent-refuse")
-                }
-            }
-        }
+        .footActions { retryFoot }
     }
 
     /// « Gérée par <operator> · <contact> », each as the instance serves it; the contact is a link

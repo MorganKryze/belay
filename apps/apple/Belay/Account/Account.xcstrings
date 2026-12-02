@@ -752,26 +752,6 @@
         }
       }
     },
-    "Ton accord est nécessaire pour synchroniser": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your consent is needed to sync"
-          }
-        }
-      }
-    },
-    "Voir": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View"
-          }
-        }
-      }
-    },
     "OK": {
       "localizations": {
         "en": {
@@ -798,16 +778,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Withdrawing your consent means deleting your account."
-          }
-        }
-      }
-    },
-    "Voir la notice de l’instance": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View the instance’s notice"
           }
         }
       }

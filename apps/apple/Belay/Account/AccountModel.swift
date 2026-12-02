@@ -72,6 +72,9 @@ final class AccountModel {
     private(set) var loops: Loops?
     /// The notice shown now, over the sign-in or the app; nil while none is.
     private(set) var consentAsk: ConsentAsk?
+    /// « Plus tard » after an unreadable notice: it is asked again on the next sync's answer or the
+    /// next return to the app, not at once.
+    private(set) var consentLater = false
     /// « J'accepte » or « Réessayer » is under way: the screen shows it working.
     private(set) var accepting = false
     /// The notice is being read after the address: the sign-in screen shows it working.
@@ -471,6 +474,7 @@ final class AccountModel {
                 // A 410 on the sync: the account was deleted elsewhere, so its copy here goes.
                 if status == .accountDeleted { return eraseDeleted(account, elsewhere: true) }
                 syncStatus = status.noticed(after: syncStatus)
+                consentLater = false
             }
         }
         Task { await engine.sync() }
@@ -661,6 +665,40 @@ final class AccountModel {
         case .signedOut, .signingIn: nil
         }
     }
+
+    /// How far the history being sent to Health is; nil while none is sent.
+    var healthSending: HealthProgress? { healthRuns.sending }
+
+    /// What « Envoyer l’historique à Santé » would send now; nil when the store does not read.
+    func healthHistoryCounts() -> (sessions: Int, weighings: Int)? {
+        guard let store else { return nil }
+        do {
+            let history = try store.history()
+            return historyCounts(
+                workouts: history.workouts, sets: history.sets, weights: try store.weights(),
+                turnedOnAt: try store.healthSettings().turnedOnAt, written: try store.healthWritten(), timeZone: .current)
+        } catch {
+            Self.log.error("health history not counted: \(AccountStore.logLabel(error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Asks for the history and starts a run at once: a local account has no sync to trigger
+    /// one, so without it the history would wait for the next session finished. Whether it was kept.
+    func askHealthHistory() -> Bool {
+        guard let store else { return false }
+        do {
+            try store.askHealthHistory()
+        } catch {
+            Self.log.error("health history not asked: \(AccountStore.logLabel(error), privacy: .public)")
+            return false
+        }
+        runHealth()
+        return true
+    }
+
+    /// Returns once no Health run is going nor waiting.
+    func healthIdle() async { await healthRuns.idle() }
 
     /// The Santé switch turned on: iOS is asked now, never at launch, and the switch stays on only
     /// when it lets Belay write workouts. Whether it did.
@@ -902,6 +940,19 @@ final class AccountModel {
         consentAsk = nil
     }
 
+    /// « Plus tard » on a notice that could not be read: nothing is decided, the app stays usable
+    /// offline, and the notice is asked again later.
+    func putConsentOff() {
+        guard !accepting, consentAsk?.notice == nil else { return }
+        consentAsk = nil
+        consentLater = true
+    }
+
+    /// Back in the app: a notice put off is due again.
+    func askConsentAgain() {
+        consentLater = false
+    }
+
     /// « J'accepte »: the tap is kept for the instance, then the step goes on; the screen stays,
     /// working, until it has.
     func acceptConsent() async {
@@ -910,6 +961,9 @@ final class AccountModel {
         consent.accept(notice, at: ask.instance, on: Date())
         await go(ask.next, at: ask.instance)
         accepting = false
+        // An account in the app whose instance still asks (the tap could not be sent) keeps its
+        // notice up: the sheet asks again rather than closing on nothing decided.
+        if ask.next == .record, syncStatus == .consentRequired { return }
         if consentAsk == ask { consentAsk = nil }
     }
 

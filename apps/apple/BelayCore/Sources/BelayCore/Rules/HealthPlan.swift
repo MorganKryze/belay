@@ -1,9 +1,9 @@
 import Foundation
 
 // Which sessions and weigh-ins Health should hold, from the phone's own data: Belay's rules for
-// Apple Health, kept here so the Health writer only carries them out. No clock, no storage. The
-// phone never sends the history, so only what is new since the switch went on, or already
-// written, is eligible.
+// Apple Health, kept here so the Health writer only carries them out. No clock, no storage. What
+// is new since the switch went on, and what was already written, is eligible; what came before
+// it is too once the person asks for the history.
 
 /// A session's key in the record, and its workout's sync identifier in Health, as the web's rule
 /// and its writer have it: a session's id is unique, so it needs no account's tag.
@@ -194,13 +194,16 @@ public struct HealthPlanInput: Sendable {
   public var owner: String
   /// Where the person is: a weigh-in's day and the switch's day are read there.
   public var timeZone: TimeZone
+  /// The history was asked: what came before the switch is eligible too.
+  public var everything: Bool
 
   public init(
     workouts: [WorkoutRow], sets: [SetRow], on: Bool, turnedOnAt: Int64?,
     written: [String: HealthWritten], allowed: Bool, now: Int64, owner: String,
     weights: [WeightRow] = [], allowedWeighIns: Bool = false,
-    timeZone: TimeZone = .current
+    timeZone: TimeZone = .current, everything: Bool = false
   ) {
+    self.everything = everything
     self.workouts = workouts
     self.sets = sets
     self.weights = weights
@@ -287,7 +290,7 @@ private func planWeighIns(_ input: HealthPlanInput) -> [HealthObject] {
     if let kg = r.weightKg, kg >= Bounds.weighInKgMin, kg <= Bounds.weighInKgMax,
       isTime(at, now: input.now)
     {
-      if r.date < fromDay && kept == nil { continue }
+      if !input.everything && r.date < fromDay && kept == nil { continue }
       if case .weighing(_, kg) = kept { continue }
       let latest = Instant.milliseconds(r.at) ?? 0
       objects.append(
@@ -316,9 +319,9 @@ private func planWorkouts(_ input: HealthPlanInput) -> [HealthObject] {
     if let span = finished, isTime(span.startedAt, now: input.now),
       isTime(span.endedAt, now: input.now), span.endedAt - span.startedAt <= healthDay
     {
-      // Eligible: new since the switch went on, and always what this phone already wrote, so
-      // its edits follow.
-      if span.endedAt < from && kept == nil { continue }
+      // Eligible: new since the switch went on, everything once the history is asked, and always
+      // what this phone already wrote, so its edits follow.
+      if !input.everything && span.endedAt < from && kept == nil { continue }
       switch kept {
       case .workout(_, span.startedAt, span.endedAt), .skipped(_, span.startedAt, span.endedAt):
         continue
@@ -335,4 +338,31 @@ private func planWorkouts(_ input: HealthPlanInput) -> [HealthObject] {
     }
   }
   return objects
+}
+
+/// What asking the history would add: the finished sessions and the weigh-ins from before the
+/// switch went on that this phone has not written. A sample's time and whose it is do not count
+/// here, and the phone records nothing ahead of its clock.
+public func historyCounts(
+  workouts: [WorkoutRow], sets: [SetRow], weights: [WeightRow], turnedOnAt: Int64?,
+  written: [String: HealthWritten], timeZone: TimeZone
+) -> (sessions: Int, weighings: Int) {
+  let plan = planHealth(
+    HealthPlanInput(
+      workouts: workouts, sets: sets, on: true, turnedOnAt: turnedOnAt, written: written,
+      allowed: true, now: .max - healthDay, owner: "", weights: weights, allowedWeighIns: true,
+      timeZone: timeZone, everything: true))
+  let from = turnedOnAt ?? .max
+  let fromDay = turnedOnAt.map { toISODate(Date(ms: $0), timeZone: timeZone) } ?? "9999-12-31"
+  var counts = (sessions: 0, weighings: 0)
+  for object in plan {
+    switch object {
+    case .workout(let id, _, let endedAt, _) where endedAt < from && written[sessionKey(id)] == nil:
+      counts.sessions += 1
+    case .weighing(_, let date, _, _, _) where date < fromDay && written[weighingKey(date)] == nil:
+      counts.weighings += 1
+    default: break
+    }
+  }
+  return counts
 }

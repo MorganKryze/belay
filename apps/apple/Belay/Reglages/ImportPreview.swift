@@ -132,12 +132,12 @@ struct ImportView: View {
         }
         .listRowBackground(Color.surface)
         Section {
-            notes(preview, kinds: kinds)
+            notes(preview)
         }
         .listRowBackground(Color.surface)
     }
 
-    @ViewBuilder private func notes(_ preview: ImportPreview, kinds: [DataKind]) -> some View {
+    @ViewBuilder private func notes(_ preview: ImportPreview) -> some View {
         let imported = preview.imported
         if preview.overlap.isEmpty {
             note(Text("Ce que cet appareil a déjà reste tel quel.", tableName: "Reglages"))
@@ -154,7 +154,7 @@ struct ImportView: View {
             note(Text("\(imported.refused) saisies du fichier ne passent pas sur cet appareil\u{202F}: elles restent de côté.", tableName: "Reglages"))
                 .accessibilityIdentifier("import-left-out")
         }
-        if imported.entries == 0 && imported.efforts == 0 && imported.refused == 0 && !kinds.isEmpty {
+        if preview.nothingNew {
             note(Text("Rien de nouveau\u{202F}: cet appareil a déjà tout ce fichier.", tableName: "Reglages"))
                 .accessibilityIdentifier("import-nothing-new")
         }
@@ -168,7 +168,7 @@ struct ImportView: View {
 
     @ViewBuilder private var action: some View {
         switch picked.outcome {
-        case .preview(let file, let preview) where preview.imported.entries > 0 || preview.imported.efforts > 0:
+        case .preview(let file, let preview) where preview.importable:
             Button { importNow(file) } label: {
                 Text("Importer", tableName: "Reglages").frame(maxWidth: .infinity, minHeight: 44)
             }

@@ -9,7 +9,8 @@
 // --check, fails if a committed file is not what the rules give today, so a rule changed here
 // cannot drift from the Swift port.
 import { readFileSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { registerHooks } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ANNOTATION_LABEL_MAX, isAnnotationLabel } from "../packages/shared/src/body/annotations";
 import {
@@ -125,6 +126,7 @@ import {
   finishedSpan,
   IMPORT_STAMP_MS,
   ownerOf,
+  historyCounts,
   planHealth,
   sampleTime,
   sessionKey,
@@ -137,6 +139,7 @@ import {
   SETTINGS_KEY,
   type HealthImport,
   type HealthSample,
+  type HealthSettings,
   type Written,
 } from "../apps/web/src/native/health";
 import { earliestPerDay, importWeighings } from "../apps/web/src/native/health-import";
@@ -280,9 +283,14 @@ import {
   type Week,
   weekdayOf,
 } from "../packages/shared/src/training/schedule";
-import { STARTING_DAYS, weekOrder } from "../packages/shared/src/training/schedule-week";
+import {
+  proposeWeek,
+  STARTING_DAYS,
+  weekOrder,
+} from "../packages/shared/src/training/schedule-week";
 import { isEffort } from "../packages/shared/src/training/workout";
 import * as fx from "../packages/shared/src/training/schedule-fixtures";
+import type { EditRow } from "../apps/web/src/workouts/editor";
 import {
   type LetteredTemplate,
   MAX_ROTATION,
@@ -3966,8 +3974,8 @@ function unitVectors() {
   };
 }
 
-// Which workouts Health should hold. Only the session part runs on the phone here: no history
-// sent, no weigh-in, so those settings stay at their defaults.
+// Which workouts Health should hold, with the history not asked, asked or sent, and what asking it
+// would add (`historyCounts`). Only the session part of the plan runs here: no weigh-in.
 function healthVectors() {
   const NOW = Date.parse("2026-10-10T12:00:00.000Z");
   const own = (n: number) => seedId(0x7000 + n);
@@ -4009,11 +4017,21 @@ function healthVectors() {
     endedAt: "1899-12-30T11:00:00.000Z",
   });
   const backwards = row(9, { endedAt: "2026-10-09T17:00:00.000Z" });
+  // Logged afterwards once the switch was on (`later`), for a day before it: noon to 13:00.
+  const afterwards = row(10, {
+    startedAt: "2026-10-05T10:00:00.000Z",
+    startedAtAt: "2026-10-09T20:00:00.000Z",
+    endedAt: "2026-10-05T11:00:00.000Z",
+    endedAtAt: "2026-10-09T20:00:00.000Z",
+  });
   const workouts = [finished, open, removed, emptied, moved, long, ahead, old, backwards];
   const sets = [
     ...workouts.filter((w) => w !== emptied).map((w, i) => setOf(w, i)),
     setOf(emptied, 20, true),
   ];
+  // Its set copies one, so the ids the other files count up stay as they were.
+  sets.push({ ...sets[0]!, id: own(0x1a0), workoutId: afterwards.id });
+  workouts.push(afterwards);
   const span = (w: Row) => ({ startedAt: ms(w.startedAt), endedAt: ms(w.endedAt!) });
   const kept = (state: "workout" | "skipped", w: Row, version: number, over = {}): Written => ({
     state,
@@ -4036,6 +4054,7 @@ function healthVectors() {
       written: Record<string, Written>;
       allowed: boolean;
       owner: string;
+      history?: HealthSettings["history"];
     },
   ][] = [
     [
@@ -4136,6 +4155,61 @@ function healthVectors() {
       { on: true, turnedOnAt: null, written: {}, allowed: true, owner: ownerOf("u1") },
     ],
     [
+      "turned on after the sessions, the history asked",
+      {
+        on: true,
+        turnedOnAt: later,
+        written: {},
+        allowed: true,
+        owner: ownerOf("u1"),
+        history: "asked",
+      },
+    ],
+    [
+      "turned on after the sessions, the history sent",
+      {
+        on: true,
+        turnedOnAt: later,
+        written: {},
+        allowed: true,
+        owner: ownerOf("u1"),
+        history: "sent",
+      },
+    ],
+    [
+      "the history asked, one written",
+      {
+        on: true,
+        turnedOnAt: later,
+        written: wrote([[moved, kept("workout", finished, 4)]]),
+        allowed: true,
+        owner: ownerOf("u1"),
+        history: "asked",
+      },
+    ],
+    [
+      "the history asked, Health off",
+      {
+        on: false,
+        turnedOnAt: later,
+        written: {},
+        allowed: true,
+        owner: ownerOf("u1"),
+        history: "asked",
+      },
+    ],
+    [
+      "the history asked, writing not allowed",
+      {
+        on: true,
+        turnedOnAt: later,
+        written: {},
+        allowed: false,
+        owner: ownerOf("u1"),
+        history: "asked",
+      },
+    ],
+    [
       "another owner",
       { on: true, turnedOnAt: on, written: {}, allowed: true, owner: ownerOf("u2") },
     ],
@@ -4143,6 +4217,7 @@ function healthVectors() {
   const planCases = cases.map(([name, c]) => ({
     name,
     ...c,
+    history: c.history ?? "no",
     now: NOW,
     result: planHealth({
       workouts: workouts as never,
@@ -4151,7 +4226,7 @@ function healthVectors() {
       settings: {
         on: c.on,
         turnedOnAt: c.turnedOnAt,
-        history: "no",
+        history: c.history ?? "no",
         importOn: false,
         importSince: null,
       },
@@ -4183,7 +4258,51 @@ function healthVectors() {
     userId,
     result: ownerOf(userId),
   }));
+  // What asking the history would add: none, one of each, many, and with no time turned on.
+  const weighed = (date: string, weightKg: number | null) => ({
+    date,
+    weightKg,
+    at: `${date}T06:00:00.000Z`,
+  });
+  const weights = [
+    weighed("2026-09-20", 80.6),
+    weighed("2026-10-05", 80.1),
+    weighed("2026-10-06", null),
+    weighed("2026-10-08", 410),
+    weighed("2026-10-09", 79.5),
+    weighed("2026-10-10", 79.4),
+  ];
+  const allButFinished = wrote(every.filter(([w]) => w !== finished));
+  const countCases: [string, number | null, Record<string, Written>, typeof weights][] = [
+    ["nothing before the switch", on, {}, weights.slice(2)],
+    [
+      "one of each",
+      later,
+      {
+        ...allButFinished,
+        [weighingKey("2026-09-20")]: { state: "weighing", version: 1, kg: 80.6 },
+      },
+      weights.slice(0, 5),
+    ],
+    ["many", later, {}, weights],
+    ["each one written before", later, wrote(every), []],
+    ["no time turned on", null, {}, weights],
+  ];
+  const counts = countCases.map(([name, turnedOnAt, written, w]) => ({
+    name,
+    turnedOnAt,
+    written,
+    weights: w,
+    result: historyCounts({
+      workouts: workouts as never,
+      sets: sets as never,
+      weights: w,
+      settings: { on: true, turnedOnAt, history: "no", importOn: false, importSince: null },
+      written,
+    }),
+  }));
   return {
+    historyCounts: counts,
     bounds: { earliest: EARLIEST, day: DAY, sessionKey: sessionKey("x") },
     workouts,
     sets,
@@ -4231,9 +4350,25 @@ async function weighInVectors() {
       allowed: boolean;
       owner: string;
       now: number;
+      history?: HealthSettings["history"];
     },
   ][] = [
     ["new since the switch", { turnedOnAt: on, written: {}, allowed: true, owner, now: NOW }],
+    [
+      "turned on after, the history asked",
+      {
+        turnedOnAt: ms("2026-10-08T12:00:00.000Z"),
+        written: {},
+        allowed: true,
+        owner,
+        now: NOW,
+        history: "asked",
+      },
+    ],
+    [
+      "turned on after, the history not asked",
+      { turnedOnAt: ms("2026-10-08T12:00:00.000Z"), written: {}, allowed: true, owner, now: NOW },
+    ],
     ["each one written before", { turnedOnAt: on, written: every, allowed: true, owner, now: NOW }],
     [
       "a changed value",
@@ -4337,6 +4472,7 @@ async function weighInVectors() {
   const planCases = cases.map(([name, c]) => ({
     name,
     ...c,
+    history: c.history ?? "no",
     result: planHealth({
       workouts: [],
       sets: [],
@@ -4344,7 +4480,7 @@ async function weighInVectors() {
       settings: {
         on: true,
         turnedOnAt: c.turnedOnAt,
-        history: "no",
+        history: c.history ?? "no",
         importOn: false,
         importSince: null,
       },
@@ -5587,6 +5723,270 @@ function checkIosExport() {
 }
 checkIosExport();
 
+// The web's editor imports its own modules by the app's alias, which this script has no config
+// for: the alias is resolved to the app's sources before the editor is loaded.
+const webSrc = pathToFileURL(fileURLToPath(new URL("../apps/web/src/", import.meta.url))).href;
+registerHooks({
+  resolve: (specifier, context, next) =>
+    next(specifier.startsWith("@/") ? webSrc + specifier.slice(2) : specifier, context),
+});
+const { editChanges, loggedTimes } = await import("../apps/web/src/workouts/editor");
+
+// A session logged afterwards, as the web's editor saves it: its times (noon on its day, ending
+// now at the latest), the changes Save writes for its typed sets (null when one is off bounds),
+// and the sheet's defaults (the planned next session and its estimate, capped at 480 minutes).
+// Built last: the fixtures' ids count up, and the other files keep theirs.
+function afterwardsVectors() {
+  const zones = ["Europe/Paris", "America/Los_Angeles", "Pacific/Kiritimati", "UTC"];
+  const nows = [
+    ["an evening", 20],
+    ["a morning", 9],
+  ] as const;
+  const times = zones.flatMap((zone) =>
+    inZone(zone, () =>
+      [fx.MON, fx.SUN, fx.WED].flatMap((date) =>
+        nows.flatMap(([when, hour]) =>
+          [5, 60, 480].map((minutes) => {
+            const now = new Date(fx.local(fx.WED, hour));
+            return {
+              name: `${zone}: ${minutes} min on ${date}, ${when} of ${fx.WED}`,
+              timeZone: zone,
+              date,
+              minutes,
+              now: now.toISOString(),
+              result: loggedTimes(date, minutes, now),
+            };
+          }),
+        ),
+      ),
+    ),
+  );
+
+  type Typed = {
+    id: string;
+    slotIndex: number;
+    position: number;
+    exerciseId: string;
+    weightKg: number;
+    reps: number | null;
+    seconds: number | null;
+    rir: number | null;
+  };
+  const session = rotationOf(SEED)[0]!;
+  const ex = session.slots[0]!.exerciseId;
+  const set = (i: number, patch: Partial<Typed> = {}): Typed => ({
+    id: seedId(0x7a00 + i),
+    slotIndex: 0,
+    position: 3 + i,
+    exerciseId: ex,
+    weightKg: 40,
+    reps: 8,
+    seconds: null,
+    rir: 2,
+    ...patch,
+  });
+  const asEditRow = (s: Typed): EditRow => ({
+    id: s.id,
+    slotIndex: s.slotIndex,
+    position: s.position,
+    warmup: false,
+    exerciseId: s.exerciseId,
+    measure: s.seconds === null ? "reps" : "seconds",
+    kg: String(s.weightKg),
+    fromKg: null,
+    count: String(s.seconds ?? s.reps),
+    rir: s.rir === null ? "" : String(s.rir),
+    set: null,
+    removed: false,
+  });
+  const inputs: [string, ISODate, number, Typed[]][] = [
+    ["two sets on a past day", fx.MON, 60, [set(0), set(1, { weightKg: 42.5, rir: null })]],
+    ["a morning today ends now", fx.WED, 90, [set(0)]],
+    [
+      "a timed exercise",
+      fx.TUE,
+      30,
+      [set(0, { slotIndex: 1, weightKg: 0, reps: null, seconds: 45, rir: null })],
+    ],
+    ["two exercises", fx.SUN, 75, [set(0), set(1, { slotIndex: 1, position: 3, rir: 0 })]],
+    [
+      "the bounds' edges",
+      fx.MON,
+      5,
+      [set(0, { weightKg: 500, reps: 100, rir: 4 }), set(1, { weightKg: 0, reps: 0, rir: 0 })],
+    ],
+    ["a RIR on a timed set", fx.MON, 30, [set(0, { reps: null, seconds: 30, rir: 1 })]],
+    ["a load off the grid", fx.MON, 30, [set(0, { weightKg: 40.1 })]],
+    ["a load past 500 kg", fx.MON, 30, [set(0, { weightKg: 500.25 })]],
+    ["reps past 100", fx.MON, 30, [set(0, { reps: 101 })]],
+    ["seconds past an hour", fx.MON, 30, [set(0, { reps: null, seconds: 3601, rir: null })]],
+    ["a RIR past 4", fx.MON, 30, [set(0, { rir: 5 })]],
+    ["one good set, one off bounds", fx.MON, 30, [set(0), set(1, { reps: 101 })]],
+  ];
+  const changes = zones.flatMap((zone) =>
+    inZone(zone, () =>
+      inputs.map(([name, date, minutes, sets]) => {
+        const now = new Date(fx.local(fx.WED, 10));
+        const plan = planFor(session, [], date);
+        return {
+          name: `${zone}: ${name}`,
+          timeZone: zone,
+          id: seedId(0x7b00),
+          session,
+          plan,
+          date,
+          minutes,
+          now: now.toISOString(),
+          sets,
+          result: editChanges({
+            id: seedId(0x7b00),
+            workout: null,
+            sessionCode: session.code,
+            sessionId: session.sessionId,
+            plan,
+            date,
+            minutes,
+            rows: sets.map(asEditRow),
+            now,
+          }),
+        };
+      }),
+    ),
+  );
+
+  const [a, b] = rotationOf(SEED);
+  const histories: [string, Done[]][] = [
+    ["no session yet", []],
+    ["A done on Monday", [fx.did(a!.code, a!.sessionId, fx.MON)]],
+    [
+      "A and B done",
+      [fx.did(a!.code, a!.sessionId, fx.MON), fx.did(b!.code, b!.sessionId, fx.TUE)],
+    ],
+  ];
+  const defaults = zones.flatMap((zone) =>
+    inZone(zone, () =>
+      histories.map(([name, workouts]) => {
+        const next = plannedNext(workouts, SEED, rotationOf(SEED), fx.WED)!;
+        return {
+          name: `${zone}: ${name}`,
+          timeZone: zone,
+          stored: SEED,
+          workouts: workouts.map(asRow),
+          today: fx.WED,
+          result: {
+            code: next.code,
+            minutes: Math.min(480, estimatedMinutes({ slots: planFor(next, [], fx.WED) })),
+          },
+        };
+      }),
+    ),
+  );
+  return { times, changes, defaults };
+}
+
+// The week the rhythm sheet proposes on switching to fixed days: a weekday learned from the last
+// 28 days before today (a session there in 2 distinct weeks, the most often, a tie to the earlier
+// letter), else the starting pattern for 1 to 8 sessions. Each case reads its days in its zone.
+// Built after the afterwards file: the fixtures' ids count up, and the other files keep theirs.
+function rhythmVectors() {
+  const zones = ["Europe/Paris", "America/Los_Angeles", "Pacific/Kiritimati", "UTC"];
+  const today = fx.NEXT_MON;
+  const back = (days: number) => addDays(today, -days);
+  const three = rotationOf(fx.stored(3));
+  const histories: [string, () => Done[], string | null][] = [
+    ["no history", () => [], null],
+    [
+      "A on Mondays, B on Wednesdays",
+      () => [fx.A(back(7)), fx.A(back(14)), fx.B(back(12)), fx.B(back(19)), fx.B(back(26))],
+      null,
+    ],
+    [
+      "A and B tie on Tuesday",
+      () => [fx.B(back(6)), fx.A(back(13)), fx.B(back(20)), fx.A(back(27))],
+      null,
+    ],
+    [
+      "B leads A on Tuesday",
+      () => [fx.B(back(6)), fx.A(back(13)), fx.B(back(20)), fx.B(back(27))],
+      null,
+    ],
+    [
+      "A twice on one Monday",
+      () => [
+        fx.A(back(7)),
+        fx.A(back(7), { startedAt: fx.local(back(7), 8), endedAt: fx.local(back(7), 9) }),
+      ],
+      null,
+    ],
+    ["A once", () => [fx.A(back(7))], null],
+    ["A on the 28th day back and the 21st", () => [fx.A(back(28)), fx.A(back(21))], null],
+    ["A on the 29th day back and the 22nd", () => [fx.A(back(29)), fx.A(back(22))], null],
+    ["A today and a week ago", () => [fx.A(today), fx.A(back(7))], null],
+    [
+      "A by letter before the program became active",
+      () => [fx.did("A", null, back(7)), fx.did("A", null, back(14))],
+      fx.local(back(3), 12),
+    ],
+    [
+      "A by letter after the program became active",
+      () => [fx.did("A", null, back(7)), fx.did("A", null, back(14))],
+      fx.local(back(20), 12),
+    ],
+    [
+      "A by id before the program became active",
+      () => [fx.A(back(7)), fx.A(back(14))],
+      fx.local(back(3), 12),
+    ],
+    ["A removed once", () => [fx.A(back(7)), fx.A(back(14), { removed: true })], null],
+    ["A not ended once", () => [fx.A(back(7)), fx.A(back(14), { endedAt: null })], null],
+    [
+      "a session out of the rotation",
+      () => [fx.did("Z", fx.UNKNOWN, back(7)), fx.did("Z", fx.UNKNOWN, back(14))],
+      null,
+    ],
+    [
+      "A at 23:30 on Sundays",
+      () => [
+        fx.A(back(8), { startedAt: fx.local(back(8), 23, 30), endedAt: fx.local(back(7), 0, 30) }),
+        fx.A(back(15), {
+          startedAt: fx.local(back(15), 23, 30),
+          endedAt: fx.local(back(14), 0, 30),
+        }),
+      ],
+      null,
+    ],
+  ];
+  const learned = zones.flatMap((zone) =>
+    inZone(zone, () =>
+      histories.map(([name, make, activeAt]) => {
+        const workouts = make();
+        return {
+          name: `${zone}: ${name}`,
+          timeZone: zone,
+          workouts: workouts.map(asRow),
+          rotation: three,
+          today,
+          activeAt,
+          result: proposeWeek(workouts, three, today, activeAt),
+        };
+      }),
+    ),
+  );
+  const starting = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
+    const rotation = n === 0 ? [] : rotationOf(fx.stored(n));
+    return {
+      name: `${rotation.length} sessions, no history`,
+      timeZone: "UTC",
+      workouts: [],
+      rotation,
+      today,
+      activeAt: null,
+      result: proposeWeek([], rotation, today, null),
+    };
+  });
+  return { proposeWeek: [...learned, ...starting] };
+}
+
 const rules = rulesVectors();
 const tools = toolVectors();
 const files = [
@@ -5611,6 +6011,8 @@ const files = [
   },
   { path: core("Tests/BelayCoreTests/Vectors/body.json"), data: bodyVectors() },
   { path: core("Tests/BelayCoreTests/Vectors/export.json"), data: exportVectors() },
+  { path: core("Tests/BelayCoreTests/Vectors/afterwards.json"), data: afterwardsVectors() },
+  { path: core("Tests/BelayCoreTests/Vectors/rhythm.json"), data: rhythmVectors() },
   { path: core("Sources/BelayCore/Resources/seed.json"), data: SEED },
   { path: core("Sources/BelayCore/Resources/science.json"), data: scienceCatalogue() },
   { path: core("Sources/BelayCore/Resources/figure.json"), data: bodyFigure() },

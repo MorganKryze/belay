@@ -178,6 +178,43 @@ struct FootBar<Content: View>: View {
     }
 }
 
+/// A screen's foot actions, in two halves that take the same content. At the usual text sizes
+/// `.footActions { }` pins them on the system's bar; at the accessibility sizes the bar would cover
+/// most of the screen, so `FootRow { }`, written as the scroll's last row, shows them there instead.
+extension View {
+    func footActions<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        modifier(FootActions(content: content()))
+    }
+}
+
+private struct FootActions<Content: View>: ViewModifier {
+    let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content screen: Self.Content) -> some View {
+        screen.safeAreaBar(edge: .bottom) {
+            if !typeSize.isAccessibilitySize { FootBar { content } }
+        }
+    }
+}
+
+/// The foot actions as the scroll's last row, at the accessibility sizes only: see `footActions`.
+struct FootRow<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            Section {
+                FootBar { content }
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(.all, 0)
+            .listRowSeparator(.hidden)
+        }
+    }
+}
+
 /// One entry of Aujourd’hui and Saisir: a name, then its state on a second line.
 struct EntryRow: View {
     let symbol: String

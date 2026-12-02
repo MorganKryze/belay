@@ -4,11 +4,15 @@ public import GRDB
 /// Health on this phone for this account: the Santé switch, off until the person turns it on, and
 /// when they last did, in ms since the epoch (only sessions and weigh-ins after it are new to
 /// Health); the import's switch, whether its card was offered, and its place in Health's
-/// body-mass history with the days it filled; the steps import's switch. A record from before an
-/// import decodes with that import off and no place.
+/// body-mass history with the days it filled; the steps import's switch; where the history stands.
+/// A record from before an import decodes with that import off and no place, and from before the
+/// history with the history not asked.
 public struct HealthSettings: Codable, Sendable, Equatable {
   public var on: Bool
   public var turnedOnAt: Int64?
+  /// What came before the switch went on: not asked, asked until a run leaves nothing of it, sent.
+  /// This phone's own: it is never synced.
+  public var history: HealthHistory
   public var importOn: Bool
   /// The import's card was shown and answered: it never shows again.
   public var offered: Bool
@@ -21,10 +25,12 @@ public struct HealthSettings: Codable, Sendable, Equatable {
 
   public init(
     on: Bool, turnedOnAt: Int64?, importOn: Bool = false, offered: Bool = false,
-    anchor: String? = nil, filled: [String: Filled] = [:], stepsOn: Bool = false
+    anchor: String? = nil, filled: [String: Filled] = [:], stepsOn: Bool = false,
+    history: HealthHistory = .no
   ) {
     self.on = on
     self.turnedOnAt = turnedOnAt
+    self.history = history
     self.importOn = importOn
     self.offered = offered
     self.anchor = anchor
@@ -33,7 +39,7 @@ public struct HealthSettings: Codable, Sendable, Equatable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case on, turnedOnAt, importOn, offered, anchor, filled, stepsOn
+    case on, turnedOnAt, importOn, offered, anchor, filled, stepsOn, history
   }
 
   public init(from decoder: any Decoder) throws {
@@ -45,7 +51,8 @@ public struct HealthSettings: Codable, Sendable, Equatable {
       offered: try c.decodeIfPresent(Bool.self, forKey: .offered) ?? false,
       anchor: try c.decodeIfPresent(String.self, forKey: .anchor),
       filled: try c.decodeIfPresent([String: Filled].self, forKey: .filled) ?? [:],
-      stepsOn: try c.decodeIfPresent(Bool.self, forKey: .stepsOn) ?? false)
+      stepsOn: try c.decodeIfPresent(Bool.self, forKey: .stepsOn) ?? false,
+      history: try c.decodeIfPresent(HealthHistory.self, forKey: .history) ?? .no)
   }
 
   public static let off = HealthSettings(on: false, turnedOnAt: nil)
@@ -54,20 +61,51 @@ public struct HealthSettings: Codable, Sendable, Equatable {
   var writes: (on: Bool, turnedOnAt: Int64?) { (on, turnedOnAt) }
 }
 
+/// « Envoyer l'historique à Santé », as the web keeps it.
+public enum HealthHistory: String, Codable, Sendable { case no, asked, sent }
+
 extension AccountStore {
   public func healthSettings() throws -> HealthSettings {
     try writer.read { try Rows.single(HealthSettings.self, $0, "healthSettings") ?? .off }
   }
 
-  /// Turning it on starts from `now`; turning on a switch already on changes nothing. Off keeps
-  /// the record of what was written, so a later turn-on still updates and deletes it.
+  /// Turning it on starts from `now` with the history offered again; turning on a switch already
+  /// on changes nothing. Off keeps the record of what was written, so a later turn-on still
+  /// updates and deletes it.
   public func setHealthOn(_ on: Bool, now: Date) throws {
     try writer.write { db in
       var settings = try Rows.single(HealthSettings.self, db, "healthSettings") ?? .off
-      if on && !settings.on { settings.turnedOnAt = Instant.milliseconds(now) }
+      if on && !settings.on {
+        settings.turnedOnAt = Instant.milliseconds(now)
+        settings.history = .no
+      }
       settings.on = on
       // The imports read through the same switch: off stops them too.
       if !on { (settings.importOn, settings.stepsOn) = (false, false) }
+      try Rows.putSingle(db, "healthSettings", settings)
+    }
+  }
+
+  /// The history is asked: the next runs take everything, until one leaves nothing. Only while
+  /// the switch is on.
+  public func askHealthHistory() throws {
+    try writer.write { db in
+      var settings = try Rows.single(HealthSettings.self, db, "healthSettings") ?? .off
+      guard settings.on, settings.history != .asked else { return }
+      settings.history = .asked
+      try Rows.putSingle(db, "healthSettings", settings)
+    }
+  }
+
+  /// A run left nothing of the history: it is sent, checked and written in one write, so a switch
+  /// turned off and on since `turnedOnAt` never marks the new turn-on's history sent.
+  func markHistorySent(turnedOnAt: Int64?) throws {
+    try writer.write { db in
+      var settings = try Rows.single(HealthSettings.self, db, "healthSettings") ?? .off
+      guard settings.on, settings.history == .asked, settings.turnedOnAt == turnedOnAt else {
+        return
+      }
+      settings.history = .sent
       try Rows.putSingle(db, "healthSettings", settings)
     }
   }

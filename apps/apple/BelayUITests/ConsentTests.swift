@@ -68,13 +68,23 @@ final class ConsentTests: XCTestCase {
         XCTAssertEqual(value(app, "debug-consent"), "kept·none server·no", "the older tap is forgotten")
     }
 
-    /// The banner after a 403, then its notice.
+    /// After a 403, the notice comes up on its own, in a sheet the person must answer.
     private func openTheNoticeFromTheBanner(_ app: XCUIApplication) {
-        let banner = app.buttons["sync-consent"]
-        XCTAssertTrue(banner.waitForExistence(timeout: 15), "a banner says consent is needed")
-        XCTAssertFalse(app.navigationBars["Ton accord"].exists, "nothing covers the app on its own")
-        banner.tap()
-        XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 10), "the banner opens the notice")
+        XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 15), "the notice asks on its own")
+        XCTAssertFalse(app.buttons["sync-consent"].exists, "no bar left over the app")
+    }
+
+    /// The sheet cannot be pulled down: a swipe leaves the notice in place.
+    func testTheNoticeCannotBeSwipedAway() {
+        let app = launch("fresh", consent: "none", api: "same")
+        openTheNoticeFromTheBanner(app)
+        let title = app.navigationBars["Ton accord"]
+        let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        XCTAssertTrue(title.waitForExistence(timeout: 3), "still asking after a swipe down")
+        XCTAssertTrue(element(app, "consent-accept").exists)
+        XCTAssertTrue(element(app, "consent-refuse").exists)
+        XCTAssertFalse(app.navigationBars["Ton accord"].buttons["Fermer"].exists, "no ✕ around the answer")
     }
 
     func testAnOldAccountMeeting403SeesTheNotice() {
@@ -86,90 +96,47 @@ final class ConsentTests: XCTestCase {
         XCTAssertEqual(
             XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: app.navigationBars["Ton accord"])], timeout: 10),
             .completed, "the notice goes once accepted")
-        XCTAssertEqual(
-            XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: app.buttons["sync-consent"])], timeout: 10),
-            .completed, "the banner goes once the consent is recorded")
         XCTAssertTrue(value(app, "debug-consent").hasSuffix("server·yes"), value(app, "debug-consent"))
+        XCTAssertFalse(app.navigationBars["Ton accord"].waitForExistence(timeout: 3), "and does not come back")
     }
 
-    func testAnOpenSeanceGoesOnUnderTheBanner() {
+    func testAnOpenSeanceIsNeverInterruptedByTheNotice() {
         let app = launch("running", consent: "none", api: "same")
-        XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 15), "a banner, not a cover")
-        XCTAssertTrue(app.buttons["Reprendre"].exists, "the séance goes on")
-        app.buttons["sync-consent"].tap()
-        XCTAssertTrue(element(app, "consent-refuse").waitForExistence(timeout: 10))
-        element(app, "consent-refuse").tap()
-        XCTAssertTrue(
-            app.alerts["Termine ta séance avant de te déconnecter."].waitForExistence(timeout: 5),
-            "refusing with a séance open asks to finish it first")
-        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 15), "the séance goes on")
+        XCTAssertFalse(app.navigationBars["Ton accord"].waitForExistence(timeout: 5), "the notice waits for its end")
+        app.buttons["Reprendre"].tap()
+        XCTAssertTrue(app.buttons["log-set"].waitForExistence(timeout: 5), "the séance's cover")
+        XCTAssertFalse(app.navigationBars["Ton accord"].waitForExistence(timeout: 3), "nothing over the séance")
+        XCTAssertTrue(app.buttons["log-set"].isHittable, "the ✓ stays within reach")
+        XCTAssertFalse(app.buttons["sync-consent"].exists, "no bar either")
+    }
+
+    func testAFinishedSeanceShowsTheNoticeOnceItsSummaryCloses() {
+        let app = launch("finished", consent: "none", api: "same")
+        let resume = app.buttons["Reprendre"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 15), "the séance is open")
+        resume.tap()
+        app.finishSession()
+        XCTAssertFalse(app.navigationBars["Ton accord"].waitForExistence(timeout: 3), "nothing over the summary")
+        app.buttons["summary-close"].tap()
+        XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 15), "the notice comes once it closes")
+    }
+
+    func testAnUnreadableNoticeCanBePutOffAndTheAppStaysUsable() {
+        let app = launch("fresh", consent: "unreadable", api: "same")
+        let later = element(app, "consent-later")
+        XCTAssertTrue(later.waitForExistence(timeout: 15), "« Plus tard » is offered")
+        later.tap()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5), "back in the app")
+        XCTAssertFalse(app.navigationBars["Ton accord"].waitForExistence(timeout: 3), "not asked again at once")
         XCTAssertFalse(app.textFields["signin-address"].exists, "still signed in")
-    }
-
-    func testTheBannerShowsOnEveryTabAndOverAnOpenSeance() {
-        let app = launch("running", consent: "none", api: "same")
-        let banner = app.buttons["sync-consent"]
-        XCTAssertTrue(banner.waitForExistence(timeout: 15), "on Accueil")
-        XCTAssertEqual(banner.label, "Voir la notice de l’instance")
-        for tab in ["Séances", "Corps", "Outils"] {
-            app.tab(tab)
-            XCTAssertTrue(banner.waitForExistence(timeout: 5), "on \(tab)")
-        }
-        app.tab("Accueil")
-        app.buttons["Reprendre"].tap()
-        let logSet = app.buttons["log-set"]
-        XCTAssertTrue(logSet.waitForExistence(timeout: 5), "the séance's cover")
-        // The tabs' bar stays beneath the cover: the cover's own is the one in reach.
-        let onCover = app.buttons.matching(identifier: "sync-consent")
-            .allElementsBoundByIndex.first { $0.isHittable }
-        XCTAssertNotNil(onCover, "over the open séance")
-        XCTAssertTrue(logSet.isHittable, "the ✓ stays within reach")
-        XCTAssertLessThan(onCover?.frame.maxY ?? .infinity, logSet.frame.minY, "the bar never covers the foot")
-    }
-
-    func testTheBannerPushesAccueilDownAtTheLargestTextSizes() {
-        let app = launch(
-            "fresh", consent: "none", api: "same",
-            extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-        let banner = app.buttons["sync-consent"]
-        XCTAssertTrue(banner.waitForExistence(timeout: 15))
-        let sentence = app.staticTexts["Ton accord est nécessaire pour synchroniser"]
-        let settings = app.buttons["settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
-        let bottom = max(sentence.frame.maxY, banner.frame.maxY)
-        XCTAssertLessThanOrEqual(bottom, settings.frame.minY, "the bar sits above Accueil's header, never over it")
-        let card = app.buttons["day-card-action"]
-        if card.exists { XCTAssertLessThan(bottom, card.frame.minY, "nor over the day's card") }
-    }
-
-    func testTheCoversToolbarStaysBelowTheBarAtEverySize() {
-        for largest in [false, true] {
-            let app = launch(
-                "running", consent: "none", api: "same",
-                extra: largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] : [])
-            XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 15))
-            app.buttons["Reprendre"].tap()
-            let lower = app.buttons["Réduire la séance"]
-            let pause = app.buttons["Mettre la séance en pause"]
-            XCTAssertTrue(lower.waitForExistence(timeout: 5), "the séance's cover")
-            let bar = app.buttons.matching(identifier: "sync-consent").allElementsBoundByIndex.first { $0.isHittable }
-            let bottom = bar?.frame.maxY ?? .infinity
-            for button in [lower, pause] {
-                XCTAssertTrue(button.isHittable, "\(button.label), largest \(largest)")
-                XCTAssertGreaterThanOrEqual(button.frame.minY, bottom, "\(button.label) under the bar, largest \(largest)")
-            }
-            app.terminate()
-        }
-    }
-
-    func testTheCoversBarOpensTheNoticeOverTheSeance() {
-        let app = launch("running", consent: "none", api: "same")
-        XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 15))
-        app.buttons["Reprendre"].tap()
-        XCTAssertTrue(app.buttons["Réduire la séance"].waitForExistence(timeout: 5))
-        let bar = app.buttons.matching(identifier: "sync-consent").allElementsBoundByIndex.first { $0.isHittable }
-        bar?.tap()
-        XCTAssertTrue(element(app, "consent-refuse").waitForExistence(timeout: 10), "the notice shows over the cover")
+        let open = app.buttons["Voir la séance"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "Accueil is reached")
+        open.tap()
+        let start = app.buttons["Commencer la séance"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "a séance can start")
+        start.tap()
+        XCTAssertTrue(app.buttons["log-set"].waitForExistence(timeout: 5), "the séance's cover")
     }
 
     func testAnOldAccountRefusingIsSignedOutHere() {
@@ -190,26 +157,21 @@ final class ConsentTests: XCTestCase {
         XCTAssertFalse(app.buttons["sync-consent"].exists)
     }
 
-    func testAFailedPostAfterAcceptingShowsTheBannerAgain() {
+    func testAFailedPostAfterAcceptingAsksAgain() {
         let app = launch("fresh", consent: "failing", api: "same")
         openTheNoticeFromTheBanner(app)
         element(app, "consent-accept").tap()
-        let gone = NSPredicate(format: "exists == false")
+        let kept = NSPredicate(format: "value == %@", "kept·1 server·no")
         XCTAssertEqual(
-            XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: app.navigationBars["Ton accord"])], timeout: 10),
-            .completed)
-        XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 10), "the banner says it again")
-        XCTAssertEqual(value(app, "debug-consent"), "kept·1 server·no", "the tap stays for the next try")
+            XCTWaiter.wait(for: [expectation(for: kept, evaluatedWith: element(app, "debug-consent"))], timeout: 10),
+            .completed, "the tap stays for the next try")
+        XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 10), "the notice asks again")
     }
 
-    func testAnnulerAfterAnUnreadableNoticeSignsNoOneOut() {
+    func testAnUnreadableNoticeRefusesNothingAndSignsNoOneOut() {
         let app = launch("fresh", consent: "unreadable", api: "same")
-        let banner = app.buttons["sync-consent"]
-        XCTAssertTrue(banner.waitForExistence(timeout: 15))
-        banner.tap()
-        XCTAssertTrue(element(app, "consent-retry").waitForExistence(timeout: 10), "a retry is offered")
-        element(app, "consent-refuse").tap()
-        XCTAssertTrue(banner.waitForExistence(timeout: 10), "back in the app, the banner still there")
+        XCTAssertTrue(element(app, "consent-retry").waitForExistence(timeout: 15), "a retry is offered")
+        XCTAssertFalse(element(app, "consent-refuse").exists, "nothing refused from an unread notice")
         XCTAssertFalse(app.textFields["signin-address"].exists, "still signed in")
     }
 
@@ -346,12 +308,12 @@ final class ConsentTests: XCTestCase {
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
             app.terminate()
         }
-        for (name, appearance) in [("q-banner-ax3", XCUIDevice.Appearance.light), ("q-banner-ax3-dark", .dark)] {
+        for (name, appearance) in [("q-sheet-ax3", XCUIDevice.Appearance.light), ("q-sheet-ax3-dark", .dark)] {
             XCUIDevice.shared.appearance = appearance
             let app = launch(
                 "fresh", consent: "none", api: "same",
                 extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-            XCTAssertTrue(app.buttons["sync-consent"].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.navigationBars["Ton accord"].waitForExistence(timeout: 15))
             let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
             app.terminate()

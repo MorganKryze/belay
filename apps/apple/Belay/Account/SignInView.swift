@@ -15,6 +15,16 @@ struct SignInView: View {
         if case .signingIn = account.state { true } else { account.readingNotice }
     }
 
+    /// « Se connecter ».
+    private var submitButton: some View {
+        PrimaryButton(
+            title: busy ? "Vérification…" : "Se connecter", place: .foot, tableName: "Account",
+            action: submit
+        )
+        .disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
+        .accessibilityIdentifier("signin-submit")
+    }
+
     var body: some View {
         List {
             Section {
@@ -65,16 +75,8 @@ struct SignInView: View {
         }
         .belayList()
         .navigationTitle(Text("Connexion", tableName: "Account"))
-        .safeAreaBar(edge: .bottom) {
-            FootBar {
-                PrimaryButton(
-                    title: busy ? "Vérification…" : "Se connecter", place: .foot, tableName: "Account",
-                    action: submit
-                )
-                .disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
-                .accessibilityIdentifier("signin-submit")
-            }
-        }
+        // Pinned at every size: the screen holds only an address field.
+        .safeAreaBar(edge: .bottom) { FootBar { submitButton } }
         // The notice comes next, before any sign-in; going back from it is « Refuser ».
         .navigationDestination(isPresented: Binding(
             get: { !account.opensTheApp && account.consentAsk != nil },

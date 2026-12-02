@@ -1,15 +1,18 @@
 public import Foundation
+public import Observation
 
 /// One Health run at a time for the open store. A trigger during a run gives one more run after
 /// it; closing the store cancels its run between two objects, and a trigger for the next store
 /// that came meanwhile gets its run once the cancelled one has stopped.
-@MainActor public final class HealthRuns {
-  private let writer: any HealthWriting
-  private let now: @Sendable () -> Date
-  private var running: (store: AccountStore, task: Task<Void, Never>)?
-  private var next: (store: AccountStore, owner: String, imports: Bool)?
+@MainActor @Observable public final class HealthRuns {
+  @ObservationIgnored private let writer: any HealthWriting
+  @ObservationIgnored private let now: @Sendable () -> Date
+  @ObservationIgnored private var running: (store: AccountStore, task: Task<Void, Never>)?
+  @ObservationIgnored private var next: (store: AccountStore, owner: String, imports: Bool)?
+  /// How far the history being sent is; nil when no run sends it.
+  public private(set) var sending: HealthProgress?
   /// A run imported weigh-ins or steps: the sync sends them.
-  public var imported: (@MainActor () -> Void)?
+  @ObservationIgnored public var imported: (@MainActor () -> Void)?
 
   public init(writer: any HealthWriting, now: @escaping @Sendable () -> Date = { Date() }) {
     self.writer = writer
@@ -43,7 +46,8 @@ public import Foundation
     let now = now
     let task = Task { [weak self] in
       let count = await runHealth(
-        store: store, writer: writer, owner: owner, now: now(), imports: imports)
+        store: store, writer: writer, owner: owner, now: now(), imports: imports,
+        progress: { [weak self] in self?.sending = $0 })
       if count > 0, !Task.isCancelled { self?.imported?() }
       self?.ended()
     }
@@ -52,6 +56,7 @@ public import Foundation
 
   private func ended() {
     running = nil
+    sending = nil
     guard let next else { return }
     self.next = nil
     start(next.store, next.owner, next.imports)
