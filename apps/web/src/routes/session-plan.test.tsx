@@ -454,6 +454,7 @@ describe("fix round: extra rows, chrono, replaced warm-ups, leaving out", () => 
     await startSession("B");
     const squat = card("Barbell full squat");
     fireEvent.change(field(squat, "Load of set 1, kg"), { target: { value: "100" } });
+    fireEvent.blur(field(squat, "Load of set 1, kg"));
     fireEvent.change(field(squat, "Reps of set 1"), { target: { value: "5" } });
     log(squat, "Log warm-up 1");
     await waitFor(() => within(squat).getByRole("img", { name: "Warm-up 1 logged" }));
