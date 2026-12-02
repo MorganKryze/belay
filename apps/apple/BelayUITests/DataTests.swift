@@ -164,7 +164,7 @@ final class DataTests: XCTestCase {
         if !result.waitForExistence(timeout: 5) { app.swipeUp() }
         XCTAssertTrue(
             result.waitFor(NSPredicate(format: "label CONTAINS %@", "2 saisies importées"), timeout: 5),
-            "the first write is the one reported")
+            "the first write is the one reported: \(result.exists ? result.label : "no result")")
     }
 
     /// The day a refused row names is the file's day, whatever this phone's zone.
