@@ -106,6 +106,26 @@ const CHANNEL = "belay.account";
 const channel = (): BroadcastChannel | null =>
   typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
 
+// The last account a tab erased, written before its store is deleted: a tab that opened the store
+// after the message went out learns from it, when the delete reaches its connection, that the
+// account is erased. A store deleted for any other reason (an attach, a sweep) names no account
+// here, and its tab waits as before, never reopening it.
+const ERASED_KEY = "belay.erased";
+function markErased(userId: string): void {
+  try {
+    localStorage.setItem(ERASED_KEY, userId);
+  } catch {
+    // No storage: the message alone tells the tabs.
+  }
+}
+function wasErased(userId: string): boolean {
+  try {
+    return localStorage.getItem(ERASED_KEY) === userId;
+  } catch {
+    return false;
+  }
+}
+
 // Sends the consent kept on this device for this account, if any. It belongs to the first
 // account that sends it: kept for another one, it is dropped and the server's 403 asks again.
 // Recorded, refused for an older notice or met by a deleted account, it is no longer kept.
@@ -252,8 +272,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       onLost: (lost) => {
         if (cancelled) return;
         setOpened(null);
-        // Another tab is erasing it: its message closes this one for good.
-        if (lost?.deleted) return;
+        // Another tab is erasing it: its message closes this one for good, or its mark if the
+        // message went out before this tab listened.
+        if (lost?.deleted) {
+          if (wasErased(userId)) setErased((was) => was ?? userId);
+          return;
+        }
         setReopen((n) => n + 1);
       },
     }).then(
@@ -294,6 +318,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           const eraseLocal = async () => {
             cancelled = true;
             close();
+            markErased(userId);
             await (await import("./local-account")).forgetLocal(userId);
             setErased(userId);
             const told = channel();
@@ -347,6 +372,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           void erase();
         });
         async function erase() {
+          markErased(userId!);
           const told = channel();
           told?.postMessage({ deleted: userId });
           told?.close();
