@@ -1038,6 +1038,19 @@ private actor FakeHealth: HealthWriting {
     #expect(await health.weighed.count == 1)
   }
 
+  @Test func onlyDaysHeldElsewhereLeftWithWeighInsNotAllowedKeepTheHistoryAsked() async throws {
+    let store = try historyBeforeTheSwitch()
+    try store.recordHealthWritten(
+      weighingSyncId(owner: ownerOf("local"), date: "2026-11-05"), .weighing(version: 1, kg: 80.4))
+    let health = FakeHealth()
+    try store.askHealthHistory()
+
+    await run(store, health)
+
+    #expect(await health.saved.count == 1)
+    #expect(try store.healthSettings().history == .asked)
+  }
+
   @Test func aFailedWriteKeepsTheHistoryAsked() async throws {
     let store = try historyBeforeTheSwitch()
     let health = FakeHealth()

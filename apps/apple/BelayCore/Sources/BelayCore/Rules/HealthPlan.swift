@@ -342,11 +342,11 @@ private func planWorkouts(_ input: HealthPlanInput) -> [HealthObject] {
 
 /// What an asked history still has to write from before the switch went on, whatever this phone
 /// recorded for it: a day handed back after an attach, or a value edited since it was written,
-/// counts as much as one never written. Days another account's sample still holds wait for its
-/// removal and are not this history's. Both types count, whatever Health allows now.
+/// counts as much as one never written, and so does a day another account's sample still holds:
+/// it is written once that sample is gone. Both types count, whatever Health allows now.
 public func historyBefore(
   workouts: [WorkoutRow], sets: [SetRow], weights: [WeightRow], turnedOnAt: Int64?,
-  written: [String: HealthWritten], now: Int64, heldElsewhere: Set<String>, timeZone: TimeZone
+  written: [String: HealthWritten], now: Int64, timeZone: TimeZone
 ) -> (sessions: Int, weighings: Int) {
   let plan = planHealth(
     HealthPlanInput(
@@ -360,7 +360,7 @@ public func historyBefore(
     switch object {
     case .workout(_, _, let endedAt, _) where endedAt < from:
       counts.sessions += 1
-    case .weighing(_, let date, _, _, _) where date < fromDay && !heldElsewhere.contains(date):
+    case .weighing(_, let date, _, _, _) where date < fromDay:
       counts.weighings += 1
     default: break
     }

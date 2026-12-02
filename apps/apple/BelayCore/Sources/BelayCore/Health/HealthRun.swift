@@ -212,7 +212,7 @@ private struct HealthRun {
     let before = historyBefore(
       workouts: history.workouts, sets: history.sets, weights: weights,
       turnedOnAt: settings.turnedOnAt, written: written, now: Instant.milliseconds(now),
-      heldElsewhere: heldElsewhere, timeZone: timeZone)
+      timeZone: timeZone)
     let plan = planHealth(
       HealthPlanInput(
         workouts: history.workouts, sets: history.sets, on: true,

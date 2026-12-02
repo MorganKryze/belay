@@ -43,7 +43,6 @@ private struct HealthFile: Decodable, Sendable {
     let turnedOnAt: Int64?
     let written: [String: HealthWritten]
     let weights: [WeightRow]
-    let heldElsewhere: [String]
     let now: Int64
     let result: Counts
     var testDescription: String { name }
@@ -195,7 +194,7 @@ struct HealthPlanVectorTests {
     let file = try HealthFile.load()
     let counts = BelayCore.historyBefore(
       workouts: file.workouts, sets: file.sets, weights: c.weights, turnedOnAt: c.turnedOnAt,
-      written: c.written, now: c.now, heldElsewhere: Set(c.heldElsewhere), timeZone: paris)
+      written: c.written, now: c.now, timeZone: paris)
     #expect(HealthFile.Counts(sessions: counts.sessions, weighings: counts.weighings) == c.result)
   }
 

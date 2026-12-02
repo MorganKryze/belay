@@ -373,39 +373,33 @@ describe("versions and outcomes", () => {
         Written
       >,
     };
-    const before = historyBefore({ ...input, now: NOW }, new Set());
+    const before = historyBefore({ ...input, now: NOW });
     expect(before).toEqual({ sessions: 0, weighings: 1 });
     expect(historyComplete(before, { workouts: true, weighings: false })).toBe(false);
   });
 
   it("an edited weigh-in from before the switch keeps the history asked once weigh-ins are withdrawn", () => {
-    const before = historyBefore(
-      {
-        workouts: [],
-        sets: [],
-        weights: [weight("2026-10-01", 81)],
-        settings: { ...SETTINGS, history: "asked" },
-        written: { [weighingKey("2026-10-01")]: { state: "weighing", version: 2, kg: 80 } },
-        now: NOW,
-      },
-      new Set(),
-    );
+    const before = historyBefore({
+      workouts: [],
+      sets: [],
+      weights: [weight("2026-10-01", 81)],
+      settings: { ...SETTINGS, history: "asked" },
+      written: { [weighingKey("2026-10-01")]: { state: "weighing", version: 2, kg: 80 } },
+      now: NOW,
+    });
     expect(before).toEqual({ sessions: 0, weighings: 1 });
     expect(historyComplete(before, { workouts: true, weighings: false })).toBe(false);
   });
 
-  it("a day another account still holds is not left to this history", () => {
-    const before = historyBefore(
-      {
-        workouts: [],
-        sets: [],
-        weights: [weight("2026-10-01", 81), weight("2026-10-21", 80)],
-        settings: { ...SETTINGS, history: "asked" },
-        written: {},
-        now: NOW,
-      },
-      new Set(["2026-10-01"]),
-    );
-    expect(before).toEqual({ sessions: 0, weighings: 0 });
+  it("a day another account still holds is still left to this history", () => {
+    const before = historyBefore({
+      workouts: [],
+      sets: [],
+      weights: [weight("2026-10-01", 81), weight("2026-10-21", 80)],
+      settings: { ...SETTINGS, history: "asked" },
+      written: {},
+      now: NOW,
+    });
+    expect(before).toEqual({ sessions: 0, weighings: 1 });
   });
 });

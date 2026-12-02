@@ -219,11 +219,10 @@ export function historyCounts(
 
 // What an asked history still has to write from before the setting went on, whatever this phone
 // recorded for it: a day handed back after an attach, or a value edited since it was written,
-// counts as much as one never written. Days another account's sample still holds wait for its
-// removal and are not this history's. Both types count, whatever Health allows now.
+// counts as much as one never written, and so does a day another account's sample still holds:
+// it is written once that sample is gone. Both types count, whatever Health allows now.
 export function historyBefore(
   input: Pick<HealthPlanInput, "workouts" | "sets" | "weights" | "settings" | "written" | "now">,
-  heldElsewhere: ReadonlySet<string>,
 ): { sessions: number; weighings: number } {
   const plan = planHealth({
     ...input,
@@ -235,9 +234,7 @@ export function historyBefore(
   const fromDay = input.settings.turnedOnAt === null ? "9999-12-31" : toISODate(new Date(from));
   return {
     sessions: plan.filter((o) => o.kind === "workout" && o.endedAt < from).length,
-    weighings: plan.filter(
-      (o) => o.kind === "weighing" && o.date < fromDay && !heldElsewhere.has(o.date),
-    ).length,
+    weighings: plan.filter((o) => o.kind === "weighing" && o.date < fromDay).length,
   };
 }
 
