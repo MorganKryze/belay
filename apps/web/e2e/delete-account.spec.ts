@@ -153,7 +153,7 @@ test("the Compte group names the instance and the account and links Confidential
 }) => {
   await openSettings(page);
   const group = page.getByRole("region", { name: "Compte" });
-  await expect(group).toContainText("localhost:4173");
+  await expect(group).toContainText(`localhost:${process.env.E2E_PORT ?? 4173}`);
   await expect(group).toContainText("Ada");
   await expect(group.getByRole("link", { name: /Confidentialité/ })).toHaveAttribute(
     "href",

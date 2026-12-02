@@ -553,6 +553,53 @@ describe("an account erased in another tab", () => {
   });
 });
 
+describe("an erase and the server's answers", () => {
+  function Tab() {
+    const a = useAccount();
+    return <p>{`${a.kind}${a.kind === "signed-out" && a.deleted ? ", deleted" : ""}`}</p>;
+  }
+  function render2() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AccountProvider>
+          <Tab />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    return client;
+  }
+
+  it("keeps the erase when the answer was sent before it", async () => {
+    await weighIn(ADA.id);
+    writeLastUser(ADA);
+    // Written after the request below goes out: the answer was computed before the delete.
+    localStorage.setItem("belay.erased", JSON.stringify({ id: ADA.id, at: Date.now() + 60_000 }));
+    fakeApi({ me: ADA });
+    render2();
+    expect(await screen.findByText("signed-out, deleted")).toBeTruthy();
+    await sleep(50);
+    expect(wasErased(ADA.id)).toBe(true);
+    expect(screen.queryByText("open")).toBeNull();
+  });
+
+  it("reads erased, not loading, when the account it holds next is the one erased", async () => {
+    await weighIn(ADA.id);
+    await weighIn(BOB.id);
+    writeLastUser(ADA);
+    markErased(ADA.id);
+    const api = fakeApi({ me: null });
+    const client = render2();
+    expect(await screen.findByText("signed-out, deleted")).toBeTruthy();
+    await waitFor(() => expect(api.fetchMock).toHaveBeenCalled());
+    await sleep(20);
+    markErased(BOB.id);
+    client.setQueryData(["me"], BOB);
+    await sleep(50);
+    expect(screen.getByText("signed-out, deleted")).toBeTruthy();
+  });
+});
+
 describe("one cookie for every tab", () => {
   // Tapped just before the sign-in: an unclaimed tap lasts 10 minutes.
   const AT = new Date().toISOString();
@@ -749,6 +796,36 @@ describe("attaching the local records at launch", () => {
     await sleep(50);
     expect(api.requests).toEqual([]);
     expect(api.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("goes on to the account when an attach in another tab deletes the local store", async () => {
+    await localWeighIn("local-1");
+    await weighIn(ADA.id);
+    localStorage.setItem("belay.localId", "local-1");
+    fakeApi({ me: ADA });
+    mount();
+    expect(await screen.findByText(": 1 weigh-ins")).toBeTruthy();
+    const open = vi.mocked(dbModule.openAccountDb);
+    const opened = open.mock.calls.length;
+    // The other tab's attach, past its point of no return: the account holds the records.
+    writeLastUser(ADA);
+    await (await import("./local-account")).forgetAttached("local-1");
+    expect(await screen.findByText("Ada: 1 weigh-ins")).toBeTruthy();
+    expect(open.mock.calls.slice(opened).some(([id]) => id === "local-1")).toBe(false);
+  });
+
+  it("never reopens the local store an attach has erased, even before its delete lands", async () => {
+    await localWeighIn("local-1");
+    await weighIn(ADA.id);
+    markErased("local-1", true);
+    localStorage.setItem("belay.localId", "local-1");
+    writeLastUser(ADA);
+    fakeApi({ me: ADA });
+    const open = vi.mocked(dbModule.openAccountDb);
+    const opened = open.mock.calls.length;
+    mount();
+    expect(await screen.findByText("Ada: 1 weigh-ins")).toBeTruthy();
+    expect(open.mock.calls.slice(opened).some(([id]) => id === "local-1")).toBe(false);
   });
 
   it("resumes an attach a stop cut short after the local screen, then opens the account", async () => {

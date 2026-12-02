@@ -102,6 +102,34 @@ test("counts what goes and what overlaps, then sends each session once", async (
   expect(await page.evaluate(() => localStorage.getItem("belay.localId"))).toBeNull();
 });
 
+test("a page on the local store goes on to the account once another page's attach erases it", async ({
+  page,
+  context,
+}) => {
+  await localPhone(page);
+  const localId = await page.evaluate(() => localStorage.getItem("belay.localId"));
+  // A second page on the same local store, its home open.
+  const other = await context.newPage();
+  await asAndroid(other, { instance: null });
+  await fakeServer(other);
+  await other.goto("/");
+  await expect(other.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
+
+  await connect(page);
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Tes données sont sur belay.test" }),
+  ).toBeVisible();
+  // The other page holds the account now, with the weigh-in the attach sent, never a loader.
+  await expect(other.getByRole("button", { name: /^Pesée/ })).toContainText("72,4");
+  await other.goto("/settings");
+  await expect(other.getByText("Utilisation locale", { exact: true })).toHaveCount(0);
+  // The local store is never opened again.
+  await other.waitForTimeout(500);
+  const names = await other.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
+  expect(names.some((n) => n?.includes(localId!))).toBe(false);
+});
+
 test("Pas maintenant ends the session and stays local", async ({ page }) => {
   const sent = syncSpy(page);
   let logouts = 0;
