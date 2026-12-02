@@ -1,3 +1,4 @@
+import BelayCore
 import os
 import SwiftUI
 
@@ -12,6 +13,7 @@ struct SessionPreview: View {
     @Environment(\.zoomSpace) private var space
     /// An attach is sending this iPhone's data: no séance starts until it ends.
     @Environment(\.attaching) private var attaching
+    @Environment(\.attachHeld) private var attachHeld
 
     private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "preview")
 
@@ -102,6 +104,12 @@ struct SessionPreview: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("start-attaching")
+                } else if let attachHeld {
+                    SyncNotice.versionGap(attachHeld)
+                        .font(.footnote).foregroundStyle(.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("start-attach-held")
                 }
                 PrimaryButton(title: "Commencer la séance", place: .foot, action: start)
                     .disabled(attaching)

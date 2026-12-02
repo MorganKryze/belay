@@ -162,6 +162,7 @@ struct RootView: View {
         .environment(\.zoomSpace, space)
         .environment(\.loops, LoopSource(kept: account.keptLoop, fetch: account.loop))
         .environment(\.attaching, account.attaching)
+        .environment(\.attachHeld, account.attachHeld)
         .environment(\.push, PushAction { [model] route in model[path: model.tab].append(route) })
         .tint(.ink)
         .fullScreenCover(isPresented: $model.coverOpen) {

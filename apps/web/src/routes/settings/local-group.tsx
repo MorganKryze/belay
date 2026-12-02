@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { ActionSheet } from "@/components/action-sheet";
 import { GroupedList, RowAnchor, RowButton, RowText } from "@/components/grouped-list";
 import { takeAttachFailed } from "@/lib/attach-marks";
+import { readAttach } from "@/lib/local-mode";
 import { InstanceSetup } from "@/native/instance-setup";
 import { type OpenAccount, useHistory } from "@/sync/account";
 import { exportAccount, SaveFailed } from "./data-group";
@@ -128,6 +129,17 @@ export function LocalAccountGroup({
           label={t("settings.local.title")}
           detail={t("settings.local.line")}
         />
+        {/* A resume the instance's version held at launch: said while its mark waits, gone once
+            « Pas maintenant » or an abandon drops it. */}
+        {account?.attachHeld && readAttach() !== null && (
+          <p role="status" className="px-4 py-2 text-body text-muted-foreground">
+            {t(
+              account.attachHeld === "instance-ahead"
+                ? "sync.instanceAhead"
+                : "sync.instanceBehind",
+            )}
+          </p>
+        )}
         <RowButton
           ref={connectRow}
           icon={Server}

@@ -21,7 +21,9 @@ vi.mock("./db", async (original) => {
 
 // Lets a test drive the launch's resume with the seal the provider hands it.
 const attachHook = vi.hoisted(() => ({
-  resume: undefined as undefined | ((seal: () => Promise<() => void>) => Promise<null>),
+  resume: undefined as
+    | undefined
+    | ((seal: () => Promise<() => void>) => Promise<import("./attach").AttachResult | null>),
 }));
 vi.mock("./attach", async (original) => {
   const actual = await original<typeof import("./attach")>();
@@ -721,6 +723,26 @@ describe("attaching the local records at launch", () => {
     );
     writeLastUser(ADA);
   }
+
+  it("tells the local screens a resume the instance's version held", async () => {
+    await localWeighIn("local-1");
+    keptResume();
+    fakeApi({ me: ADA });
+    attachHook.resume = async () => ({ kind: "held", gap: "instance-behind" });
+    function HeldProbe() {
+      const account = useAccount();
+      return <p>{account.kind === "open" ? `held: ${account.attachHeld ?? "none"}` : "…"}</p>;
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AccountProvider>
+          <HeldProbe />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("held: instance-behind")).toBeTruthy();
+  });
 
   it("closes the screens' local store while the resumed attach finishes", async () => {
     await localWeighIn("local-1");

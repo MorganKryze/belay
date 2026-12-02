@@ -155,7 +155,8 @@ final class AttachFlow {
             let rows = try? account.store?.exportRows()
             refusedNames = held.map { Self.name($0, rows: rows) }
             step = .refused(held)
-        case .stopped(.offline), .stopped(.failed): step = .later
+        // Only a launch's resume is held; a run from this screen never is, and would resume later.
+        case .stopped(.offline), .stopped(.failed), .held: step = .later
         case .stopped: step = went.withLock { $0 } ? .partlySent : .nothingSent
         }
     }

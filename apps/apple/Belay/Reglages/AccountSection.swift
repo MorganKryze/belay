@@ -310,6 +310,11 @@ struct LocalAccountSection: View {
                     .font(.subheadline).foregroundStyle(.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("local-attaching")
+            } else if let held = account.attachHeld {
+                SyncNotice.versionGap(held)
+                    .font(.subheadline).foregroundStyle(.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("local-attach-held")
             }
             Button { privacy = true } label: {
                 row("Confidentialité", symbol: "hand.raised", trailing: "arrow.up.right")

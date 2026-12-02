@@ -30,17 +30,9 @@ struct SyncNotice: View {
                 button("Réessayer", id: "sync-retry", action: retry)
             }
         case .instanceAhead:
-            row(symbol: "arrow.down.app") {
-                Text(
-                    "Ton instance est plus récente que cette version de Belay\u{202F}: mets l’app à jour. Tes saisies restent sur ce téléphone en attendant.",
-                    tableName: "Account")
-            }
+            row(symbol: "arrow.down.app") { Self.versionGap(.instanceAhead) }
         case .instanceBehind:
-            row(symbol: "server.rack") {
-                Text(
-                    "Ton instance doit être mise à jour pour cette version de Belay. Tes saisies restent sur ce téléphone en attendant.",
-                    tableName: "Account")
-            }
+            row(symbol: "server.rack") { Self.versionGap(.instanceBehind) }
         case .idle, .syncing:
             EmptyView()
         case .consentRequired:
@@ -50,6 +42,18 @@ struct SyncNotice: View {
             // Not a line under the screen: the deleted account's message takes the whole screen.
             EmptyView()
         }
+    }
+
+    /// Who must update for an instance on another contract version: the sync's line, and an
+    /// attach's resume held at launch in local mode.
+    static func versionGap(_ answer: VersionAnswer) -> Text {
+        answer == .instanceAhead
+            ? Text(
+                "Ton instance est plus récente que cette version de Belay\u{202F}: mets l’app à jour. Tes saisies restent sur ce téléphone en attendant.",
+                tableName: "Account")
+            : Text(
+                "Ton instance doit être mise à jour pour cette version de Belay. Tes saisies restent sur ce téléphone en attendant.",
+                tableName: "Account")
     }
 
     /// Its title from this screen's table, as `PrimaryButton` reads one.

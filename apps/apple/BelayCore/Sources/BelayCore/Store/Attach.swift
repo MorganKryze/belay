@@ -212,6 +212,9 @@ public enum AttachResult: Sendable, Equatable {
   /// A séance is open on this phone: nothing was sent, and the mark waits `offline`, so a launch
   /// after the séance goes on (« Termine ta séance avant de connecter un serveur. »).
   case busy
+  /// A launch's resume found the instance on another contract version: nothing was sent, and the
+  /// mark, the token and the store wait for the update. Never `.same`.
+  case held(VersionAnswer)
 }
 
 /// What the preview shows: the local records as a person counts them, what the account already
@@ -392,7 +395,7 @@ public struct Attach: Sendable {
   /// stopped offline, failing or mid-send, on the same instance, with its token and the consent
   /// the server recorded. Otherwise nothing is sent on its own: the mark and the store the preview
   /// pulled go, the session ends, and everything stays local. A refusal keeps its mark for the
-  /// person's decision. An instance on another contract version gets nothing, the mark kept.
+  /// person's decision. An instance on another contract version gets nothing, the mark kept: held.
   /// Bounded in rounds; the app runs it beside the launch, never before it.
   public func resume(localId: String, finish: AttachFinish) async -> AttachResult? {
     await serial { () async -> AttachResult? in
@@ -417,7 +420,7 @@ public struct Attach: Sendable {
       // An instance on another contract version refuses the whole batch: nothing is sent, and
       // the mark waits for a launch after the update. Unreached, the run finds out on its own.
       if let answer = await Instance.version(at: session.instance, using: session.client), answer != .same {
-        return nil
+        return .held(answer)
       }
       let result = await run(
         localId: localId, userId: mark.account, consent: nil, rounds: Self.launchRounds,
