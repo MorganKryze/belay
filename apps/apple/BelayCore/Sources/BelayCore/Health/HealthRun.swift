@@ -209,9 +209,10 @@ private struct HealthRun {
     }
     let weights = try store.weights()
     // Rows from before the switch, read before this run writes any of them.
-    let before = historyCounts(
+    let before = historyBefore(
       workouts: history.workouts, sets: history.sets, weights: weights,
-      turnedOnAt: settings.turnedOnAt, written: written, timeZone: timeZone)
+      turnedOnAt: settings.turnedOnAt, written: written, now: Instant.milliseconds(now),
+      timeZone: timeZone)
     let plan = planHealth(
       HealthPlanInput(
         workouts: history.workouts, sets: history.sets, on: true,

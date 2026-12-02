@@ -269,6 +269,716 @@
       }
     }
   ],
+  "historyBefore": [
+    {
+      "name": "nothing written",
+      "turnedOnAt": 1791572400000,
+      "written": {},
+      "weights": [
+        {
+          "date": "2026-09-20",
+          "weightKg": 80.6,
+          "at": "2026-09-20T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-05",
+          "weightKg": 80.1,
+          "at": "2026-10-05T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-06",
+          "weightKg": null,
+          "at": "2026-10-06T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-08",
+          "weightKg": 410,
+          "at": "2026-10-08T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-09",
+          "weightKg": 79.5,
+          "at": "2026-10-09T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-10",
+          "weightKg": 79.4,
+          "at": "2026-10-10T06:00:00.000Z"
+        }
+      ],
+      "now": 1791633600000,
+      "result": {
+        "sessions": 3,
+        "weighings": 2
+      }
+    },
+    {
+      "name": "each one written before",
+      "turnedOnAt": 1791572400000,
+      "written": {
+        "belay-session-00000000-0000-7000-8000-000000007001": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007003": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007004": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007005": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791570600000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007006": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791453600000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007007": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791723600000,
+          "endedAt": 1791727200000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007008": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": -2209125600000,
+          "endedAt": -2209122000000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007009": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791565200000
+        },
+        "belay-session-00000000-0000-7000-8000-00000000700a": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791194400000,
+          "endedAt": 1791198000000
+        },
+        "belay-weighing-2026-09-20": {
+          "state": "weighing",
+          "version": 1,
+          "kg": 80.6
+        },
+        "belay-weighing-2026-10-05": {
+          "state": "weighing",
+          "version": 1,
+          "kg": 80.1
+        }
+      },
+      "weights": [
+        {
+          "date": "2026-09-20",
+          "weightKg": 80.6,
+          "at": "2026-09-20T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-05",
+          "weightKg": 80.1,
+          "at": "2026-10-05T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-06",
+          "weightKg": null,
+          "at": "2026-10-06T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-08",
+          "weightKg": 410,
+          "at": "2026-10-08T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-09",
+          "weightKg": 79.5,
+          "at": "2026-10-09T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-10",
+          "weightKg": 79.4,
+          "at": "2026-10-10T06:00:00.000Z"
+        }
+      ],
+      "now": 1791633600000,
+      "result": {
+        "sessions": 0,
+        "weighings": 0
+      }
+    },
+    {
+      "name": "a handed-back day",
+      "turnedOnAt": 1791572400000,
+      "written": {
+        "belay-session-00000000-0000-7000-8000-000000007001": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007003": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007004": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007005": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791570600000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007006": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791453600000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007007": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791723600000,
+          "endedAt": 1791727200000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007008": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": -2209125600000,
+          "endedAt": -2209122000000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007009": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791565200000
+        },
+        "belay-session-00000000-0000-7000-8000-00000000700a": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791194400000,
+          "endedAt": 1791198000000
+        },
+        "belay-weighing-2026-09-20": {
+          "state": "removed",
+          "version": 3
+        },
+        "belay-weighing-2026-10-05": {
+          "state": "weighing",
+          "version": 1,
+          "kg": 80.1
+        }
+      },
+      "weights": [
+        {
+          "date": "2026-09-20",
+          "weightKg": 80.6,
+          "at": "2026-09-20T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-05",
+          "weightKg": 80.1,
+          "at": "2026-10-05T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-06",
+          "weightKg": null,
+          "at": "2026-10-06T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-08",
+          "weightKg": 410,
+          "at": "2026-10-08T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-09",
+          "weightKg": 79.5,
+          "at": "2026-10-09T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-10",
+          "weightKg": 79.4,
+          "at": "2026-10-10T06:00:00.000Z"
+        }
+      ],
+      "now": 1791633600000,
+      "result": {
+        "sessions": 0,
+        "weighings": 1
+      }
+    },
+    {
+      "name": "an edited value",
+      "turnedOnAt": 1791572400000,
+      "written": {
+        "belay-session-00000000-0000-7000-8000-000000007001": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007003": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007004": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007005": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791570600000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007006": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791453600000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007007": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791723600000,
+          "endedAt": 1791727200000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007008": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": -2209125600000,
+          "endedAt": -2209122000000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007009": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791565200000
+        },
+        "belay-session-00000000-0000-7000-8000-00000000700a": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791194400000,
+          "endedAt": 1791198000000
+        },
+        "belay-weighing-2026-09-20": {
+          "state": "weighing",
+          "version": 2,
+          "kg": 79
+        },
+        "belay-weighing-2026-10-05": {
+          "state": "weighing",
+          "version": 1,
+          "kg": 80.1
+        }
+      },
+      "weights": [
+        {
+          "date": "2026-09-20",
+          "weightKg": 80.6,
+          "at": "2026-09-20T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-05",
+          "weightKg": 80.1,
+          "at": "2026-10-05T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-06",
+          "weightKg": null,
+          "at": "2026-10-06T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-08",
+          "weightKg": 410,
+          "at": "2026-10-08T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-09",
+          "weightKg": 79.5,
+          "at": "2026-10-09T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-10",
+          "weightKg": 79.4,
+          "at": "2026-10-10T06:00:00.000Z"
+        }
+      ],
+      "now": 1791633600000,
+      "result": {
+        "sessions": 0,
+        "weighings": 1
+      }
+    },
+    {
+      "name": "a session Health skipped as an overlap",
+      "turnedOnAt": 1791572400000,
+      "written": {
+        "belay-session-00000000-0000-7000-8000-000000007001": {
+          "state": "skipped",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007003": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007004": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007005": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791570600000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007006": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791453600000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007007": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791723600000,
+          "endedAt": 1791727200000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007008": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": -2209125600000,
+          "endedAt": -2209122000000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007009": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791565200000
+        },
+        "belay-session-00000000-0000-7000-8000-00000000700a": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791194400000,
+          "endedAt": 1791198000000
+        },
+        "belay-weighing-2026-09-20": {
+          "state": "weighing",
+          "version": 1,
+          "kg": 80.6
+        },
+        "belay-weighing-2026-10-05": {
+          "state": "weighing",
+          "version": 1,
+          "kg": 80.1
+        }
+      },
+      "weights": [
+        {
+          "date": "2026-09-20",
+          "weightKg": 80.6,
+          "at": "2026-09-20T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-05",
+          "weightKg": 80.1,
+          "at": "2026-10-05T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-06",
+          "weightKg": null,
+          "at": "2026-10-06T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-08",
+          "weightKg": 410,
+          "at": "2026-10-08T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-09",
+          "weightKg": 79.5,
+          "at": "2026-10-09T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-10",
+          "weightKg": 79.4,
+          "at": "2026-10-10T06:00:00.000Z"
+        }
+      ],
+      "now": 1791633600000,
+      "result": {
+        "sessions": 0,
+        "weighings": 0
+      }
+    },
+    {
+      "name": "an edited session span",
+      "turnedOnAt": 1791572400000,
+      "written": {
+        "belay-session-00000000-0000-7000-8000-000000007001": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568740000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007003": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007004": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007005": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791570600000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007006": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791453600000,
+          "endedAt": 1791568800000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007007": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791723600000,
+          "endedAt": 1791727200000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007008": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": -2209125600000,
+          "endedAt": -2209122000000
+        },
+        "belay-session-00000000-0000-7000-8000-000000007009": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791565200000,
+          "endedAt": 1791565200000
+        },
+        "belay-session-00000000-0000-7000-8000-00000000700a": {
+          "state": "workout",
+          "version": 3,
+          "startedAt": 1791194400000,
+          "endedAt": 1791198000000
+        },
+        "belay-weighing-2026-09-20": {
+          "state": "weighing",
+          "version": 1,
+          "kg": 80.6
+        },
+        "belay-weighing-2026-10-05": {
+          "state": "weighing",
+          "version": 1,
+          "kg": 80.1
+        }
+      },
+      "weights": [
+        {
+          "date": "2026-09-20",
+          "weightKg": 80.6,
+          "at": "2026-09-20T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-05",
+          "weightKg": 80.1,
+          "at": "2026-10-05T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-06",
+          "weightKg": null,
+          "at": "2026-10-06T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-08",
+          "weightKg": 410,
+          "at": "2026-10-08T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-09",
+          "weightKg": 79.5,
+          "at": "2026-10-09T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-10",
+          "weightKg": 79.4,
+          "at": "2026-10-10T06:00:00.000Z"
+        }
+      ],
+      "now": 1791633600000,
+      "result": {
+        "sessions": 1,
+        "weighings": 0
+      }
+    },
+    {
+      "name": "a clock set back before some rows",
+      "turnedOnAt": 1791572400000,
+      "written": {},
+      "weights": [
+        {
+          "date": "2026-09-20",
+          "weightKg": 80.6,
+          "at": "2026-09-20T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-05",
+          "weightKg": 80.1,
+          "at": "2026-10-05T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-06",
+          "weightKg": null,
+          "at": "2026-10-06T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-08",
+          "weightKg": 410,
+          "at": "2026-10-08T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-09",
+          "weightKg": 79.5,
+          "at": "2026-10-09T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-10",
+          "weightKg": 79.4,
+          "at": "2026-10-10T06:00:00.000Z"
+        }
+      ],
+      "now": 1790337600000,
+      "result": {
+        "sessions": 0,
+        "weighings": 2
+      }
+    },
+    {
+      "name": "a day another account still holds",
+      "turnedOnAt": 1791572400000,
+      "written": {
+        "belay-weighing-9c436708-2026-09-20": {
+          "state": "weighing",
+          "version": 1,
+          "kg": 80.6
+        }
+      },
+      "weights": [
+        {
+          "date": "2026-09-20",
+          "weightKg": 80.6,
+          "at": "2026-09-20T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-05",
+          "weightKg": 80.1,
+          "at": "2026-10-05T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-06",
+          "weightKg": null,
+          "at": "2026-10-06T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-08",
+          "weightKg": 410,
+          "at": "2026-10-08T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-09",
+          "weightKg": 79.5,
+          "at": "2026-10-09T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-10",
+          "weightKg": 79.4,
+          "at": "2026-10-10T06:00:00.000Z"
+        }
+      ],
+      "now": 1791633600000,
+      "result": {
+        "sessions": 3,
+        "weighings": 2
+      }
+    },
+    {
+      "name": "no time turned on",
+      "turnedOnAt": null,
+      "written": {},
+      "weights": [
+        {
+          "date": "2026-09-20",
+          "weightKg": 80.6,
+          "at": "2026-09-20T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-05",
+          "weightKg": 80.1,
+          "at": "2026-10-05T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-06",
+          "weightKg": null,
+          "at": "2026-10-06T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-08",
+          "weightKg": 410,
+          "at": "2026-10-08T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-09",
+          "weightKg": 79.5,
+          "at": "2026-10-09T06:00:00.000Z"
+        },
+        {
+          "date": "2026-10-10",
+          "weightKg": 79.4,
+          "at": "2026-10-10T06:00:00.000Z"
+        }
+      ],
+      "now": 1791633600000,
+      "result": {
+        "sessions": 3,
+        "weighings": 4
+      }
+    }
+  ],
   "historyComplete": [
     {
       "name": "both allowed",

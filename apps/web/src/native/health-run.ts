@@ -17,8 +17,8 @@ import {
 } from "./health";
 import {
   afterOutcome,
+  historyBefore,
   historyComplete,
-  historyCounts,
   keyOf,
   movedWeighing,
   ownerOf,
@@ -132,7 +132,7 @@ export function createHealthRunner(
       weighings: status.weighings === "allowed" && !blocked.weighings,
     };
     // Rows from before the setting went on, read before this run writes any of them.
-    const before = historyCounts({ workouts, sets, weights, settings, written });
+    const before = historyBefore({ workouts, sets, weights, settings, written, now: now() });
     const objects = planHealth({
       workouts,
       sets,

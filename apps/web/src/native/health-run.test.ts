@@ -666,6 +666,19 @@ describe("after an attach from local mode", () => {
     expect((await readHealth(db)).settings.history).toBe("sent");
   });
 
+  it("only days held elsewhere left, weigh-ins not allowed, keeps the history asked", async () => {
+    const held = recordingHealth();
+    await attached(held, 79, true);
+    const record = native.health.getMockImplementation()!;
+    native.health.mockImplementation(async (r: HealthRequest) =>
+      r.op === "status" ? { ...ALLOWED, weighings: "undetermined" } : record(r),
+    );
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    expect((await readHealth(db)).settings.history).toBe("asked");
+  });
+
   it("a deletion of a day the account wrote too removes both owners' samples", async () => {
     const held = recordingHealth();
     await attached(held, null);

@@ -126,8 +126,10 @@ import {
   finishedSpan,
   IMPORT_STAMP_MS,
   ownerOf,
+  historyBefore,
   historyComplete,
   historyCounts,
+  movedWeighingKey,
   planHealth,
   sampleTime,
   sessionKey,
@@ -4302,6 +4304,75 @@ function healthVectors() {
       written,
     }),
   }));
+  // What an asked history still has to write: a day handed back after an attach, a value edited
+  // since, one never written, and a day another account's sample still holds.
+  const allWritten: Record<string, Written> = {
+    ...wrote(every),
+    [weighingKey("2026-09-20")]: { state: "weighing", version: 1, kg: 80.6 },
+    [weighingKey("2026-10-05")]: { state: "weighing", version: 1, kg: 80.1 },
+  };
+  const beforeCases: [string, Record<string, Written>, number | null, number][] = [
+    ["nothing written", {}, later, NOW],
+    ["each one written before", allWritten, later, NOW],
+    [
+      "a handed-back day",
+      { ...allWritten, [weighingKey("2026-09-20")]: { state: "removed", version: 3 } },
+      later,
+      NOW,
+    ],
+    [
+      "an edited value",
+      { ...allWritten, [weighingKey("2026-09-20")]: { state: "weighing", version: 2, kg: 79 } },
+      later,
+      NOW,
+    ],
+    [
+      "a session Health skipped as an overlap",
+      { ...allWritten, ...wrote([[finished, kept("skipped", finished, 3)]]) },
+      later,
+      NOW,
+    ],
+    [
+      "an edited session span",
+      {
+        ...allWritten,
+        ...wrote([
+          [finished, kept("workout", finished, 3, { endedAt: span(finished).endedAt - 60_000 })],
+        ]),
+      },
+      later,
+      NOW,
+    ],
+    ["a clock set back before some rows", {}, later, ms("2026-09-25T12:00:00.000Z")],
+    [
+      "a day another account still holds",
+      {
+        [movedWeighingKey(ownerOf("local"), "2026-09-20")]: {
+          state: "weighing",
+          version: 1,
+          kg: 80.6,
+        },
+      },
+      later,
+      NOW,
+    ],
+    ["no time turned on", {}, null, NOW],
+  ];
+  const before = beforeCases.map(([name, written, turnedOnAt, now]) => ({
+    name,
+    turnedOnAt,
+    written,
+    weights,
+    now,
+    result: historyBefore({
+      workouts: workouts as never,
+      sets: sets as never,
+      weights,
+      settings: { on: true, turnedOnAt, history: "asked", importOn: false, importSince: null },
+      written,
+      now,
+    }),
+  }));
   const both = { workouts: true, weighings: true };
   const completeCases: [string, { sessions: number; weighings: number }, typeof both][] = [
     ["both allowed", { sessions: 2, weighings: 3 }, both],
@@ -4313,6 +4384,7 @@ function healthVectors() {
   ];
   return {
     historyCounts: counts,
+    historyBefore: before,
     historyComplete: completeCases.map(([name, c, allowed]) => ({
       name,
       counts: c,
