@@ -178,6 +178,10 @@ test.describe("on a computer", () => {
       /^Aide clavier\s*Toujours/,
       /^Nouvel exercice\s*Valeurs par défaut/,
     ]);
+    // The page whole first: the account's groups land once its store opens, the Compte group
+    // last. Drawn under an open list, they move its trigger, and the options with it, below a
+    // viewport the list keeps from scrolling.
+    await expect(page.getByRole("region", { name: "Compte" })).toBeVisible();
     await group.getByRole("combobox", { name: /^Vignettes/ }).click();
     await page.getByRole("option", { name: "Masquées" }).click();
     await expect(group.getByRole("combobox", { name: "Vignettes · Masquées" })).toBeVisible();

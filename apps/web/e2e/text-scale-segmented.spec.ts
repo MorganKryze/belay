@@ -85,6 +85,9 @@ test("text scale x2 opens Séances with the thumb already on the chosen row", as
   await expect(page.locator(".launch")).toBeHidden();
   const tabs = page.getByRole("navigation", { name: "Principale" });
   await tabs.getByRole("link", { name: "Accueil" }).press("Enter");
+  // Accueil drawn first: its lazy chunk landing after the press on Séances would leave the page
+  // on Accueil, and the wait for Séances' address would run out.
+  await expect(page.getByRole("heading", { level: 1, name: /Bonjour Ada/ })).toBeVisible();
   await settled(page);
 
   // Every transition the thumb starts as the screen opens.
