@@ -214,15 +214,22 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // The account this tab holds, for the erase messages: only one naming it closes this tab.
   const ownId = useRef<string | undefined>(undefined);
   ownId.current = known?.id;
+  // The local store this tab holds, for an attach's erase message and the erased mark.
+  const heldLocal = useRef(localId);
+  heldLocal.current = localId;
 
   useEffect(() => {
     const heard = channel();
     if (!heard) return;
     heard.onmessage = (event: MessageEvent<unknown>) => {
-      const deleted = (event.data as { deleted?: unknown } | null)?.deleted;
+      const data = event.data as { deleted?: unknown; attached?: unknown } | null;
+      const deleted = data?.deleted;
+      if (typeof deleted !== "string") return;
+      // The local store an attach erased: its tab goes on to the account holding its data.
+      if (data?.attached === true && deleted === heldLocal.current) setLocalId(null);
       // Another account's erase is not this tab's. Once its own is erased, it stays so: a later
       // message never replaces it, so the erased account never reopens.
-      if (typeof deleted === "string" && deleted === ownId.current) setErased(deleted);
+      else if (deleted === ownId.current) setErased(deleted);
     };
     return () => heard.close();
   }, []);
@@ -267,8 +274,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // A store erased under this tab: an attach's local one gives way to the account that holds
   // its data now (the local id is gone for good); any other reads erased. The erased state
   // follows the account this tab holds now, not one it erased before.
-  const heldLocal = useRef(localId);
-  heldLocal.current = localId;
   const leave = useCallback((id: string) => {
     if (readErased()?.attached && id === heldLocal.current) setLocalId(null);
     else setErased(id);

@@ -184,6 +184,13 @@ export async function forgetAttached(id: string): Promise<void> {
     // Past the point of no return, the account holding the data: a tab on this store goes on
     // to the account, never opening it again.
     markErased(id, true);
+    // Told by message too: another tab may get the delete before this mark reaches it, and
+    // without either it would wait on « loading » until a reload.
+    if (typeof BroadcastChannel !== "undefined") {
+      const told = new BroadcastChannel("belay.account"); // ponytail: the channel account.tsx listens on
+      told.postMessage({ deleted: id, attached: true });
+      told.close();
+    }
     await removeMarked(id).catch((error: unknown) => {
       console.error(
         "local: delete not finished:",
