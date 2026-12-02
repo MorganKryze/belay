@@ -171,6 +171,11 @@ const privacyRoute = createRoute({
   path: "/privacy",
   component: lazyRouteComponent(() => import("./routes/privacy"), "PrivacyPage"),
 });
+const joinRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/join",
+  component: lazyRouteComponent(() => import("./routes/join"), "JoinPage"),
+});
 const deleteAccountRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/delete-account",
@@ -216,6 +221,7 @@ export const routeTree = rootRoute.addChildren([
   consentRoute,
   privacyRoute,
   deleteAccountRoute,
+  joinRoute,
   toolsRoute,
   equipmentRoute,
   toolRoute,

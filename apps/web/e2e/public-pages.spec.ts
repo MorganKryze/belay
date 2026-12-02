@@ -189,6 +189,73 @@ test.describe("in French", () => {
     await expect(main(page)).toContainText("France, Roubaix (OVHcloud)");
     await expect(page.getByRole("heading", { level: 1, name: "Confidentialité" })).toBeFocused();
   });
+
+  test("serves the join page signed out, without asking to sign in", async ({ page }) => {
+    const { logins } = await signedOut(page, "/join");
+    await expect(page.getByRole("heading", { level: 1, name: "Rejoindre Belay" })).toBeVisible();
+    await expect(main(page)).toContainText("Cette instance est hébergée par Camille Roux.");
+    await expect(main(page)).toContainText("Demande une invitation à Camille Roux.");
+    await expect(main(page)).toContainText("ne les chiffre pas de bout en bout");
+    await expect(main(page)).toContainText("Sauvegardes gardées 30 jours.");
+    await expect(main(page)).toContainText("L’app iPhone n’est pas encore distribuée.");
+    const issues = main(page).getByRole("link", { name: /Les problèmes connus sur GitHub/ });
+    await expect(issues).toHaveAttribute("href", "https://github.com/MorganKryze/belay/issues");
+    await main(page).getByRole("link", { name: "Confidentialité" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Confidentialité" })).toBeVisible();
+    await page.goBack();
+    await main(page).getByRole("link", { name: "Supprimer ton compte" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Supprimer ton compte" }),
+    ).toBeVisible();
+    expect(logins).toEqual([]);
+  });
+
+  test("join page with every setting unset", async ({ page }) => {
+    const { logins } = await signedOut(page, "/join", {});
+    await expect(main(page)).toContainText(`Cette instance est hébergée par\u202f: ${UNSET_FR}`);
+    await expect(main(page)).toContainText(
+      "Demande une invitation à la personne qui t’a envoyé ce lien.",
+    );
+    await expect(main(page)).toContainText(`Sauvegardes gardées\u202f: ${UNSET_FR}`);
+    await expect(main(page).getByRole("link")).toHaveText([
+      /Le code source de l’app Android/,
+      /Confidentialité/,
+      /Supprimer ton compte/,
+      /Les problèmes connus sur GitHub/,
+    ]);
+    expect(logins).toEqual([]);
+  });
+
+  test("join page when the instance cannot be read", async ({ page }) => {
+    await fakeServer(page, {});
+    await page.unroute("**/api/instance");
+    await page.route("**/api/instance", (route) => route.abort());
+    await page.goto("/join");
+    await expect(page.getByRole("alert")).toContainText("L’instance ne répond pas");
+    await expect(page.getByRole("button", { name: "Réessayer" })).toBeVisible();
+    await expect(main(page)).toContainText("Dans un navigateur");
+    await expect(main(page)).toContainText("Signaler un problème");
+    await expect(main(page).getByRole("link", { name: /GitHub/ })).toBeVisible();
+    // Nothing claimed about the instance.
+    await expect(main(page)).not.toContainText("hébergée par");
+    await expect(main(page)).not.toContainText("Demande une invitation");
+    await expect(main(page)).not.toContainText("Sauvegardes");
+  });
+
+  test("join page asks no other host", async ({ page }) => {
+    const others: string[] = [];
+    await page.route(
+      (url) => url.hostname !== "localhost",
+      (route) => {
+        others.push(route.request().url());
+        return route.abort();
+      },
+    );
+    await signedOut(page, "/join");
+    await expect(main(page)).toContainText("Camille Roux");
+    await page.waitForLoadState("networkidle");
+    expect(others).toEqual([]);
+  });
 });
 
 test.describe("in English", () => {
@@ -206,18 +273,28 @@ test.describe("in English", () => {
     ).toBeVisible();
     await expect(main(page)).toContainText("30 days at most");
   });
+
+  test("serves the join page signed out, in English", async ({ page }) => {
+    const { logins } = await signedOut(page, "/join");
+    await expect(page.getByRole("heading", { level: 1, name: "Join Belay" })).toBeVisible();
+    await expect(main(page)).toContainText("This instance is hosted by Camille Roux.");
+    await expect(main(page)).toContainText("Backups kept 30 days.");
+    expect(logins).toEqual([]);
+  });
 });
 
 test.describe("gates", () => {
   test.use({ locale: "fr-FR" });
-  for (const path of ["/privacy", "/delete-account"]) {
+  for (const path of ["/privacy", "/delete-account", "/join"]) {
     for (const scheme of ["light", "dark"] as const) {
       for (const width of [360, 390, 1280]) {
         test(`axe violation: ${path} ${scheme} ${width}`, async ({ page }) => {
           await page.emulateMedia({ colorScheme: scheme });
           await page.setViewportSize({ width, height: 900 });
           await signedOut(page, path);
-          await expect(main(page)).toContainText("confidentialite@exemple.fr");
+          await expect(main(page)).toContainText(
+            path === "/join" ? "Camille Roux" : "confidentialite@exemple.fr",
+          );
           await expectNoAxeViolations(page);
           const overflow = await page.evaluate(
             () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

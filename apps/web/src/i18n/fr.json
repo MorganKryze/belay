@@ -6,7 +6,8 @@
     "signIn": "Se connecter",
     "greeting": "Bonjour {{name}}",
     "serverDown": "Le serveur est injoignable pour le moment.",
-    "toolsLink": "Utiliser les outils sans compte"
+    "toolsLink": "Utiliser les outils sans compte",
+    "noAccount": "Pas encore de compte\u202f?"
   },
   "signin": {
     "unavailable": "La connexion est indisponible pour le moment. Réessaie dans un instant.",

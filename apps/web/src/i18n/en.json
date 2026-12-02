@@ -6,7 +6,8 @@
     "signIn": "Sign in",
     "greeting": "Hello, {{name}}",
     "serverDown": "Can't reach the server right now.",
-    "toolsLink": "Use the tools without an account"
+    "toolsLink": "Use the tools without an account",
+    "noAccount": "No account yet?"
   },
   "signin": {
     "unavailable": "Sign-in is unavailable right now. Try again in a moment.",
