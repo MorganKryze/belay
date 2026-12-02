@@ -20,3 +20,12 @@ test("a failed sign-in explains itself in the installed app, once", async ({ pag
   await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("a signed-out screen offers the way to join", async ({ page }) => {
+  for (const path of ["/", "/body"]) {
+    await page.goto(path);
+    await page.getByRole("main").getByRole("link", { name: "No account yet?" }).click();
+    await expect(page).toHaveURL(/\/join$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Join Belay" })).toBeVisible();
+  }
+});
