@@ -319,6 +319,18 @@
       "result": false
     },
     {
+      "name": "only weigh-ins left",
+      "counts": {
+        "sessions": 0,
+        "weighings": 3
+      },
+      "allowed": {
+        "workouts": false,
+        "weighings": true
+      },
+      "result": true
+    },
+    {
       "name": "nothing left",
       "counts": {
         "sessions": 0,

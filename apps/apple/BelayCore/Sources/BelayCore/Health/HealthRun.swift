@@ -177,6 +177,7 @@ private struct HealthRun {
     // under its own id; a day whose sample Santé still holds is not written again under this
     // account's, so Santé never holds two weigh-ins for one day.
     var heldElsewhere: Set<String> = []
+    var refusedWeighIns = false
     for (key, kept) in written {
       guard let syncId = foreignWeighIn(key) else { continue }
       written[key] = nil
@@ -191,6 +192,7 @@ private struct HealthRun {
         outcome = await writer.deleteWeighIn(syncId: syncId)
       }
       if outcome != .removed {
+        if outcome == .denied { refusedWeighIns = true }
         let tries = try store.movedRemovalTries(key) + (outcome == .failed ? 1 : 0)
         if tries < movedRemovalTries {
           if outcome == .failed { try store.recordMovedRemovalTries(key, tries) }
@@ -235,7 +237,6 @@ private struct HealthRun {
     // A type whose writing iOS withdrew during the run: the rest of it waits for a run that
     // finds it back.
     var refused = false
-    var refusedWeighIns = false
     for (index, object) in plan.enumerated() {
       if sendingHistory, index > 0 { await progress?(HealthProgress(done: index, total: total)) }
       // Turned off meanwhile, or off and on again, or the account signed out (the attach's seal

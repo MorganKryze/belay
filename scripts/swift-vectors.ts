@@ -4308,6 +4308,7 @@ function healthVectors() {
     ["weigh-ins never allowed", { sessions: 2, weighings: 3 }, { ...both, weighings: false }],
     ["no weigh-in left", { sessions: 2, weighings: 0 }, { ...both, weighings: false }],
     ["sessions refused", { sessions: 1, weighings: 0 }, { ...both, workouts: false }],
+    ["only weigh-ins left", { sessions: 0, weighings: 3 }, { ...both, workouts: false }],
     ["nothing left", { sessions: 0, weighings: 0 }, { workouts: false, weighings: false }],
   ];
   return {

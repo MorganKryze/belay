@@ -444,7 +444,7 @@ describe("after an attach from local mode", () => {
     return held;
   }
   // The local store wrote D at 79 under its own owner; the account holds D at 81.
-  async function attached(held: Map<string, number>, kg: number | null) {
+  async function attached(held: Map<string, number>, kg: number | null, asked = false) {
     const local = await openAccountDb(LOCAL_ID);
     await local.put(
       "meta",
@@ -452,7 +452,9 @@ describe("after an attach from local mode", () => {
       "health.written",
     );
     held.set(`${ownerOf(LOCAL_ID)}-${D}`, 79);
-    await setHealthOn(db, true, ON);
+    // An asked history means the day lies before the switch.
+    await setHealthOn(db, true, asked ? new Date(2026, 0, 20).getTime() : ON);
+    if (asked) await setHistory(db, "asked");
     await db.put("weights", { date: D, weightKg: kg, at: "2026-10-01T06:00:00.000Z" });
     await moveHealthState(local, db, LOCAL_ID);
     local.close();
@@ -632,6 +634,36 @@ describe("after an attach from local mode", () => {
     expect(held.get(`${ownerOf("user-a")}-${D}`)).toBe(82);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it("a denied removal of a moved weigh-in keeps the history asked", async () => {
+    const held = recordingHealth();
+    await attached(held, 79, true);
+    const record = native.health.getMockImplementation()!;
+    native.health.mockImplementation(async (r: HealthRequest) =>
+      r.op === "apply" && r.objects.every((o) => o.kind === "weighingRemoved")
+        ? { outcomes: r.objects.map(() => "denied") }
+        : record(r),
+    );
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    expect((await readHealth(db)).settings.history).toBe("asked");
+  });
+
+  it("weigh-ins held elsewhere do not stop an allowed asked history from being sent", async () => {
+    const held = recordingHealth();
+    await attached(held, 79, true);
+    const record = native.health.getMockImplementation()!;
+    native.health.mockImplementation(async (r: HealthRequest) =>
+      r.op === "apply" && r.objects.every((o) => o.kind === "weighingRemoved")
+        ? { outcomes: r.objects.map(() => "failed") }
+        : record(r),
+    );
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    expect((await readHealth(db)).settings.history).toBe("sent");
   });
 
   it("a deletion of a day the account wrote too removes both owners' samples", async () => {

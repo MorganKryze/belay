@@ -134,6 +134,9 @@ actor Sante: HealthWriting {
   /// Every weigh-in delete answers `.failed` while true.
   private var refusingDeletes = false
   func refuseDeletes(_ on: Bool) { refusingDeletes = on }
+  /// Every weigh-in delete answers `.denied` while true.
+  private var denyingDeletes = false
+  func denyDeletes(_ on: Bool) { denyingDeletes = on }
   func put(_ syncId: String, _ kg: Double) { weighIns[syncId] = kg }
 
   func hold() { holding = true }
@@ -158,6 +161,7 @@ actor Sante: HealthWriting {
     return .written
   }
   func deleteWeighIn(syncId: String) async -> HealthOutcome {
+    if denyingDeletes { return .denied }
     if refusingDeletes { return .failed }
     weighIns[syncId] = nil
     return .removed
@@ -1270,6 +1274,37 @@ extension AttachTests {
 
     #expect(await sante.weighIns[own] == 82)
     #expect(try account.healthWritten()[foreign] == nil)
+  }
+
+  /// An asked history whose only weigh-ins from before the switch are held under another
+  /// account's id, the removal denied: the history stays asked, as on the web.
+  @Test func aDeniedRemovalOfAMovedWeighInKeepsTheHistoryAsked() async throws {
+    let day = toISODate(Fixture.t0, timeZone: .gmt)
+    let now = Fixture.t0.addingTimeInterval(3 * 86_400)
+    let account = try movedWeighIn(day, .weighing(version: 1, kg: 79), kg: 79)
+    let sante = Sante()
+    await sante.put(weighingSyncId(owner: ownerOf("local"), date: day), 79)
+    await sante.denyDeletes(true)
+    try account.askHealthHistory()
+
+    _ = await runHealth(store: account, writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+
+    #expect(try account.healthSettings().history == .asked)
+  }
+
+  /// Days held elsewhere never block the history for good once weigh-ins are allowed.
+  @Test func weighInsHeldElsewhereLetAnAllowedAskedHistoryBeSent() async throws {
+    let day = toISODate(Fixture.t0, timeZone: .gmt)
+    let now = Fixture.t0.addingTimeInterval(3 * 86_400)
+    let account = try movedWeighIn(day, .weighing(version: 1, kg: 79), kg: 79)
+    let sante = Sante()
+    await sante.put(weighingSyncId(owner: ownerOf("local"), date: day), 79)
+    await sante.refuseDeletes(true)
+    try account.askHealthHistory()
+
+    _ = await runHealth(store: account, writer: sante, owner: ownerOf("u1"), now: now, timeZone: .gmt)
+
+    #expect(try account.healthSettings().history == .sent)
   }
 
   /// A weigh-in save under way when the seal cancels the local store's Health run: Santé answers
