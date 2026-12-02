@@ -29,3 +29,34 @@ export function clearLastUser(): void {
     // Nothing was kept.
   }
 }
+
+// The last account a tab erased, written at the erase's point of no return, before its store is
+// deleted. A tab never opens a store it names, so none creates it again, empty, after the delete;
+// a tab whose store is deleted under it, after the message went out, reads here that it was
+// erased. A delete with no erase behind it (an attach, a sweep) names no account here.
+const ERASED_KEY = "belay.erased";
+
+export function markErased(userId: string): void {
+  try {
+    localStorage.setItem(ERASED_KEY, userId);
+  } catch {
+    // No storage: the message alone tells the tabs.
+  }
+}
+
+export function wasErased(userId: string): boolean {
+  try {
+    return localStorage.getItem(ERASED_KEY) === userId;
+  } catch {
+    return false;
+  }
+}
+
+// The server answered for that account: it lives, a restored backup say.
+export function clearErased(): void {
+  try {
+    localStorage.removeItem(ERASED_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}

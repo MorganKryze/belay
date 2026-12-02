@@ -12,7 +12,7 @@ import { AccountProvider, type OpenAccount, useAccount, useRecord } from "./acco
 import { sessionByCode, starterProgram } from "@belay/shared/training/program";
 import { accountDbName, openAccountDb, readActiveSession, recordChanges, startWorkout } from "./db";
 import { fakeApi } from "@/test/fake-api";
-import { readLastUser } from "./last-user";
+import { readLastUser, wasErased } from "./last-user";
 import { forgetLocal, localDbName, readLocalId, startLocal, sweepLocal } from "./local-account";
 
 const ID = "0192c3d4-0000-7000-8000-00000000000a";
@@ -775,4 +775,22 @@ describe("a sweep whose loops' cache never answers", () => {
     // One cleanup for all the marks a kill left uncleaned.
     expect(deleted).toHaveBeenCalledTimes(1);
   }, 10_000);
+});
+
+describe("the erase the other tabs read", () => {
+  it("names the local account once its erase is past the point of no return", async () => {
+    const id = await startLocal();
+    await forgetLocal(id);
+    expect(wasErased(id)).toBe(true);
+  });
+
+  it("names no account when the erase stops before its mark", async () => {
+    const id = await startLocal();
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation((key) => {
+      if (key === "belay.localErasing") throw new DOMException("full", "QuotaExceededError");
+    });
+    await expect(forgetLocal(id)).rejects.toThrow();
+    spy.mockRestore();
+    expect(wasErased(id)).toBe(false);
+  });
 });

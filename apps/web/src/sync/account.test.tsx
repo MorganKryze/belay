@@ -13,7 +13,7 @@ import * as dbModule from "./db";
 import { openAccountDb, readWeights, recordChange } from "./db";
 import { keepConsent, keptConsent } from "@/lib/consent";
 import { setNativeSession } from "@/lib/platform";
-import { readLastUser, writeLastUser } from "./last-user";
+import { markErased, readLastUser, wasErased, writeLastUser } from "./last-user";
 
 vi.mock("./db", async (original) => {
   const actual = await original<typeof import("./db")>();
@@ -513,6 +513,43 @@ describe("an account deleted elsewhere", () => {
     await sleep(50);
     expect(open.mock.calls.length).toBe(opened);
     expect(screen.queryByText(/signed out/)).toBeNull();
+  });
+});
+
+describe("an account erased in another tab", () => {
+  it("never opens a store an erase has marked, even before its delete lands", async () => {
+    await weighIn(ADA.id);
+    writeLastUser(ADA);
+    markErased(ADA.id);
+    fakeApi({ me: null });
+    const open = vi.mocked(dbModule.openAccountDb);
+    const opened = open.mock.calls.length;
+    function Tab() {
+      const a = useAccount();
+      return <p>{`${a.kind}${a.kind === "signed-out" && a.deleted ? ", deleted" : ""}`}</p>;
+    }
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AccountProvider>
+          <Tab />
+        </AccountProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("signed-out, deleted")).toBeTruthy();
+    await sleep(50);
+    expect(open.mock.calls.length).toBe(opened);
+  });
+
+  it("forgets the erase once the server says the account is alive, and opens it", async () => {
+    await weighIn(ADA.id);
+    writeLastUser(ADA);
+    markErased(ADA.id);
+    fakeApi({ me: ADA });
+    mount();
+    expect(await screen.findByText("Ada: 1 weigh-ins")).toBeTruthy();
+    expect(wasErased(ADA.id)).toBe(false);
   });
 });
 

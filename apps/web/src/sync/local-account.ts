@@ -15,7 +15,7 @@ import {
   readMarks,
 } from "@/lib/local-mode";
 import { forgetInstance, isNative, nativeSession, readInstance } from "@/lib/platform";
-import { clearLastUser } from "./last-user";
+import { clearLastUser, markErased } from "./last-user";
 
 export { readLocalId };
 
@@ -135,6 +135,8 @@ export async function forgetLocal(id: string): Promise<void> {
   const mark = readAttach();
   if (mark) await cancelAttach(mark.account, mark.origin, mark.run);
   if (!readMarks().some((m) => m.id === id)) writeMarks([...readMarks(), { id, cleaned: false }]);
+  // Past the point of no return: the other tabs never open this store again.
+  markErased(id);
   await underEraseLock(async () => {
     if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
     await forgetLeftovers();
