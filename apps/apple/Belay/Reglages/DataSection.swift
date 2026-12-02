@@ -308,8 +308,6 @@ private struct DataImportPresenter: ViewModifier {
                     result = Text("Fichiers n’a pas pu donner ce fichier. Réessaie.", tableName: "Reglages")
                     return
                 }
-                // A new file may be written; a late tap on the last sheet's « Importer » may not.
-                writing = false
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 do {
@@ -321,6 +319,9 @@ private struct DataImportPresenter: ViewModifier {
                         outcome: .refused(Text("Ce fichier n’a pas pu être lu\u{202F}: rien n’a été importé. Réessaie.", tableName: "Reglages")))
                 }
             }
+            // A new file may be written, from the picker or a test's stand-in; a late tap on the
+            // last sheet's « Importer » may not.
+            .onChange(of: picked?.id) { _, id in if id != nil { writing = false } }
             .sheet(item: $picked, onDismiss: {
                 guard reopen else { return }
                 reopen = false
