@@ -1,5 +1,5 @@
 import { newId } from "@belay/shared";
-import { askVersionGap } from "@/lib/contract";
+import { askVersionGap, type VersionGap } from "@/lib/contract";
 import { fitBatch } from "@belay/shared/sync/batch";
 import {
   changesFromRows,
@@ -268,9 +268,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 // reason (consent, another account, a deleted one) drops it and the store the preview pulled,
 // and everything stays local. refused: the server refused these changes; the local store stays
 // until the person keeps them on this phone or abandons them (`abandonRefused`). busy: a séance
-// is open, and the attach waits for its end.
+// is open, and the attach waits for its end. held: a launch's resume found the instance on
+// another contract version and sent nothing; the mark, the token and the store stay.
 export type AttachResult =
   | { kind: "done" }
+  | { kind: "held"; gap: VersionGap }
   | { kind: "stopped"; reason: Refusal }
   | { kind: "refused"; refused: RefusedKey[] }
   | { kind: "busy" };
@@ -572,7 +574,7 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
   // An instance of another contract version gets nothing: the mark, the token and the store stay,
   // and a launch after the update resumes. One that does not answer goes on, the run handles it.
   const gap = await askVersionGap(origin);
-  if (gap === "instance-behind" || gap === "instance-ahead") return null;
+  if (gap === "instance-behind" || gap === "instance-ahead") return { kind: "held", gap };
   const local = await openAccountDb(localId, { local: true });
   const account = await openAccountDb(mark.account);
   const run: Run = {

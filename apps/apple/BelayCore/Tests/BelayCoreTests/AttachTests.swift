@@ -467,7 +467,7 @@ actor Sante: HealthWriting {
     #expect(await attach(stopped).run(localId: "local", userId: "u1", consent: consent, finish: finish) == .stopped(.offline))
 
     let behind = try AttachInstance(api: 1)
-    #expect(await attach(behind).resume(localId: "local", finish: finish) == nil)
+    #expect(await attach(behind).resume(localId: "local", finish: finish) == .held(.instanceBehind))
     #expect(behind.syncs.isEmpty)
     #expect(marks.read()?.state == .offline)
     #expect(localExists)

@@ -114,6 +114,9 @@ final class AccountModel {
     private(set) var attach: AttachFlow?
     /// An attach resumed at the launch is running beside the screens.
     private(set) var resumingAttach = false
+    /// That resume found the instance on another contract version: nothing went, the mark waits,
+    /// and the screens say who must update until a later resume or a new attach.
+    private(set) var attachHeld: VersionAnswer?
 
     /// The notice the app's own sheets show: the attach's is shown in its own screen.
     var appConsent: ConsentAsk? { consentAsk?.next == .attach ? nil : consentAsk }
@@ -202,9 +205,10 @@ final class AccountModel {
         let attach = makeAttach(at: instance)
         let finish = attachFinish(at: instance, from: local)
         resumingAttach = true
+        attachHeld = nil
         resuming = Task.detached { [weak self] in
             let result = await attach.resume(localId: local.id, finish: finish)
-            await self?.resumeEnded()
+            await self?.resumeEnded(result)
             guard result == .done else { return }
             await self?.attached(userId: mark.account, at: instance, from: local)
         }
@@ -220,7 +224,10 @@ final class AccountModel {
         Task.detached { await attach.endSignInCutShort() }
     }
 
-    private func resumeEnded() { resumingAttach = false }
+    private func resumeEnded(_ result: AttachResult?) {
+        resumingAttach = false
+        if case .held(let answer) = result { attachHeld = answer }
+    }
 
     /// The attach's steps on `instance`, with the keychain's token for it alone.
     func makeAttach(at instance: Instance) -> Attach {
@@ -265,6 +272,8 @@ final class AccountModel {
 
     /// The attach's screen goes; whatever it left to end, it ended first.
     func closeAttach() {
+        // « Pas maintenant », an abandon or a send: the held mark is gone or replaced.
+        attachHeld = nil
         consentAsk = nil
         attach = nil
     }

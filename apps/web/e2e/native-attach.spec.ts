@@ -152,6 +152,24 @@ test("a stopped send says it resumes at the next launch", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("a resume held by an instance on contract version 1 says the instance needs updating", async ({
+  page,
+}) => {
+  const server = await localPhone(page);
+  await connect(page);
+  await expect(preview(page)).toBeVisible();
+  server.offline = true;
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Envoi interrompu" })).toBeVisible();
+  server.offline = false;
+  const synced = syncSpy(page);
+  await page.route("**/api/instance", (route) => route.fulfill({ json: { api: 1 } }));
+  // The next launch: the resume asks the version, sends nothing and says who must update.
+  await page.goto("/settings");
+  await expect(page.getByText(/Ton instance doit être mise à jour/)).toBeVisible();
+  expect(synced).toEqual([]);
+});
+
 test("while sending, the window keeps the focus and counts the changes", async ({ page }) => {
   await localPhone(page);
   await connect(page);

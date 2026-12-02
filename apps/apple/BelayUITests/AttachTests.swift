@@ -146,6 +146,25 @@ final class AttachTests: XCTestCase {
         XCTAssertTrue(element(app, "local-attaching").exists, "and says why")
     }
 
+    func testAResumeHeldByAnEarlierInstanceSaysItMustBeUpdated() {
+        let app = launch("localAttach", attach: "resuming", more: ["-BelayApi", "behind"])
+        let open = app.buttons["Voir la séance"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        let start = element(app, "start-attach-held")
+        XCTAssertTrue(start.waitForExistence(timeout: 10), "the start says the instance must be updated")
+        XCTAssertTrue((start.label as String).contains("Ton instance doit être mise à jour"))
+        XCTAssertTrue(app.buttons["Commencer la séance"].isEnabled, "nothing is sent, so the séance starts")
+        app.navigationBars.buttons.firstMatch.tap()
+        let settings = app.buttons["settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let line = element(app, "local-attach-held")
+        for _ in 0..<30 where !line.exists { app.swipeUp() }
+        XCTAssertTrue(line.exists, "Réglages says it too")
+        XCTAssertFalse(element(app, "local-attaching").exists, "and no send is under way")
+    }
+
     func testAStopIsSaidAtOnceWhileTheLogoutNeverAnswers() {
         let app = launch("localAttach", attach: "meOffline,logoutHangs")
         signIn(app)

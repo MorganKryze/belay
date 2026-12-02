@@ -807,7 +807,7 @@ describe("the launch's resume", () => {
           : new Response("{}", { status: 500 }),
       );
       vi.stubGlobal("fetch", spy);
-      expect(await resumeAttach()).toBeNull();
+      expect(await resumeAttach()).toEqual({ kind: "held", gap: `instance-${side}` });
       expect(synced(spy)).toBe(0);
       expect(forget).not.toHaveBeenCalled();
       expect(readAttach()).toMatchObject({ state: "offline" });

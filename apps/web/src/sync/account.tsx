@@ -43,6 +43,7 @@ import {
   type SetInput,
   startWorkout,
 } from "./db";
+import type { VersionGap } from "@/lib/contract";
 import { contractCheck, forgetInstance, nativeSession, offersLocalMode } from "@/lib/platform";
 import { quietHealthRun } from "@/native/health-seal";
 import { createSyncEngine, type SyncEngine } from "./engine";
@@ -56,6 +57,8 @@ export type OpenAccount = {
   local?: true;
   // A local store whose attach is being sent: a resumed one, or one the person started.
   attaching?: true;
+  // A local store whose resume at launch the instance's contract version held: who must update.
+  attachHeld?: VersionGap;
   // A local store's attach run from a screen: `begin` marks it running (« Démarrer » waits) and
   // returns its end; `seal` closes the screens' connection before the attach's last read.
   attach?: { begin: () => () => void; seal: () => Promise<() => void> };
@@ -146,6 +149,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [swept, setSwept] = useState(false);
   // An attach a stop cut short, sent again while the local store's screens stay usable.
   const [attaching, setAttaching] = useState(false);
+  const [attachHeld, setAttachHeld] = useState<VersionGap | null>(null);
   // Its last step: the local store's screens hold no connection until the erase.
   const [finishing, setFinishing] = useState(false);
   const resumed = useRef(false);
@@ -307,6 +311,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             setAttaching(true);
             void import("./attach")
               .then((m) => m.resumeAttach(seal))
+              .then((result) => setAttachHeld(result?.kind === "held" ? result.gap : null))
               .catch((error: unknown) => {
                 console.error(
                   "account: attach failed:",
@@ -411,6 +416,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       erase: opened.erase,
       ...(opened.local && { local: true }),
       ...(opened.local && attaching && { attaching: true }),
+      ...(opened.local && attachHeld !== null && { attachHeld }),
       ...(opened.local && { attach: attachControl }),
     };
   return <AccountContext value={account}>{children}</AccountContext>;

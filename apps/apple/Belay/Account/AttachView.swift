@@ -4,6 +4,8 @@ import SwiftUI
 extension EnvironmentValues {
     /// An attach is sending this iPhone's data: no séance starts until it ends.
     @Entry var attaching = false
+    /// A resume at launch the instance's contract version held: who must update.
+    @Entry var attachHeld: VersionAnswer?
 }
 
 /// The attach's screen, covering the whole app: the address, the notice, then « Avant d'envoyer »

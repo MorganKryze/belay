@@ -73,6 +73,18 @@ describe("local mode's Compte", () => {
     expect(eraseRow()).toBeTruthy();
   });
 
+  it("says who must update while a resume waits for the instance's version", () => {
+    const mark = { account: "u", origin: "https://b.example", batchSize: 500, state: "offline" };
+    localStorage.setItem("belay.attach", JSON.stringify(mark));
+    const held = { ...account(vi.fn()), attachHeld: "instance-behind" } as OpenAccount;
+    const { rerender } = render(<LocalAccountGroup erase={vi.fn()} account={held} />);
+    expect(screen.getByText(/Ton instance doit être mise à jour/)).toBeTruthy();
+    // « Pas maintenant » or an abandon drops the mark: the line goes with it.
+    localStorage.removeItem("belay.attach");
+    rerender(<LocalAccountGroup erase={vi.fn()} account={held} />);
+    expect(screen.queryByText(/Ton instance doit être mise à jour/)).toBeNull();
+  });
+
   it("erases only once confirmed, then starts again on the first screen", async () => {
     const erase = vi.fn(async () => {});
     render(<LocalAccountGroup {...props(erase)} />);
