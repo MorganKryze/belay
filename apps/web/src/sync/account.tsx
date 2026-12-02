@@ -53,6 +53,7 @@ import {
   type LastUser,
   markErased,
   readLastUser,
+  readErased,
   wasErased,
   writeLastUser,
 } from "./last-user";
@@ -179,9 +180,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       })
       .finally(() => setSwept(true));
   }, []);
+  // When the answer in hand was asked for: one sent before an erase proves nothing about it.
+  const meSentAt = useRef(0);
   const me = useQuery({
     queryKey: ["me"],
-    queryFn: fetchMe,
+    queryFn: () => {
+      meSentAt.current = Date.now();
+      return fetchMe();
+    },
     networkMode: "always",
     enabled: localId === null && swept,
   });
@@ -193,11 +199,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (!me.data) return;
     writeLastUser(me.data);
     // The server answers for the account: whatever erased it here (a backup since restored, say)
-    // no longer holds. Runs on a new answer only, never on one kept from before the erase.
+    // no longer holds. Runs on a new answer only, asked for after the erase, never on one kept
+    // or computed from before it.
     const alive = me.data.id;
     if (!wasErased(alive)) return;
-    clearErased();
-    setErased((was) => (was === alive ? null : was));
+    clearErased(alive, meSentAt.current);
+    if (!wasErased(alive)) setErased((was) => (was === alive ? null : was));
   }, [me.data]);
   const known = localId !== null ? { id: localId, displayName: "" } : (me.data ?? readLastUser());
   const user = known && known.id !== erased ? known : null;
@@ -215,8 +222,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const deleted = (event.data as { deleted?: unknown } | null)?.deleted;
       // Another account's erase is not this tab's. Once its own is erased, it stays so: a later
       // message never replaces it, so the erased account never reopens.
-      if (typeof deleted === "string" && deleted === ownId.current)
-        setErased((was) => was ?? deleted);
+      if (typeof deleted === "string" && deleted === ownId.current) setErased(deleted);
     };
     return () => heard.close();
   }, []);
@@ -258,12 +264,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     },
     seal,
   }));
+  // A store erased under this tab: an attach's local one gives way to the account that holds
+  // its data now (the local id is gone for good); any other reads erased. The erased state
+  // follows the account this tab holds now, not one it erased before.
+  const heldLocal = useRef(localId);
+  heldLocal.current = localId;
+  const leave = useCallback((id: string) => {
+    if (readErased()?.attached && id === heldLocal.current) setLocalId(null);
+    else setErased(id);
+  }, []);
   useEffect(() => {
     if (!userId || !swept) return;
     // Erased by another tab, its delete maybe not landed yet: opening it now would create it
     // again, empty, once the delete is done.
     if (wasErased(userId)) {
-      setErased((was) => was ?? userId);
+      leave(userId);
       return;
     }
     let cancelled = false;
@@ -276,7 +291,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         // Another tab is erasing it: its message closes this one for good, or its mark if the
         // message went out before this tab listened.
         if (lost?.deleted) {
-          if (wasErased(userId)) setErased((was) => was ?? userId);
+          if (wasErased(userId)) leave(userId);
           return;
         }
         setReopen((n) => n + 1);
@@ -420,7 +435,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       close();
     };
-  }, [userId, localId, swept, queryClient, reopen, seal, endAttach]);
+  }, [userId, localId, swept, queryClient, reopen, seal, endAttach, leave]);
 
   let account: Account;
   if (erased !== null && !user) account = { kind: "signed-out", unreachable: false, deleted: true };

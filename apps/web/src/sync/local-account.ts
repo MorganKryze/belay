@@ -181,6 +181,9 @@ export async function forgetAttached(id: string): Promise<void> {
     if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
     localStorage.removeItem(TOOL_STATE_KEY);
     writeMarks([...readMarks().filter((m) => m.id !== id), { id, cleaned: true }]);
+    // Past the point of no return, the account holding the data: a tab on this store goes on
+    // to the account, never opening it again.
+    markErased(id, true);
     await removeMarked(id).catch((error: unknown) => {
       console.error(
         "local: delete not finished:",
