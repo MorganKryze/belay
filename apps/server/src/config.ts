@@ -66,6 +66,13 @@ export function unsetPrivacySettings(env: {
   return unset;
 }
 
+// The one line the server logs at start while the instance is not ready to invite anyone, built
+// from variable names only: a value never reaches the logs.
+export function privacyReadinessLine(privacy: Privacy): string | null {
+  const unset = unsetPrivacySettings(privacy);
+  return unset.length === 0 ? null : `privacy settings not set: ${unset.join(", ")}`;
+}
+
 export type Privacy = {
   operatorName: string | null;
   operator: string | null;
