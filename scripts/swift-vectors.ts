@@ -5706,6 +5706,36 @@ function exportVectors() {
     }),
     "a plan slot with a key of a later version": withRows({ workouts: later }),
     "a session started at no time": withRows({ workouts: [{ ...workout, startedAt: "garbage" }] }),
+    // A whole number's field holding a fraction gives no change while its time is null: taken.
+    "an intake of fractions never written": withRows({
+      intake: [
+        { date: "2026-11-19", kcal: 1850.5, kcalAt: null, proteinG: 120.5, proteinAt: null },
+      ],
+    }),
+    "steps of a fraction never written": withRows({
+      steps: [{ date: "2026-11-19", steps: 8000.5, stepsAt: null }],
+    }),
+    "a profile of fractions never written": withRows({
+      profile: {
+        formula: null,
+        formulaAt: null,
+        birthYear: 1990.5,
+        birthYearAt: null,
+        heightCm: 180.5,
+        heightAt: null,
+      },
+    }),
+    "an intake of a written fraction": withRows({
+      intake: [{ date: "2026-11-19", kcal: 1850.5, kcalAt: T(5), proteinG: null, proteinAt: null }],
+    }),
+    // The row out of its shape is named before the change the contract refuses, as the web names it.
+    "a written fractional intake and a set of reps as text": withRows({
+      intake: [{ date: "2026-11-19", kcal: 1850.5, kcalAt: T(5), proteinG: null, proteinAt: null }],
+      sets: [{ ...set, reps: "8" }],
+    }),
+    "a session started on a day alone": withRows({
+      workouts: [{ ...workout, startedAt: "2026-11-19" }],
+    }),
   };
   const reads = Object.entries(texts).map(([name, text]) => {
     const read = readExportFile(text, "Europe/Paris", new Date(T(50)));

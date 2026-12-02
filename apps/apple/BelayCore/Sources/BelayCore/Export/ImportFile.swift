@@ -134,6 +134,31 @@ private func fits<Row: Decodable>(_ type: Row.Type, keys: [String]) -> @Sendable
   }
 }
 
+/// A row whose whole number's field holds a fraction, as this app's type reads it: each such
+/// field the type takes only whole is cut to its whole part, every other number kept. Where the
+/// row does not read with every fraction cut, it is left as it is.
+private func whole(_ value: JSONValue, _ fits: (JSONValue) -> Bool) -> JSONValue {
+  guard case .object(let row) = value, !fits(value) else { return value }
+  let fractions = row.compactMap { key, field -> String? in
+    if case .number(let n) = field, Int(exactly: n) == nil { key } else { nil }
+  }
+  guard !fractions.isEmpty else { return value }
+  var cut = row
+  for key in fractions {
+    if case .number(let n)? = row[key] {
+      cut[key] = .number(n.isFinite && abs(n) < 1e15 ? n.rounded(.towardZero) : 0)
+    }
+  }
+  guard fits(.object(cut)) else { return value }
+  var out = cut
+  for key in fractions {
+    var probe = cut
+    probe[key] = row[key]
+    if fits(.object(probe)) { out[key] = row[key] }
+  }
+  return .object(out)
+}
+
 extension ExportFile {
   /// Reads a chosen file as the web's `readExportFile` does, and refuses what it refuses: a Belay
   /// export, of a version this app reads, its envelope and every row in their shape, written no
@@ -148,8 +173,19 @@ extension ExportFile {
     else { return .notBelay }
     if version > Double(currentVersion) { return .laterVersion }
     guard isEnvelope(top), case .object(let rows)? = top["rows"] else { return .notBelay }
+    // The rows as this app's types read them: the schema takes any number where a type here wants
+    // a whole one, and the contract refuses the fraction only in a change it gives.
+    var readable = rows
     for kind in rowKinds {
-      let value = rows[kind.name] ?? .null
+      switch rows[kind.name] {
+      case .array(let list)? where !kind.single:
+        readable[kind.name] = .array(list.map { whole($0, kind.fits) })
+      case let value? where kind.single: readable[kind.name] = whole(value, kind.fits)
+      default: break
+      }
+    }
+    for kind in rowKinds {
+      let value = readable[kind.name] ?? .null
       let fitting: Bool
       switch value {
       case .array(let list) where !kind.single:
@@ -170,7 +206,10 @@ extension ExportFile {
         return .refused(kind: "efforts", date: dayOf(rows, row, timeZone))
       }
     }
-    guard let file = try? JSONDecoder().decode(ExportFile.self, from: data),
+    var readTop = top
+    readTop["rows"] = .object(readable)
+    guard let readData = try? JSONEncoder().encode(JSONValue.object(readTop)),
+      let file = try? JSONDecoder().decode(ExportFile.self, from: readData),
       let exportedAt = Instant.date(file.exportedAt),
       // Written later than now: no export of this app's, and its times would outrun every edit.
       exportedAt.timeIntervalSince(now) * 1000 <= Double(Bounds.clockSlackMs)
@@ -236,8 +275,14 @@ extension ExportFile {
     return nil
   }
 
+  /// A time read as `Date.parse` reads it: a year, a month or a day alone is that day's start in
+  /// UTC.
   private static func dayIn(_ time: String, _ timeZone: TimeZone) -> String? {
-    Instant.date(time).map { toISODate($0, timeZone: timeZone) }
+    let start =
+      matches(time, #"\d{4}"#)
+      ? "-01-01" : matches(time, #"\d{4}-\d\d"#) ? "-01" : ""
+    let day = start.isEmpty && !matches(time, #"\d{4}-\d\d-\d\d"#) ? time : time + start + "T00:00Z"
+    return Instant.date(day).map { toISODate($0, timeZone: timeZone) }
   }
 }
 
