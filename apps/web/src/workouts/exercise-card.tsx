@@ -197,8 +197,11 @@ export function ExerciseCard({
   const timed = measure === "seconds";
 
   const firstWork = workPosition(0);
-  const firstDraft = drafts[firstWork]?.kg;
-  // The warm-ups follow a first load being typed; the work rows never depend on it.
+  // The warm-ups follow the first load once it is in (the cell left), never mid-typing: rows
+  // appearing above the cell being typed in would move what the person aims at next.
+  const [warmLoad, setWarmLoad] = useState<string | undefined>(undefined);
+  const firstDraft = drafts[firstWork]?.kg === undefined ? undefined : warmLoad;
+  // The work rows never depend on it.
   const planned = rowsOf(slot, exercise, sets, history, bar, null, extra, unit);
   const rows =
     firstDraft === undefined
@@ -483,7 +486,11 @@ export function ExerciseCard({
                         placeholder={field === "kg" && timed ? "—" : undefined}
                         value={shown(row, field)}
                         onChange={(e) => edit(row, field, e.target.value)}
-                        onBlur={() => row.set && void correct(row)}
+                        onBlur={() => {
+                          if (field === "kg" && row.position === firstWork)
+                            setWarmLoad(drafts[firstWork]?.kg);
+                          if (row.set) void correct(row);
+                        }}
                         className={`h-11 w-full min-w-0 rounded-[11px] border text-center text-base tabular-nums ${cell}`}
                       />
                     ))

@@ -317,6 +317,13 @@ describe("ExerciseCard in pounds", () => {
     });
     // A first load typed in pounds sets the warm-ups from it: 225 lb is 45 + 45 per side.
     fireEvent.change(load(1), { target: { value: "225" } });
+    // Not while it is typed: only once the cell is left.
+    expected.forEach((w, j) => {
+      expect((warmLoad(j + 1) as HTMLInputElement).value).toBe(
+        String(loadFromKg(w.weightKg, "lb")),
+      );
+    });
+    fireEvent.blur(load(1));
     const from225 = warmups(slot, 102, bench, BAR, "lb");
     from225.forEach((w, j) => {
       expect((warmLoad(j + 1) as HTMLInputElement).value).toBe(
