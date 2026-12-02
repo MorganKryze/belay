@@ -22,6 +22,14 @@ async function openSettings(page: Page) {
   return server;
 }
 
+// The account is deleted from another device once this page's first sync has been answered. A
+// sync still in flight would meet the 410 in the page being left, whose erase then deletes the
+// store the next page has just opened: that page waits on a message sent before it listened.
+async function deleteElsewhere(server: Awaited<ReturnType<typeof fakeServer>>) {
+  await expect.poll(() => server.requests.length).toBeGreaterThan(0);
+  server.deleted = true;
+}
+
 // The names of this browser's databases: the account's is `belay.<id>`.
 const databases = (page: Page) =>
   page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
@@ -171,15 +179,14 @@ test("the deleted-account line is a tinted card above Belay, the tools link on t
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const server = await openSettings(page);
-  server.deleted = true;
+  await deleteElsewhere(server);
   await page.goto("/");
   const line = page.getByText(DELETED);
   await expect(line).toBeVisible();
   const title = page.getByRole("heading", { level: 1, name: "Belay" });
   expect((await line.boundingBox())!.y).toBeLessThan((await title.boundingBox())!.y);
-  expect(await line.evaluate((p) => getComputedStyle(p).backgroundColor)).not.toBe(
-    "rgba(0, 0, 0, 0)",
-  );
+  // Polled: a line read while the home re-renders is detached and has no style.
+  await expect(line).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   const tools = page.getByRole("link", { name: "Utiliser les outils sans compte" });
   const edge = (await title.boundingBox())!.x;
   expect(Math.abs((await tools.boundingBox())!.x - edge)).toBeLessThanOrEqual(1);
@@ -208,7 +215,7 @@ test("a history that cannot be read still opens the sheet", async ({ page }) => 
 
 test("a deletion made elsewhere erases this device and says so", async ({ page }) => {
   const server = await openSettings(page);
-  server.deleted = true;
+  await deleteElsewhere(server);
   await page.goto("/");
   await expect(page.getByText(DELETED)).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Se connecter" })).toBeVisible();
@@ -278,7 +285,7 @@ for (const how of ["here", "elsewhere"] as const) {
       await deleteRow(page).click();
       await sheet(page).getByRole("button", { name: "Supprimer", exact: true }).click();
     } else {
-      server.deleted = true;
+      await deleteElsewhere(server);
       await page.goto("/");
     }
     await expect(page.getByText(DELETED)).toBeVisible();
