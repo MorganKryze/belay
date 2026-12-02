@@ -53,6 +53,27 @@ test("a new device never says pas encore saisie before its first sync lands", as
   expect(seen.filter((t) => t.includes("pas encore saisi"))).toEqual([]);
 });
 
+test("a first sync that never answers lets the rows say pas encore saisie once the wait is capped", async ({
+  page,
+}) => {
+  await fakeServer(page, {});
+  let asked = false;
+  // Never answered: the hold must still end at its cap, measured from the start of the page.
+  await page.route("**/api/sync", () => {
+    asked = true;
+  });
+  await page.goto("/");
+  const weighIn = page.getByRole("button", { name: /^Pesée/ });
+  await expect.poll(() => asked).toBe(true);
+  await expect(weighIn).toContainText("pas encore saisie", { timeout: 7000 });
+  const at = await page.evaluate(() => performance.now());
+  expect(at).toBeLessThan(6500);
+  await expect(page.getByRole("region", { name: "Aujourd’hui" })).not.toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+});
+
 const paris = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
 // The colour a custom property resolves to, read the way the page paints it.

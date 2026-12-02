@@ -364,6 +364,19 @@ describe("before the data is known", () => {
     expect(card().hasAttribute("aria-busy")).toBe(false);
   });
 
+  it("on a device that never synced, an entry it already holds shows while the first sync runs", async () => {
+    await seed(ADA.id, [weight("2026-10-07", 80.2)]);
+    const { sync } = heldSync();
+    fakeApi({ me: ADA, sync });
+    renderRoute("/");
+    await waitFor(async () =>
+      expect((await line(/^Weigh-in/)).textContent).toContain("80.2\u00a0kg"),
+    );
+    // Well before the cap, and the rows with nothing saved still wait.
+    expect(performance.now()).toBeLessThan(2000);
+    expect((await line(/^Intake/)).textContent).not.toContain("not entered yet");
+  });
+
   it("offline on a device that never synced, the rows say not entered yet at once", async () => {
     fakeApi({ me: "down" });
     renderRoute("/");

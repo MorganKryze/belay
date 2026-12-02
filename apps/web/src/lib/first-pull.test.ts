@@ -9,9 +9,10 @@ const at = (
 ) => firstPullPending({ cursor, status, sawSyncing, elapsed, local });
 
 describe("firstPullPending", () => {
-  it("a cursor not read yet is pending", () => {
+  it("a cursor not read yet is pending, until the cap", () => {
     expect(at(undefined, "idle")).toBe(true);
-    expect(at(undefined, "offline", { elapsed: 10_000 })).toBe(true);
+    expect(at(undefined, "offline")).toBe(true);
+    expect(at(undefined, "syncing", { elapsed: 4000 })).toBe(false);
   });
 
   it("a device that has pulled before is never pending", () => {
