@@ -352,6 +352,17 @@ describe("the run", () => {
     off();
   });
 
+  it("the history stays asked while weigh-ins from before the switch were never allowed", async () => {
+    await weighIns(2, -200);
+    await setHealthOn(db, true, ON);
+    await setHistory(db, "asked");
+    health(undefined, { ...ALLOWED, weighings: "undetermined" });
+    const { r, changed } = runner();
+    r.request();
+    await ran(changed);
+    expect((await readHealth(db)).settings.history).toBe("asked");
+  });
+
   it("new data after the setting shows no « n sur N »", async () => {
     await setHealthOn(db, true, ON);
     await recordChange(db, {

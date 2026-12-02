@@ -269,6 +269,68 @@
       }
     }
   ],
+  "historyComplete": [
+    {
+      "name": "both allowed",
+      "counts": {
+        "sessions": 2,
+        "weighings": 3
+      },
+      "allowed": {
+        "workouts": true,
+        "weighings": true
+      },
+      "result": true
+    },
+    {
+      "name": "weigh-ins never allowed",
+      "counts": {
+        "sessions": 2,
+        "weighings": 3
+      },
+      "allowed": {
+        "workouts": true,
+        "weighings": false
+      },
+      "result": false
+    },
+    {
+      "name": "no weigh-in left",
+      "counts": {
+        "sessions": 2,
+        "weighings": 0
+      },
+      "allowed": {
+        "workouts": true,
+        "weighings": false
+      },
+      "result": true
+    },
+    {
+      "name": "sessions refused",
+      "counts": {
+        "sessions": 1,
+        "weighings": 0
+      },
+      "allowed": {
+        "workouts": false,
+        "weighings": true
+      },
+      "result": false
+    },
+    {
+      "name": "nothing left",
+      "counts": {
+        "sessions": 0,
+        "weighings": 0
+      },
+      "allowed": {
+        "workouts": false,
+        "weighings": false
+      },
+      "result": true
+    }
+  ],
   "bounds": {
     "earliest": -2209075200000,
     "day": 86400000,
