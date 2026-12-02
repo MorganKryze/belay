@@ -125,6 +125,36 @@ The iPhone app's sign-in needs the provider to put `auth_time` in the ID token
   Another device still signed in to that account gets 410 (`account_deleted`)
   on its next call, this route included, which lets it erase its local copy.
 
+## Before you invite people
+
+Belay starts without the privacy settings, but the people you invite then read
+« not given » where your name and contacts should be. At start, the server
+logs `privacy settings not set: …` with the names (never the values) of what is
+still missing: `BELAY_OPERATOR_NAME`, and one contact, `BELAY_SUPPORT_CONTACT`
+or `BELAY_OPERATOR`. Go through this list before you send the first invitation.
+
+| Setting | On `/privacy` | On `/join` | On the report sheet |
+| --- | --- | --- | --- |
+| `BELAY_OPERATOR_NAME` | the controller of the data | who hosts the instance | nothing |
+| `BELAY_OPERATOR` | who runs the instance, as a link | where to ask for an invitation, when no support contact is set | the e-mail choice, when no support contact is set |
+| `BELAY_PRIVACY_CONTACT` | where to ask about personal data | nothing | nothing |
+| `BELAY_SUPPORT_CONTACT` | where to ask for help | where to ask for an invitation, and for help | the e-mail choice |
+| `BELAY_DATA_LOCATION` | where the data is kept | where the data is kept | nothing |
+| `BELAY_BACKUP_DAYS` | how long backups are kept | how long backups are kept | nothing |
+
+Then:
+
+- **Close sign-in to strangers.** Anyone your provider lets in can sign in.
+  Set `OIDC_REQUIRED_ROLE` and give that role only to the people you invite,
+  or close sign-ups at the provider.
+- **Keep the server's logs as long as your backups.** A restored backup brings
+  back a deleted account; the `account deleted: <id> at <iso time>` lines are
+  what lets you delete it again (see « Backups and deletions »). Keep them at
+  least `BELAY_BACKUP_DAYS` days.
+- **Send `https://<your-domain>/join`** to the people you invite. It says what
+  Belay is, how to get an account, how to install the app, and what you as the
+  host can see. It needs no sign-in.
+
 ## The operator's command
 
 For a person who can no longer sign in (a changed identity at your provider,
