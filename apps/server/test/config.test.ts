@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { API_VERSION, CONSENT_VERSION } from "@belay/shared/sync/limits";
 import { createApp } from "../src/app";
 import { oidcProvider } from "../src/auth/oidc";
-import { loadConfig } from "../src/config";
+import { privacyReadinessLine, loadConfig, unsetPrivacySettings } from "../src/config";
 import { testEnv } from "./config";
 
 describe("loadConfig", () => {
@@ -357,5 +357,80 @@ describe("the instance's privacy settings", () => {
         sessionMaxDays: 21,
       },
     });
+  });
+});
+
+describe("unsetPrivacySettings", () => {
+  const ready = {
+    operatorName: "Jo Example",
+    operator: "mailto:jo@example.com",
+    support: "https://example.com/help",
+  };
+
+  it("names the unset privacy settings without their values", () => {
+    const names = unsetPrivacySettings({ ...ready, operatorName: null });
+    expect(names).toEqual(["BELAY_OPERATOR_NAME"]);
+    const line = names.join(", ");
+    for (const value of [ready.operator, ready.support]) expect(line).not.toContain(value);
+    expect(
+      unsetPrivacySettings({ operatorName: "Jo Example", operator: null, support: null }).join(
+        ", ",
+      ),
+    ).not.toContain("Jo Example");
+  });
+
+  it("asks for a contact only when neither the support nor the operator contact is set", () => {
+    expect(unsetPrivacySettings({ ...ready, support: null })).toEqual([]);
+    expect(unsetPrivacySettings({ ...ready, operator: null })).toEqual([]);
+    expect(unsetPrivacySettings({ operatorName: null, operator: null, support: null })).toEqual([
+      "BELAY_OPERATOR_NAME",
+      "BELAY_SUPPORT_CONTACT or BELAY_OPERATOR",
+    ]);
+  });
+
+  it("names nothing when the instance is ready", () => {
+    expect(unsetPrivacySettings(ready)).toEqual([]);
+  });
+});
+
+describe("privacyReadinessLine", () => {
+  const full = {
+    operatorName: "Jo Example",
+    operator: "mailto:operator@example.com",
+    contact: "mailto:privacy@example.com",
+    support: "https://example.com/help",
+    location: "Somewhere, Earth",
+    backupDays: 14,
+    sessionTtlDays: 30,
+    sessionMaxDays: 60,
+  };
+
+  it("names the unset settings in one line that holds no configured value", () => {
+    const line = privacyReadinessLine({
+      ...full,
+      operatorName: null,
+      operator: null,
+      support: null,
+    });
+    expect(line).toBe(
+      "privacy settings not set: BELAY_OPERATOR_NAME, BELAY_SUPPORT_CONTACT or BELAY_OPERATOR",
+    );
+    const partial = privacyReadinessLine({ ...full, operatorName: null });
+    expect(partial).toBe("privacy settings not set: BELAY_OPERATOR_NAME");
+    for (const value of [
+      full.operator,
+      full.contact,
+      full.support,
+      full.location,
+      "Jo Example",
+      "14",
+    ]) {
+      expect(line).not.toContain(value);
+      expect(partial).not.toContain(value);
+    }
+  });
+
+  it("has no line when the instance is ready", () => {
+    expect(privacyReadinessLine(full)).toBeNull();
   });
 });

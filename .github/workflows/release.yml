@@ -23,6 +23,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The tag's changelog section, read before anything is built: no section, no image.
+      - name: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node scripts/release-notes.mjs "${TAG#v}" CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
       # Release gate: a red smoke test stops the publish. This runs before setup-buildx on
       # purpose: the default docker builder keeps the image in the local daemon, which
       # compose needs; the container builder set up next would not.
@@ -78,3 +86,35 @@ jobs:
           if [ "$PRERELEASE" = false ]; then
             docker buildx imagetools create -t "${image}:latest" "${image}@${DIGEST}"
           fi
+
+  # The GitHub Release, once the image is signed and verified. A job of its own, so the token that
+  # can write to the repository never sits beside the image build.
+  github-release:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # creates the release for the tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Read with no token in the environment: only the next step can write to the repository.
+      - name: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node scripts/release-notes.mjs "${TAG#v}" CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+      - name: create the release from the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          prerelease=()
+          case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$TAG" --verify-tag --title "Belay ${TAG#v}" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}"

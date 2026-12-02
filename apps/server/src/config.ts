@@ -51,6 +51,28 @@ const schema = z.object({
     .optional(),
 });
 
+// The settings an operator should set before inviting anyone, by variable name only, in a fixed
+// order: a name to show on the notice, and one contact (the support one, or the operator's).
+export function unsetPrivacySettings(env: {
+  operatorName: string | null;
+  operator: string | null;
+  support: string | null;
+}): string[] {
+  const unset: string[] = [];
+  if (env.operatorName === null) unset.push("BELAY_OPERATOR_NAME");
+  if (env.support === null && env.operator === null) {
+    unset.push("BELAY_SUPPORT_CONTACT or BELAY_OPERATOR");
+  }
+  return unset;
+}
+
+// The one line the server logs at start while the instance is not ready to invite anyone, built
+// from variable names only: a value never reaches the logs.
+export function privacyReadinessLine(privacy: Privacy): string | null {
+  const unset = unsetPrivacySettings(privacy);
+  return unset.length === 0 ? null : `privacy settings not set: ${unset.join(", ")}`;
+}
+
 export type Privacy = {
   operatorName: string | null;
   operator: string | null;

@@ -1,7 +1,7 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app";
 import { oidcProvider } from "./auth/oidc";
-import { APP_ROLE, loadConfig } from "./config";
+import { APP_ROLE, loadConfig, privacyReadinessLine } from "./config";
 import { connect, enableAppLogin, runMigrations, sessionRole } from "./db/client";
 
 // Drizzle wraps driver failures in "Failed query: <sql>": the reason (refused connection, unknown
@@ -35,8 +35,8 @@ function open(url: string, name: string) {
 export async function start(env: Record<string, string | undefined>) {
   const cfg = loadConfig(env);
   // Names only: the values are public on /api/instance, but a log is no place to repeat them.
-  if (cfg.privacy.operator === null) console.log("privacy: operator not set");
-  if (cfg.privacy.contact === null) console.log("privacy: contact not set");
+  const readiness = privacyReadinessLine(cfg.privacy);
+  if (readiness !== null) console.log(readiness);
   const owner = open(cfg.databaseUrl, "DATABASE_URL");
   let conn: ReturnType<typeof connect>;
   try {
