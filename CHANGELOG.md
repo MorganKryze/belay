@@ -43,3 +43,12 @@ requests hold their history.
 - A session logged with no set is refused.
 - Buttons and rows on the iPhone grow with the text size instead of being
   cut.
+- « Historique envoyé » shows only once the history really went to Health.
+- In local mode, a send held because the instance runs another contract
+  version says which side needs the update.
+- A tab no longer waits on its loader, or opens an empty account, when
+  another tab erased that account.
+- In a séance, the warm-up sets appear once set 1's load is entered, so they
+  no longer push the next cell away mid-typing.
+- Accueil never keeps its rows blank past 4 s on a first sync, and shows at
+  once what the device already holds.
