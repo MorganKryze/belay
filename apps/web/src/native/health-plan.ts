@@ -217,6 +217,30 @@ export function historyCounts(
   };
 }
 
+// What an asked history still has to write from before the setting went on, whatever this phone
+// recorded for it: a day handed back after an attach, or a value edited since it was written,
+// counts as much as one never written. Days another account's sample still holds wait for its
+// removal and are not this history's. Both types count, whatever Health allows now.
+export function historyBefore(
+  input: Pick<HealthPlanInput, "workouts" | "sets" | "weights" | "settings" | "written" | "now">,
+  heldElsewhere: ReadonlySet<string>,
+): { sessions: number; weighings: number } {
+  const plan = planHealth({
+    ...input,
+    settings: { ...input.settings, on: true, history: "asked" },
+    allowed: { workouts: true, weighings: true },
+    owner: "",
+  });
+  const from = input.settings.turnedOnAt ?? Infinity;
+  const fromDay = input.settings.turnedOnAt === null ? "9999-12-31" : toISODate(new Date(from));
+  return {
+    sessions: plan.filter((o) => o.kind === "workout" && o.endedAt < from).length,
+    weighings: plan.filter(
+      (o) => o.kind === "weighing" && o.date < fromDay && !heldElsewhere.has(o.date),
+    ).length,
+  };
+}
+
 // An asked history is sent once nothing of it is left behind: every type still holding rows from
 // before the setting went on that this phone never wrote was allowed at the run.
 export function historyComplete(

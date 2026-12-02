@@ -38,6 +38,16 @@ private struct HealthFile: Decodable, Sendable {
     let result: Bool
     var testDescription: String { name }
   }
+  struct BeforeCase: Decodable, Sendable, CustomTestStringConvertible {
+    let name: String
+    let turnedOnAt: Int64?
+    let written: [String: HealthWritten]
+    let weights: [WeightRow]
+    let heldElsewhere: [String]
+    let now: Int64
+    let result: Counts
+    var testDescription: String { name }
+  }
   struct CountsCase: Decodable, Sendable, CustomTestStringConvertible {
     let name: String
     let turnedOnAt: Int64?
@@ -121,6 +131,7 @@ private struct HealthFile: Decodable, Sendable {
   let sets: [SetRow]
   let planHealth: [PlanCase]
   let historyCounts: [CountsCase]
+  let historyBefore: [BeforeCase]
   let historyComplete: [CompleteCase]
   let finishedSpan: [SpanCase]
   let versionOf: [VersionCase]
@@ -176,6 +187,15 @@ struct HealthPlanVectorTests {
     let counts = BelayCore.historyCounts(
       workouts: file.workouts, sets: file.sets, weights: c.weights, turnedOnAt: c.turnedOnAt,
       written: c.written, timeZone: paris)
+    #expect(HealthFile.Counts(sessions: counts.sessions, weighings: counts.weighings) == c.result)
+  }
+
+  @Test(arguments: try HealthFile.load().historyBefore)
+  fileprivate func historyBefore(_ c: HealthFile.BeforeCase) throws {
+    let file = try HealthFile.load()
+    let counts = BelayCore.historyBefore(
+      workouts: file.workouts, sets: file.sets, weights: c.weights, turnedOnAt: c.turnedOnAt,
+      written: c.written, now: c.now, heldElsewhere: Set(c.heldElsewhere), timeZone: paris)
     #expect(HealthFile.Counts(sessions: counts.sessions, weighings: counts.weighings) == c.result)
   }
 

@@ -340,6 +340,34 @@ private func planWorkouts(_ input: HealthPlanInput) -> [HealthObject] {
   return objects
 }
 
+/// What an asked history still has to write from before the switch went on, whatever this phone
+/// recorded for it: a day handed back after an attach, or a value edited since it was written,
+/// counts as much as one never written. Days another account's sample still holds wait for its
+/// removal and are not this history's. Both types count, whatever Health allows now.
+public func historyBefore(
+  workouts: [WorkoutRow], sets: [SetRow], weights: [WeightRow], turnedOnAt: Int64?,
+  written: [String: HealthWritten], now: Int64, heldElsewhere: Set<String>, timeZone: TimeZone
+) -> (sessions: Int, weighings: Int) {
+  let plan = planHealth(
+    HealthPlanInput(
+      workouts: workouts, sets: sets, on: true, turnedOnAt: turnedOnAt, written: written,
+      allowed: true, now: now, owner: "", weights: weights, allowedWeighIns: true,
+      timeZone: timeZone, everything: true))
+  let from = turnedOnAt ?? .max
+  let fromDay = turnedOnAt.map { toISODate(Date(ms: $0), timeZone: timeZone) } ?? "9999-12-31"
+  var counts = (sessions: 0, weighings: 0)
+  for object in plan {
+    switch object {
+    case .workout(_, _, let endedAt, _) where endedAt < from:
+      counts.sessions += 1
+    case .weighing(_, let date, _, _, _) where date < fromDay && !heldElsewhere.contains(date):
+      counts.weighings += 1
+    default: break
+    }
+  }
+  return counts
+}
+
 /// An asked history is sent once nothing of it is left behind: every type still holding rows from
 /// before the switch went on that this phone never wrote was allowed at the run.
 public func historyComplete(

@@ -126,6 +126,7 @@ import {
   finishedSpan,
   IMPORT_STAMP_MS,
   ownerOf,
+  historyBefore,
   historyComplete,
   historyCounts,
   planHealth,
@@ -4302,6 +4303,53 @@ function healthVectors() {
       written,
     }),
   }));
+  // What an asked history still has to write: a day handed back after an attach, a value edited
+  // since, one never written, and a day another account's sample still holds.
+  const allWritten: Record<string, Written> = {
+    ...wrote(every),
+    [weighingKey("2026-09-20")]: { state: "weighing", version: 1, kg: 80.6 },
+    [weighingKey("2026-10-05")]: { state: "weighing", version: 1, kg: 80.1 },
+  };
+  const beforeCases: [string, Record<string, Written>, string[]][] = [
+    ["nothing written", {}, []],
+    ["each one written before", allWritten, []],
+    [
+      "a handed-back day",
+      { ...allWritten, [weighingKey("2026-09-20")]: { state: "removed", version: 3 } },
+      [],
+    ],
+    [
+      "an edited value",
+      { ...allWritten, [weighingKey("2026-09-20")]: { state: "weighing", version: 2, kg: 79 } },
+      [],
+    ],
+    ["a day held elsewhere", {}, ["2026-09-20"]],
+  ];
+  const before = beforeCases.map(([name, written, heldElsewhere]) => ({
+    name,
+    turnedOnAt: later,
+    written,
+    weights,
+    heldElsewhere,
+    now: NOW,
+    result: historyBefore(
+      {
+        workouts: workouts as never,
+        sets: sets as never,
+        weights,
+        settings: {
+          on: true,
+          turnedOnAt: later,
+          history: "asked",
+          importOn: false,
+          importSince: null,
+        },
+        written,
+        now: NOW,
+      },
+      new Set(heldElsewhere),
+    ),
+  }));
   const both = { workouts: true, weighings: true };
   const completeCases: [string, { sessions: number; weighings: number }, typeof both][] = [
     ["both allowed", { sessions: 2, weighings: 3 }, both],
@@ -4313,6 +4361,7 @@ function healthVectors() {
   ];
   return {
     historyCounts: counts,
+    historyBefore: before,
     historyComplete: completeCases.map(([name, c, allowed]) => ({
       name,
       counts: c,
