@@ -51,6 +51,21 @@ const schema = z.object({
     .optional(),
 });
 
+// The settings an operator should set before inviting anyone, by variable name only, in a fixed
+// order: a name to show on the notice, and one contact (the support one, or the operator's).
+export function unsetPrivacySettings(env: {
+  operatorName: string | null;
+  operator: string | null;
+  support: string | null;
+}): string[] {
+  const unset: string[] = [];
+  if (env.operatorName === null) unset.push("BELAY_OPERATOR_NAME");
+  if (env.support === null && env.operator === null) {
+    unset.push("BELAY_SUPPORT_CONTACT or BELAY_OPERATOR");
+  }
+  return unset;
+}
+
 export type Privacy = {
   operatorName: string | null;
   operator: string | null;
