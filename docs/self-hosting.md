@@ -133,14 +133,14 @@ logs `privacy settings not set: …` with the names (never the values) of what i
 still missing: `BELAY_OPERATOR_NAME`, and one contact, `BELAY_SUPPORT_CONTACT`
 or `BELAY_OPERATOR`. Go through this list before you send the first invitation.
 
-| Setting | On `/privacy` | On `/join` | On the report sheet |
-| --- | --- | --- | --- |
-| `BELAY_OPERATOR_NAME` | the controller of the data | who hosts the instance | nothing |
-| `BELAY_OPERATOR` | who runs the instance, as a link | where to ask for an invitation, when no support contact is set | the e-mail choice, when no support contact is set |
-| `BELAY_PRIVACY_CONTACT` | where to ask about personal data | nothing | nothing |
-| `BELAY_SUPPORT_CONTACT` | where to ask for help | where to ask for an invitation, and for help | the e-mail choice |
-| `BELAY_DATA_LOCATION` | where the data is kept | where the data is kept | nothing |
-| `BELAY_BACKUP_DAYS` | how long backups are kept | how long backups are kept | nothing |
+| Setting                 | On `/privacy`                    | On `/join`                                                     | On the report sheet                               |
+| ----------------------- | -------------------------------- | -------------------------------------------------------------- | ------------------------------------------------- |
+| `BELAY_OPERATOR_NAME`   | the controller of the data       | who hosts the instance                                         | nothing                                           |
+| `BELAY_OPERATOR`        | who runs the instance, as a link | where to ask for an invitation, when no support contact is set | the e-mail choice, when no support contact is set |
+| `BELAY_PRIVACY_CONTACT` | where to ask about personal data | nothing                                                        | nothing                                           |
+| `BELAY_SUPPORT_CONTACT` | where to ask for help            | where to ask for an invitation, and for help                   | the e-mail choice                                 |
+| `BELAY_DATA_LOCATION`   | where the data is kept           | where the data is kept                                         | nothing                                           |
+| `BELAY_BACKUP_DAYS`     | how long backups are kept        | how long backups are kept                                      | nothing                                           |
 
 Then:
 
