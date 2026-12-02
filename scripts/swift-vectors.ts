@@ -126,6 +126,7 @@ import {
   finishedSpan,
   IMPORT_STAMP_MS,
   ownerOf,
+  historyComplete,
   historyCounts,
   planHealth,
   sampleTime,
@@ -4301,8 +4302,23 @@ function healthVectors() {
       written,
     }),
   }));
+  const both = { workouts: true, weighings: true };
+  const completeCases: [string, { sessions: number; weighings: number }, typeof both][] = [
+    ["both allowed", { sessions: 2, weighings: 3 }, both],
+    ["weigh-ins never allowed", { sessions: 2, weighings: 3 }, { ...both, weighings: false }],
+    ["no weigh-in left", { sessions: 2, weighings: 0 }, { ...both, weighings: false }],
+    ["sessions refused", { sessions: 1, weighings: 0 }, { ...both, workouts: false }],
+    ["only weigh-ins left", { sessions: 0, weighings: 3 }, { ...both, workouts: false }],
+    ["nothing left", { sessions: 0, weighings: 0 }, { workouts: false, weighings: false }],
+  ];
   return {
     historyCounts: counts,
+    historyComplete: completeCases.map(([name, c, allowed]) => ({
+      name,
+      counts: c,
+      allowed,
+      result: historyComplete(c, allowed),
+    })),
     bounds: { earliest: EARLIEST, day: DAY, sessionKey: sessionKey("x") },
     workouts,
     sets,

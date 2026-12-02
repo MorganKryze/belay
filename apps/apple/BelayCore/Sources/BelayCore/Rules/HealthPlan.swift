@@ -340,6 +340,14 @@ private func planWorkouts(_ input: HealthPlanInput) -> [HealthObject] {
   return objects
 }
 
+/// An asked history is sent once nothing of it is left behind: every type still holding rows from
+/// before the switch went on that this phone never wrote was allowed at the run.
+public func historyComplete(
+  _ counts: (sessions: Int, weighings: Int), allowed: Bool, allowedWeighIns: Bool
+) -> Bool {
+  (counts.sessions == 0 || allowed) && (counts.weighings == 0 || allowedWeighIns)
+}
+
 /// What asking the history would add: the finished sessions and the weigh-ins from before the
 /// switch went on that this phone has not written. A sample's time and whose it is do not count
 /// here, and the phone records nothing ahead of its clock.

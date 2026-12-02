@@ -5,6 +5,7 @@ import {
   afterOutcome,
   finishedSpan,
   type HealthPlanInput,
+  historyComplete,
   historyCounts,
   IMPORT_STAMP_MS,
   ownerOf,
@@ -341,5 +342,22 @@ describe("versions and outcomes", () => {
         written: {},
       }),
     ).toEqual({ sessions: 1, weighings: 1 });
+  });
+
+  it("the history is sent only when every type with rows from before the switch was allowed", () => {
+    const both = { workouts: true, weighings: true };
+    expect(historyComplete({ sessions: 2, weighings: 3 }, both)).toBe(true);
+    expect(historyComplete({ sessions: 2, weighings: 3 }, { ...both, weighings: false })).toBe(
+      false,
+    );
+    expect(historyComplete({ sessions: 2, weighings: 0 }, { ...both, weighings: false })).toBe(
+      true,
+    );
+    expect(historyComplete({ sessions: 1, weighings: 0 }, { ...both, workouts: false })).toBe(
+      false,
+    );
+    expect(
+      historyComplete({ sessions: 0, weighings: 0 }, { workouts: false, weighings: false }),
+    ).toBe(true);
   });
 });

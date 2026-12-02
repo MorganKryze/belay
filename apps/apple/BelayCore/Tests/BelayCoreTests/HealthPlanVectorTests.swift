@@ -27,6 +27,17 @@ private struct HealthFile: Decodable, Sendable {
     let sessions: Int
     let weighings: Int
   }
+  struct Allowed: Decodable, Sendable {
+    let workouts: Bool
+    let weighings: Bool
+  }
+  struct CompleteCase: Decodable, Sendable, CustomTestStringConvertible {
+    let name: String
+    let counts: Counts
+    let allowed: Allowed
+    let result: Bool
+    var testDescription: String { name }
+  }
   struct CountsCase: Decodable, Sendable, CustomTestStringConvertible {
     let name: String
     let turnedOnAt: Int64?
@@ -110,6 +121,7 @@ private struct HealthFile: Decodable, Sendable {
   let sets: [SetRow]
   let planHealth: [PlanCase]
   let historyCounts: [CountsCase]
+  let historyComplete: [CompleteCase]
   let finishedSpan: [SpanCase]
   let versionOf: [VersionCase]
   let ownerOf: [OwnerCase]
@@ -165,6 +177,14 @@ struct HealthPlanVectorTests {
       workouts: file.workouts, sets: file.sets, weights: c.weights, turnedOnAt: c.turnedOnAt,
       written: c.written, timeZone: paris)
     #expect(HealthFile.Counts(sessions: counts.sessions, weighings: counts.weighings) == c.result)
+  }
+
+  @Test(arguments: try HealthFile.load().historyComplete)
+  fileprivate func historyComplete(_ c: HealthFile.CompleteCase) {
+    let counts = (sessions: c.counts.sessions, weighings: c.counts.weighings)
+    #expect(
+      BelayCore.historyComplete(
+        counts, allowed: c.allowed.workouts, allowedWeighIns: c.allowed.weighings) == c.result)
   }
 
   @Test(arguments: try HealthFile.load().sampleTime)

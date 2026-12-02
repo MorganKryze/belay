@@ -177,6 +177,7 @@ private struct HealthRun {
     // under its own id; a day whose sample Santé still holds is not written again under this
     // account's, so Santé never holds two weigh-ins for one day.
     var heldElsewhere: Set<String> = []
+    var refusedWeighIns = false
     for (key, kept) in written {
       guard let syncId = foreignWeighIn(key) else { continue }
       written[key] = nil
@@ -191,6 +192,7 @@ private struct HealthRun {
         outcome = await writer.deleteWeighIn(syncId: syncId)
       }
       if outcome != .removed {
+        if outcome == .denied { refusedWeighIns = true }
         let tries = try store.movedRemovalTries(key) + (outcome == .failed ? 1 : 0)
         if tries < movedRemovalTries {
           if outcome == .failed { try store.recordMovedRemovalTries(key, tries) }
@@ -205,11 +207,16 @@ private struct HealthRun {
       try store.handBackMoved(key, own: own, version: version)
       if written[own] == nil { written[own] = .removed(version: version) }
     }
+    let weights = try store.weights()
+    // Rows from before the switch, read before this run writes any of them.
+    let before = historyCounts(
+      workouts: history.workouts, sets: history.sets, weights: weights,
+      turnedOnAt: settings.turnedOnAt, written: written, timeZone: timeZone)
     let plan = planHealth(
       HealthPlanInput(
         workouts: history.workouts, sets: history.sets, on: true,
         turnedOnAt: settings.turnedOnAt, written: written, allowed: access.workouts == .allowed,
-        now: Instant.milliseconds(now), owner: owner, weights: try store.weights(),
+        now: Instant.milliseconds(now), owner: owner, weights: weights,
         allowedWeighIns: access.weighIns == .allowed,
         timeZone: timeZone, everything: settings.history != .no)
     ).filter {
@@ -220,7 +227,8 @@ private struct HealthRun {
       }
     }
     // While the history is asked, the person sees how far it is; it is sent once a run took
-    // every object of it, with no type refused, for the turn-on that asked it.
+    // every object of it, with no type refused or never allowed while it holds rows of it, for
+    // the turn-on that asked it.
     let sendingHistory = settings.history == .asked
     let total = plan.count
     if sendingHistory, total > 0 { await progress?(HealthProgress(done: 0, total: total)) }
@@ -229,7 +237,6 @@ private struct HealthRun {
     // A type whose writing iOS withdrew during the run: the rest of it waits for a run that
     // finds it back.
     var refused = false
-    var refusedWeighIns = false
     for (index, object) in plan.enumerated() {
       if sendingHistory, index > 0 { await progress?(HealthProgress(done: index, total: total)) }
       // Turned off meanwhile, or off and on again, or the account signed out (the attach's seal
@@ -282,7 +289,11 @@ private struct HealthRun {
       }
     }
     if sendingHistory, total > 0 { await progress?(HealthProgress(done: total, total: total)) }
-    if sendingHistory, pending == 0, !refused, !refusedWeighIns {
+    if sendingHistory, pending == 0, !refused, !refusedWeighIns,
+      historyComplete(
+        before, allowed: access.workouts == .allowed,
+        allowedWeighIns: access.weighIns == .allowed)
+    {
       try store.markHistorySent(turnedOnAt: settings.turnedOnAt)
     }
     return written

@@ -17,6 +17,8 @@ import {
 } from "./health";
 import {
   afterOutcome,
+  historyComplete,
+  historyCounts,
   keyOf,
   movedWeighing,
   ownerOf,
@@ -125,16 +127,19 @@ export function createHealthRunner(
         console.warn("health: a moved weigh-in Health would not remove stays:", handed.length);
       Object.assign(written, (await readHealth(db)).written);
     }
+    const allowed = {
+      workouts: status.workouts === "allowed" && !blocked.workouts,
+      weighings: status.weighings === "allowed" && !blocked.weighings,
+    };
+    // Rows from before the setting went on, read before this run writes any of them.
+    const before = historyCounts({ workouts, sets, weights, settings, written });
     const objects = planHealth({
       workouts,
       sets,
       weights,
       settings,
       written,
-      allowed: {
-        workouts: status.workouts === "allowed" && !blocked.workouts,
-        weighings: status.weighings === "allowed" && !blocked.weighings,
-      },
+      allowed,
       now: now(),
       owner,
     }).filter(
@@ -178,7 +183,14 @@ export function createHealthRunner(
     }
     // The history is sent once every object of it was taken, and only for the turn-on that
     // asked for it: turned off and on again meanwhile, it is offered anew.
-    if (history && !off && pending === 0 && !blocked.workouts && !blocked.weighings)
+    if (
+      history &&
+      !off &&
+      pending === 0 &&
+      !blocked.workouts &&
+      !blocked.weighings &&
+      historyComplete(before, allowed)
+    )
       await markHistorySent(db, settings.turnedOnAt);
     healthProgress.set({ sending: null, pending: off ? 0 : pending });
     changed();

@@ -216,3 +216,14 @@ export function historyCounts(
     ).length,
   };
 }
+
+// An asked history is sent once nothing of it is left behind: every type still holding rows from
+// before the setting went on that this phone never wrote was allowed at the run.
+export function historyComplete(
+  counts: { sessions: number; weighings: number },
+  allowed: { workouts: boolean; weighings: boolean },
+): boolean {
+  return (
+    (counts.sessions === 0 || allowed.workouts) && (counts.weighings === 0 || allowed.weighings)
+  );
+}

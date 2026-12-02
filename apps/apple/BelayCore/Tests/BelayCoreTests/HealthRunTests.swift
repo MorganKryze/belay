@@ -1184,6 +1184,19 @@ private actor FakeHealth: HealthWriting {
     #expect(try store.healthSettings().history == .sent)
   }
 
+  @MainActor @Test func undeterminedWeighInsWithRowsBeforeTheSwitchKeepTheHistoryAsked()
+    async throws
+  {
+    let store = try historyBeforeTheSwitch()
+    try store.askHealthHistory()
+    let health = FakeHealth()
+    let runs = HealthRuns(writer: health, now: { [now] in now })
+    runs.trigger(store: store, owner: owner)
+    await runs.idle()
+    #expect(runs.sending == nil)
+    #expect(try store.healthSettings().history == .asked)
+  }
+
   @MainActor @Test func withoutAnAskedHistoryNoProgressIsShown() async throws {
     let store = try storeOn()
     try finished(store, w)
