@@ -19,9 +19,9 @@ export function firstPullPending(s: {
   elapsed: number; // performance.now()
   local?: boolean; // the device's own account: no server, so no first pull to wait for
 }): boolean {
-  if (s.local) return false;
+  if (s.local || s.elapsed >= FIRST_PULL_CAP_MS) return false;
   if (s.cursor === undefined) return true;
-  if (s.cursor !== "0" || s.elapsed >= FIRST_PULL_CAP_MS) return false;
+  if (s.cursor !== "0") return false;
   if (s.status === "offline" || s.status === "expired" || s.status === "failed") return false;
   return s.status === "syncing" || !s.sawSyncing;
 }
@@ -55,19 +55,22 @@ export function useFirstPull(account: OpenAccount): boolean {
     elapsed: performance.now(),
     local: account.local === true,
   });
+  // The run that ends the wait refreshes every local read at once, and the cursor may land before
+  // the weigh-ins: the wait holds until those reads are in, or a row would flash empty. A read
+  // that never answers does not outlast the cap either.
+  const reading = useIsFetching({ queryKey: ["local", account.user.id] }) > 0;
+  const capped = performance.now() >= FIRST_PULL_CAP_MS;
+  const [held, setHeld] = useState(true);
+  if (pending && !held) setHeld(true);
+  if (!pending && held && (!reading || capped)) setHeld(false);
+  const waiting = !capped && (pending || held);
   // One timer re-renders at the cap when it is still ahead.
   useEffect(() => {
-    if (!pending) return;
+    if (!waiting) return;
     const left = FIRST_PULL_CAP_MS - performance.now();
     if (left <= 0) return;
     const timer = setTimeout(rerender, left);
     return () => clearTimeout(timer);
-  }, [pending]);
-  // The run that ends the wait refreshes every local read at once, and the cursor may land before
-  // the weigh-ins: the wait holds until those reads are in, or a row would flash empty.
-  const reading = useIsFetching({ queryKey: ["local", account.user.id] }) > 0;
-  const [held, setHeld] = useState(true);
-  if (pending && !held) setHeld(true);
-  if (!pending && held && !reading) setHeld(false);
-  return pending || held;
+  }, [waiting]);
+  return waiting;
 }
