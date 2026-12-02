@@ -233,11 +233,12 @@ function BodyContent({
   // Until this device has the account's data, the rows wait rather than say nothing was entered.
   const firstPull = useFirstPull(account);
   const weighed = weighings.find((w) => w.date === today);
-  const weighInStatus: Status = firstPull
-    ? null
-    : weighed
-      ? { text: bodyWeightText(weighed.weightKg, i18n.language), done: true }
-      : { text: t("today.weighInEmpty"), done: false };
+  const weighInStatus: Status =
+    firstPull && !weighed
+      ? null
+      : weighed
+        ? { text: bodyWeightText(weighed.weightKg, i18n.language), done: true }
+        : { text: t("today.weighInEmpty"), done: false };
   // The latest measurement up to today: its waist, else its neck, else its hips.
   const lastMeasure = measures
     .filter((m) => m.date <= today && MEASURE_FIELDS.some((f) => measureOf(m, f) !== null))
@@ -245,18 +246,19 @@ function BodyContent({
     .at(-1);
   const measureField =
     lastMeasure && MEASURE_FIELDS.find((f) => measureOf(lastMeasure, f) !== null);
-  const measuresStatus: Status = firstPull
-    ? null
-    : lastMeasure && measureField
-      ? {
-          text: `${t(`body.dayParts.${measureField}`, {
-            value: formatNumber(measureOf(lastMeasure, measureField)!, i18n.language, {
-              digits: 1,
-            }),
-          })} · ${weekday(lastMeasure.date)}`,
-          done: false,
-        }
-      : { text: t("body.entries.measuresNone"), done: false };
+  const measuresStatus: Status =
+    firstPull && !(lastMeasure && measureField)
+      ? null
+      : lastMeasure && measureField
+        ? {
+            text: `${t(`body.dayParts.${measureField}`, {
+              value: formatNumber(measureOf(lastMeasure, measureField)!, i18n.language, {
+                digits: 1,
+              }),
+            })} · ${weekday(lastMeasure.date)}`,
+            done: false,
+          }
+        : { text: t("body.entries.measuresNone"), done: false };
 
   return (
     <>

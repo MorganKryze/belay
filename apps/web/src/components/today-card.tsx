@@ -73,13 +73,6 @@ export function TodayCard({
   // A row says « pas encore saisi » only once it knows: its own reads are done, and a device
   // that never received the account's data has its first sync behind it.
   const firstPull = useFirstPull(account);
-  const unknown = {
-    activity: firstPull || activitiesQuery.isPending || stepsQuery.isPending,
-    weighIn: firstPull,
-    intake: firstPull || intakeQuery.isPending,
-    supplements: firstPull || supplementsQuery.isPending || logsQuery.isPending,
-  };
-  const anyUnknown = Object.values(unknown).some(Boolean);
   const { write, toast, error, clearError, dismiss } = useWriter(account);
   const record = useRecord(account);
   const [open, setOpen] = useState<Gesture | null>(null);
@@ -121,6 +114,16 @@ export function TodayCard({
           .join(" · "),
       };
   const summary = activitySummary(activities, steps, today);
+  // A row this device already holds an entry for shows it: only an empty row waits for the pull.
+  const unknown = {
+    activity:
+      (firstPull && summary.kind === "none") || activitiesQuery.isPending || stepsQuery.isPending,
+    weighIn: firstPull && !weighed,
+    intake: (firstPull && !own) || intakeQuery.isPending,
+    supplements:
+      (firstPull && ticked.length === 0) || supplementsQuery.isPending || logsQuery.isPending,
+  };
+  const anyUnknown = Object.values(unknown).some(Boolean);
 
   return (
     <>
