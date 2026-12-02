@@ -8,8 +8,12 @@ allowBuilds:
   ssh2: false
 # Security floors for build and test tooling pulled in by older parents (GHSA-g3hv-75wg-m249,
 # GHSA-3g3m-2fjr-6pw4, GHSA-67mh-4wv8-2f99). Drop each once its parents require the fixed line.
+minimumReleaseAgeExclude:
+  - tar@8.0.5
 overrides:
   "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
   "glob@>=9.0.0 <14.0.2": "^14.0.2"
   "esbuild@<0.25.0": "^0.25.0"
   "cross-spawn@<7.1.0": "^7.1.0"
+  "tar@<8.0.2": "^8.0.5"
+  "terser@<5.51.3": "^5.51.4"

@@ -479,14 +479,18 @@ test("Programme cards sit on the card surface", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("belay.theme", "light"));
   await page.goto("/workouts?tab=program");
   await expect(titles).toHaveCount(3);
-  const light = await surfaces();
-  for (const s of light) {
-    expect(s.shadow).toContain("rgba(18, 24, 28, 0.04) 0px 0px 0px 1px");
-    expect(s.border).toBe("0px");
-  }
+  // A card read while the list re-renders is detached, and a detached element has no style:
+  // read until the three settle.
+  await expect
+    .poll(async () =>
+      (await surfaces()).every(
+        (s) => s.shadow.includes("rgba(18, 24, 28, 0.04) 0px 0px 0px 1px") && s.border === "0px",
+      ),
+    )
+    .toBe(true);
   await page.addInitScript(() => localStorage.setItem("belay.theme", "dark"));
   await page.reload();
   await expect(page.locator("html")).toHaveClass(/dark/);
   await expect(titles).toHaveCount(3);
-  expect(await surfaces()).toEqual(Array(3).fill({ shadow: "none", border: "1px" }));
+  await expect.poll(surfaces).toEqual(Array(3).fill({ shadow: "none", border: "1px" }));
 });
