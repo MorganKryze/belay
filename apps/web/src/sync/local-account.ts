@@ -176,7 +176,7 @@ export function sweepLocal(): Promise<void> {
 // the local account's own (its id and the tools' memory). The instance, its token and the
 // consent stay: they are the account's now. The mark is written cleaned, so no sweep ever runs
 // an erase's cleanup on it; a delete refused or held back is retried by the next launch's sweep.
-export async function forgetAttached(id: string): Promise<void> {
+export async function forgetAttached(id: string, run?: string): Promise<void> {
   await underEraseLock(async () => {
     if (localStorage.getItem(LOCAL_ID_KEY) === id) localStorage.removeItem(LOCAL_ID_KEY);
     localStorage.removeItem(TOOL_STATE_KEY);
@@ -184,6 +184,9 @@ export async function forgetAttached(id: string): Promise<void> {
     // Past the point of no return, the account holding the data: a tab on this store goes on
     // to the account, never opening it again.
     markErased(id, true);
+    // With the erase mark, not after the delete: a kill in between would leave a mark that a
+    // later local resume reads as a stopped attach, dropping the store the account now holds.
+    if (readAttach()?.run === run) clearAttach();
     // Told by message too: another tab may get the delete before this mark reaches it, and
     // without either it would wait on « loading » until a reload.
     if (typeof BroadcastChannel !== "undefined") {
