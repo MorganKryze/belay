@@ -384,6 +384,22 @@ test("a sign-in cancelled at the provider forgets the tap, and the next one show
   expect(logins).toHaveLength(1);
 });
 
+test("a refused sign-in says so on a browser that keeps an earlier account", async ({ page }) => {
+  const server = await fakeServer(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: /Ada/ })).toBeVisible();
+  // That session has ended; another person signs in here and the server refuses them.
+  server.session = "expired";
+  await page.goto("/?signin=denied");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Ton compte n’a pas accès à Belay. Demande l’accès à la personne qui gère cette instance.",
+  );
+  await expect(page).toHaveURL((url) => url.search === "");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("signing out forgets a tap still kept", async ({ page }) => {
   await fakeServer(page);
   await page.route("**/auth/logout", (route) => route.fulfill({ json: { redirectTo: "/" } }));

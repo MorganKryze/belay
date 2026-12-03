@@ -1,9 +1,10 @@
 import type { ISODate } from "@belay/shared/body/dates";
 import { inTargetRange } from "@belay/shared/body/target";
 import { latestMovingAverage, type Weighing, weeklySummaries } from "@belay/shared/body/weighings";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, lazyRouteComponent, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Scale } from "lucide-react";
-import { Suspense, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AvatarLink } from "@/components/avatar";
 import { PageHeader } from "@/components/page-header";
@@ -59,7 +60,12 @@ export function Home() {
   }, [signin, navigate]);
   const account = useAccount();
 
-  if (account.kind === "open") return <SignedInHome account={account} />;
+  // Read on each render, which the account's changes bring: a live session has nothing to fix.
+  const session = useQueryClient().getQueryData(["me"]);
+  // Whatever the device still holds, an earlier account opened from it or kept unavailable: a
+  // refused sign-in says so on the screen it lands on.
+  const failureAlert = failure && !session && <p role="alert">{t(`signin.${failure}`)}</p>;
+  if (account.kind === "open") return <SignedInHome account={account} alert={failureAlert} />;
   // A local account opening, or failing to, takes the paths below, as any account does.
   if (isNative() && readInstance() === null && readLocalId() === null) {
     return (
@@ -102,7 +108,7 @@ export function Home() {
           </div>
         }
       />
-      {failure && account.kind === "signed-out" && <p role="alert">{t(`signin.${failure}`)}</p>}
+      {failureAlert}
       {account.kind === "signed-out" && account.unreachable && (
         <p role="status">{t("home.serverDown")}</p>
       )}
@@ -124,7 +130,7 @@ export function Home() {
 
 // Home opens on the day's date and its session, then the gestures of the day and the trend;
 // Body holds the rest.
-function SignedInHome({ account }: { account: OpenAccount }) {
+function SignedInHome({ account, alert }: { account: OpenAccount; alert: ReactNode }) {
   const { t, i18n } = useTranslation();
   const today = useToday();
   const weighings = useWeighings(account).data;
@@ -144,6 +150,7 @@ function SignedInHome({ account }: { account: OpenAccount }) {
           </div>
         }
       />
+      {alert}
       <SyncBanner account={account} />
       <TodaySession account={account} today={today} />
       {weighings && (

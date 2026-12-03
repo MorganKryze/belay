@@ -174,6 +174,15 @@ describe("Home sign-in failure", () => {
     expect(screen.getByRole("alert").textContent).toBe("Sign-in didn't work. Please try again.");
   });
 
+  it("shows a refused sign-in on a browser that still holds an earlier account's entries", async () => {
+    writeLastUser(ADA);
+    fakeApi({ me: null });
+    renderRoute("/?signin=denied");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Your account doesn't have access to Belay. Ask the person who runs this instance.",
+    );
+  });
+
   it("ignores an unknown reason: no message, and the param is dropped anyway", async () => {
     fakeApi({ me: null });
     const router = renderRoute("/?signin=<b>hacked</b>");
