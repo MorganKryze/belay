@@ -814,6 +814,22 @@ describe("attaching the local records at launch", () => {
     expect(open.mock.calls.slice(opened).some(([id]) => id === "local-1")).toBe(false);
   });
 
+  it("goes on to the account offline when the other tab's attach names it only after the delete", async () => {
+    await localWeighIn("local-1");
+    await weighIn(ADA.id);
+    localStorage.setItem("belay.localId", "local-1");
+    fakeApi({ me: "down" });
+    mount();
+    expect(await screen.findByText(": 1 weigh-ins")).toBeTruthy();
+    const open = vi.mocked(dbModule.openAccountDb);
+    const opened = open.mock.calls.length;
+    // The attach's own order: the local store goes first, the last account is written after.
+    await (await import("./local-account")).forgetAttached("local-1");
+    writeLastUser(ADA);
+    expect(await screen.findByText("Ada: 1 weigh-ins")).toBeTruthy();
+    expect(open.mock.calls.slice(opened).some(([id]) => id === "local-1")).toBe(false);
+  });
+
   it("never reopens the local store an attach has erased, even before its delete lands", async () => {
     await localWeighIn("local-1");
     await weighIn(ADA.id);
