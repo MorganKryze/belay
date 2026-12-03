@@ -160,6 +160,18 @@ final class ReglagesTests: XCTestCase {
         XCTAssertFalse(kept.buttons["kilos"].isSelected)
     }
 
+    /// At the accessibility sizes the unit row names « Poids » once, on screen and to VoiceOver.
+    func testUnitRowNamesWeightOnceAtLargestSizes() {
+        let app = launch("fresh", extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        reglages(app)
+        let row = reach(app, "reglages-weight-unit")
+        let poids = NSPredicate(format: "label CONTAINS 'Poids'")
+        let said = row.descendants(matching: .any).matching(poids).allElementsBoundByIndex.filter { $0.elementType != .staticText }
+        XCTAssertEqual(said.count, 1, "one element names « Poids »: \(said.map { "\($0.elementType.rawValue) \($0.label)" })")
+        let drawn = row.descendants(matching: .staticText).matching(poids)
+        XCTAssertEqual(drawn.count, 1, "« Poids » drawn once: \(drawn.allElementsBoundByIndex.map(\.label))")
+    }
+
     func testRestSoundMenuStartsOnDiscret() {
         let app = launch("fresh")
         reglages(app)
