@@ -10,12 +10,17 @@ import Testing
     value.addingPercentEncoding(withAllowedCharacters: Report.unreserved)!
   }
 
-  @Test func theIssueAddressHoldsTheVersionThePlatformAndEmptyHeadingsOnly() {
-    let body = "## Version\n0.4 beta&x=1\n\n## Platform\nios\n\n## What happened\n\n\n## What you expected\n\n"
+  @Test func theIssueAddressOpensTheBugTemplateWithTheVersionAndThePlatformOnly() {
+    let body =
+      "<!-- Leave your own health data, names and addresses out of screenshots and logs. -->\n\n"
+      + "**What happened**\n\n\n**What you expected**\n\n\n**How to reproduce it**\n\n1.\n\n"
+      + "**Where**\n\n- Belay version: 0.4 beta&x=1\n- Platform: ios\n"
+    let url = Report.issueURL(version: "0.4 beta&x=1")
     #expect(
-      Report.issueURL(version: "0.4 beta&x=1").absoluteString
-        == "https://github.com/MorganKryze/belay/issues/new?body=\(query(body))")
-    #expect(!Report.issueURL(version: "0.4").absoluteString.contains("&"))
+      url.absoluteString
+        == "https://github.com/MorganKryze/belay/issues/new?template=bug_report.md&body=\(query(body))")
+    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
+    #expect(items.map(\.name) == ["template", "body"])
   }
 
   @Test func theMailGoesToTheInstanceOrTheBuildsAddressOrIsNotOffered() {

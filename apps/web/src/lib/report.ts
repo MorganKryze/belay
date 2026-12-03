@@ -2,11 +2,15 @@ import { parseContact, plainAddress } from "@/components/consent";
 
 const REPOSITORY = "https://github.com/MorganKryze/belay";
 
-// The new-issue address with the app's version and its platform, under headings left empty. No
-// account, instance address or data goes in it.
+// The new-issue address on the repository's bug report template, its headings left empty and the
+// app's version and platform filled in. No account, instance address or data goes in it. The
+// iPhone writes the same body (Report.swift).
 export function issueUrl(version: string, platform: string): string {
-  const body = `## Version\n${version}\n\n## Platform\n${platform}\n\n## What happened\n\n\n## What you expected\n\n`;
-  return `${REPOSITORY}/issues/new?body=${encodeURIComponent(body)}`;
+  const body =
+    "<!-- Leave your own health data, names and addresses out of screenshots and logs. -->\n\n" +
+    "**What happened**\n\n\n**What you expected**\n\n\n**How to reproduce it**\n\n1.\n\n" +
+    `**Where**\n\n- Belay version: ${version}\n- Platform: ${platform}\n`;
+  return `${REPOSITORY}/issues/new?template=bug_report.md&body=${encodeURIComponent(body)}`;
 }
 
 // Every character but the one @ is encoded, so nothing written here can add a recipient.

@@ -10,11 +10,15 @@ public enum Report {
   public static let unreserved = CharacterSet(
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
 
-  /// The new-issue address with the app's version and the platform, under headings left empty.
+  /// The new-issue address on the repository's bug report template, its headings left empty and
+  /// the app's version and platform filled in: the same body as the web's (report.ts).
   public static func issueURL(version: String) -> URL {
-    let body = "## Version\n\(version)\n\n## Platform\nios\n\n## What happened\n\n\n## What you expected\n\n"
+    let body =
+      "<!-- Leave your own health data, names and addresses out of screenshots and logs. -->\n\n"
+      + "**What happened**\n\n\n**What you expected**\n\n\n**How to reproduce it**\n\n1.\n\n"
+      + "**Where**\n\n- Belay version: \(version)\n- Platform: ios\n"
     // Every character is from `unreserved` or escaped: the address always reads.
-    return URL(string: "\(repository)/issues/new?body=\(encoded(body))")!
+    return URL(string: "\(repository)/issues/new?template=bug_report.md&body=\(encoded(body))")!
   }
 
   /// Where the contacts for a mail come from: the instance's notice, or in local mode, with no

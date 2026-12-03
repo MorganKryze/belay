@@ -4,13 +4,17 @@ import { issueUrl, mailChoice } from "./report";
 const mail = { subject: "Belay: a problem", body: "Belay 0.4\nweb" };
 
 describe("issueUrl", () => {
-  it("builds the exact issue address with version, platform and empty headings only", () => {
-    expect(issueUrl("0.4", "web")).toBe(
-      "https://github.com/MorganKryze/belay/issues/new?body=" +
+  it("opens the bug report template with its headings empty, the version and platform filled in", () => {
+    expect(issueUrl("0.4 beta&x=1", "web")).toBe(
+      "https://github.com/MorganKryze/belay/issues/new?template=bug_report.md&body=" +
         encodeURIComponent(
-          "## Version\n0.4\n\n## Platform\nweb\n\n## What happened\n\n\n## What you expected\n\n",
+          "<!-- Leave your own health data, names and addresses out of screenshots and logs. -->\n\n" +
+            "**What happened**\n\n\n**What you expected**\n\n\n**How to reproduce it**\n\n1.\n\n" +
+            "**Where**\n\n- Belay version: 0.4 beta&x=1\n- Platform: web\n",
         ),
     );
+    const url = new URL(issueUrl("0.4 beta&x=1", "web"));
+    expect([...url.searchParams.keys()]).toEqual(["template", "body"]);
   });
 });
 
