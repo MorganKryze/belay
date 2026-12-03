@@ -360,7 +360,10 @@ describe("before the data is known", () => {
     await waitFor(async () =>
       expect((await line(/^Weigh-in/)).textContent).toContain("80.4\u00a0kg"),
     );
-    expect((await line(/^Intake/)).textContent).toContain("not entered yet");
+    // Each row settles on its own query: the intake row may land a render after the weigh-in.
+    await waitFor(async () =>
+      expect((await line(/^Intake/)).textContent).toContain("not entered yet"),
+    );
     expect(card().hasAttribute("aria-busy")).toBe(false);
   });
 

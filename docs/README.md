@@ -10,6 +10,7 @@ click away from it.
   the PostgreSQL major upgrade, exercise loops.
 - [The phone apps](phone-apps.md): the iPhone, Apple Watch and Android apps
   against your instance, Live Activities, Apple Health and Health Connect.
+- [Changelog](../CHANGELOG.md): what each version changes, and how to upgrade.
 - [Threat model](threat-model.md): what an administrator can see, sessions,
   tokens, row-level security. Read it before hosting Belay for anyone else.
 

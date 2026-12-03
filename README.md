@@ -176,15 +176,11 @@ The details are in [PRIVACY.md](PRIVACY.md), and the operator's side in the
 The apps sign in to any Belay instance and need nothing set on it: see
 [the phone apps](docs/phone-apps.md).
 
-This release raises the sync contract to version 2: update the instance and
-every app the same day. Until both sides speak the same version, an app keeps
-what you log on the device: nothing is sent or lost, and it catches up after
-the update.
-
 ## Quick start
 
-Belay is in pre-release: the images are tagged `0.5.0-rc.N`, and `latest`
-moves only with the first stable version. You need Docker with Compose, an
+The images are tagged `1.0.0`, `1.0` and `latest`; release candidates get
+only their `1.0.0-rc.N` tag. What each version changes is in the
+[changelog](CHANGELOG.md). You need Docker with Compose, an
 OpenID Connect provider (Keycloak, Authentik, Pocket ID or any standard one)
 and a reverse proxy that terminates TLS.
 
