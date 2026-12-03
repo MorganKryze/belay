@@ -181,6 +181,8 @@ export function authRoutes(cfg: Config, db: Db, getOidc: OidcProvider) {
     }
     const { requiredRole, rolesClaim } = cfg.oidc;
     if (requiredRole && !hasRole(claims, rolesClaim, requiredRole)) {
+      // The operator's only trace of a refusal; nothing names the person.
+      console.warn("sign-in refused: the account lacks the required role");
       return signinFailure(c, "denied");
     }
 

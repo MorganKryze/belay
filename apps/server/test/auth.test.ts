@@ -396,15 +396,20 @@ describe("required role", () => {
     ["lacks the role", { groups: ["other"] }],
     ["has no such claim", {}],
     ["has a claim of the wrong type", { groups: { belay: true } }],
-  ])("denies someone who %s: no user, no session, no cookie", async (_, extra) => {
-    const sub = `role-denied-${Math.random().toString(36).slice(2)}`;
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await signIn(roleApp({ OIDC_REQUIRED_ROLE: "belay" }), { sub, ...extra });
-    expectSigninRedirect(res, "denied");
-    expectTxCookieCleared(res);
-    expect(await counts(sub)).toEqual({ users: 0, sessions: 0 });
-    expect(printed(spy)).not.toContain(sub);
-  });
+  ])(
+    "denies someone who %s: no user, no session, no cookie, one line without them",
+    async (_, extra) => {
+      const sub = `role-denied-${Math.random().toString(36).slice(2)}`;
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const res = await signIn(roleApp({ OIDC_REQUIRED_ROLE: "belay" }), { sub, ...extra });
+      expectSigninRedirect(res, "denied");
+      expectTxCookieCleared(res);
+      expect(await counts(sub)).toEqual({ users: 0, sessions: 0 });
+      expect(printed(spy)).not.toContain(sub);
+      expect(warn.mock.calls).toEqual([["sign-in refused: the account lacks the required role"]]);
+    },
+  );
 
   it("changes nothing when no role is required", async () => {
     const res = await signIn(roleApp({}), { sub: "role-unset", groups: [] });
