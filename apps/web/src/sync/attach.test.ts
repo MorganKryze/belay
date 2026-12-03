@@ -6,7 +6,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { deleteDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AttachMark, readAttach, tokenForgetPending } from "@/lib/local-mode";
-import { markErased, readLastUser } from "./last-user";
+import { markErased, readErased, readLastUser } from "./last-user";
 import { setNativeSession } from "@/lib/platform";
 import { answer } from "@/test/answer";
 import {
@@ -759,6 +759,22 @@ describe("the launch's resume", () => {
     expect(readAttach()).toBeNull();
     expect(forget).not.toHaveBeenCalled();
     expect(loggedOut(spy)).toHaveLength(0);
+    expect(await exists(ACCOUNT_STORE)).toBe(true);
+  });
+
+  it("a kill while the local store is being deleted leaves no attach mark, so a later local resume keeps the account store", async () => {
+    await pullAccount(account, USER, instance().send);
+    await stopOffline();
+    account.close();
+    const run = readAttach()!.run;
+    // The local store held open: its delete waits, as a kill would cut it.
+    const forgetting = (await import("./local-account")).forgetAttached(LOCAL, run);
+    await vi.waitFor(() => expect(readErased()?.attached).toBe(true));
+    expect(readAttach()).toBeNull();
+    local.close();
+    await forgetting;
+    localStorage.setItem("belay.localId", "local-2");
+    expect(await resumeAttach()).toBeNull();
     expect(await exists(ACCOUNT_STORE)).toBe(true);
   });
 

@@ -463,7 +463,7 @@ async function attach(
       if (JSON.stringify(last.rows) !== JSON.stringify(rows)) continue;
       await moveHealthState(local, account, localId);
       local.close();
-      await (await import("./local-account")).forgetAttached(localId);
+      await (await import("./local-account")).forgetAttached(localId, mark.run);
       erased = true;
     } finally {
       if (!erased) unseal();
