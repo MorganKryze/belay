@@ -137,8 +137,12 @@ struct DisplayRows: View {
         let layout = type.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 5))
         return layout {
-            RowName(title: "Poids", symbol: "scalemass").accessibilityHidden(true)
-            if !type.isAccessibilitySize { Spacer(minLength: 12) }
+            // At the accessibility sizes the list picker's own label is the row's name: one « Poids »
+            // on screen and to VoiceOver.
+            if !type.isAccessibilitySize {
+                RowName(title: "Poids", symbol: "scalemass").accessibilityHidden(true)
+                Spacer(minLength: 12)
+            }
             WeightUnitPicker(units: units, word: unitWord)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -283,7 +287,13 @@ private struct WeightUnitPicker: View {
         if type.isAccessibilitySize {
             // A list of the choices one push away: its row wraps at every size, where the system's
             // menu button keeps its text size.
-            picker.pickerStyle(.navigationLink)
+            Picker(selection: $units.unit) {
+                choices
+            } label: {
+                RowName(title: "Poids", symbol: "scalemass")
+            }
+            .pickerStyle(.navigationLink)
+            .sensoryFeedback(.selection, trigger: units.unit)
         } else {
             picker
                 .pickerStyle(.segmented)
@@ -295,14 +305,18 @@ private struct WeightUnitPicker: View {
 
     private var picker: some View {
         Picker(selection: $units.unit) {
-            ForEach(WeightUnit.allCases, id: \.self) { unit in
-                Text(verbatim: unit.rawValue).accessibilityLabel(word(unit)).tag(unit)
-            }
+            choices
         } label: {
             Text("Poids", tableName: "Reglages")
         }
         .labelsHidden()
         .accessibilityLabel(Text("Poids", tableName: "Reglages"))
         .sensoryFeedback(.selection, trigger: units.unit)
+    }
+
+    private var choices: some View {
+        ForEach(WeightUnit.allCases, id: \.self) { unit in
+            Text(verbatim: unit.rawValue).accessibilityLabel(word(unit)).tag(unit)
+        }
     }
 }
