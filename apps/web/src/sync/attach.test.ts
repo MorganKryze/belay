@@ -6,7 +6,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { deleteDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AttachMark, readAttach, tokenForgetPending } from "@/lib/local-mode";
-import { readLastUser } from "./last-user";
+import { markErased, readLastUser } from "./last-user";
 import { setNativeSession } from "@/lib/platform";
 import { answer } from "@/test/answer";
 import {
@@ -744,6 +744,22 @@ describe("the launch's resume", () => {
     answering(() => new Response("{}", { status: 500 }));
     expect(await resumeAttach()).toBeNull();
     expect(tokenForgetPending()).toBe(false);
+  });
+
+  it("a kill after the local erase began keeps the session and the account store, and clears the mark", async () => {
+    await pullAccount(account, USER, instance().send);
+    await stopOffline();
+    closeBoth();
+    localStorage.setItem("belay.attach", JSON.stringify({ ...readAttach()!, pulled: true }));
+    markErased(LOCAL, true);
+    localStorage.removeItem("belay.localId");
+    const forget = forgetting();
+    const spy = answering(() => new Response("{}", { status: 500 }));
+    expect(await resumeAttach()).toBeNull();
+    expect(readAttach()).toBeNull();
+    expect(forget).not.toHaveBeenCalled();
+    expect(loggedOut(spy)).toHaveLength(0);
+    expect(await exists(ACCOUNT_STORE)).toBe(true);
   });
 
   it("another instance stored since: its token is left alone and nothing goes to it", async () => {

@@ -27,7 +27,7 @@ import { forgetConsent, keepConsent, keptConsent } from "@/lib/consent";
 import { attachFetch, nativeSession, readInstance } from "@/lib/platform";
 import { type AccountDb, accountDbName, applyServer, openAccountDb, readCursor } from "./db";
 import { importChanges, readExportRows, readExportState } from "./db-export";
-import { readLastUser, wasErased, writeLastUser } from "./last-user";
+import { readErased, readLastUser, wasErased, writeLastUser } from "./last-user";
 import type { SendResult } from "./engine";
 import { movedWeighing, movedWeighingKey, ownerOf } from "@/native/health-plan";
 
@@ -566,6 +566,12 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
   // The session goes with the attach, on its own instance only: another one's token, or a
   // sign-in just made for a new attach, is not this one's.
   const ours = origin === mark.origin && !attachSignedIn(origin);
+  // A kill after the local erase began: the account already holds everything, so the attach is
+  // done; its session and store (with the Health state moved into it) stay.
+  if (localId === null && readErased()?.attached === true) {
+    if (readAttach()?.run === mark.run) clearAttach();
+    return null;
+  }
   if (!fits) {
     await (await import("./local-account")).cancelAttach(mark.account, mark.origin, mark.run);
     if (ours) await endAttachSession();
