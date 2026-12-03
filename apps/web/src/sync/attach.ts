@@ -27,7 +27,7 @@ import { forgetConsent, keepConsent, keptConsent } from "@/lib/consent";
 import { attachFetch, nativeSession, readInstance } from "@/lib/platform";
 import { type AccountDb, accountDbName, applyServer, openAccountDb, readCursor } from "./db";
 import { importChanges, readExportRows, readExportState } from "./db-export";
-import { readLastUser, writeLastUser } from "./last-user";
+import { readLastUser, wasErased, writeLastUser } from "./last-user";
 import type { SendResult } from "./engine";
 import { movedWeighing, movedWeighingKey, ownerOf } from "@/native/health-plan";
 
@@ -575,29 +575,29 @@ export async function resumeAttach(seal?: () => Promise<() => void>): Promise<At
   // and a launch after the update resumes. One that does not answer goes on, the run handles it.
   const gap = await askVersionGap(origin);
   if (gap === "instance-behind" || gap === "instance-ahead") return { kind: "held", gap };
-  const local = await openAccountDb(localId, { local: true });
-  const account = await openAccountDb(mark.account);
-  const run: Run = {
-    local,
-    account,
-    localId,
-    userId: mark.account,
-    rounds: LAUNCH_ROUNDS,
-    ...(seal && { seal }),
-  };
-  let result: AttachResult | null;
-  try {
-    // Cleared or replaced while the stores opened (an erase, another run): its first write
-    // would bring it back, so nothing runs.
-    result = await locked(() =>
-      localStorage.getItem(ATTACH_KEY) === raw
-        ? attach(run, mark.abandoned === true)
-        : Promise.resolve(null),
-    );
-  } finally {
-    local.close();
-    account.close();
-  }
+  // Under the lock first: another tab's run may have finished meanwhile, and an erased local
+  // store, or one no longer kept, never opens again (opening it would bring it back empty).
+  // Cleared or replaced meanwhile (an erase, another run): its first write would bring it back.
+  const result = await locked(async (): Promise<AttachResult | null> => {
+    if (localStorage.getItem(ATTACH_KEY) !== raw) return null;
+    if (readLocalId() !== localId || wasErased(localId)) return null;
+    const local = await openAccountDb(localId, { local: true });
+    const account = await openAccountDb(mark.account);
+    const run: Run = {
+      local,
+      account,
+      localId,
+      userId: mark.account,
+      rounds: LAUNCH_ROUNDS,
+      ...(seal && { seal }),
+    };
+    try {
+      return await attach(run, mark.abandoned === true);
+    } finally {
+      local.close();
+      account.close();
+    }
+  });
   // No resume will need the session: a refusal keeps its mark, so local Réglages shows it.
   if (
     ours &&

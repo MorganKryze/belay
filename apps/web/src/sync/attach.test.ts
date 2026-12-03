@@ -793,6 +793,24 @@ describe("the launch's resume", () => {
     account = await openAccountDb(USER);
   });
 
+  it("a resume that raced another tab's finished resume never recreates the erased local store", async () => {
+    await stopOffline();
+    closeBoth();
+    forgetting();
+    // The other tab finishes while this one asks the instance's version: the local store goes.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        await (await import("./local-account")).forgetAttached(LOCAL);
+        return new Response(null, { status: 404 });
+      }),
+    );
+    expect(await resumeAttach()).toBeNull();
+    expect(await exists("belay.local-1@local")).toBe(false);
+    local = await openAccountDb(LOCAL, { local: true });
+    account = await openAccountDb(USER);
+  });
+
   for (const [side, api] of [
     ["behind", 1],
     ["ahead", 3],
