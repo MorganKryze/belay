@@ -64,12 +64,18 @@ export function useFirstPull(account: OpenAccount): boolean {
   if (pending && !held) setHeld(true);
   if (!pending && held && (!reading || capped)) setHeld(false);
   const waiting = !capped && (pending || held);
-  // One timer re-renders at the cap when it is still ahead.
+  // A timer re-renders at the cap when it is still ahead. A browser truncates a fractional delay
+  // and may run it a moment early, so a timer that finds the cap still ahead sets another: one
+  // render short of the cap would otherwise leave the rows blank for good.
   useEffect(() => {
     if (!waiting) return;
-    const left = FIRST_PULL_CAP_MS - performance.now();
-    if (left <= 0) return;
-    const timer = setTimeout(rerender, left);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      const left = FIRST_PULL_CAP_MS - performance.now();
+      if (left <= 0) rerender();
+      else timer = setTimeout(arm, Math.ceil(left));
+    };
+    arm();
     return () => clearTimeout(timer);
   }, [waiting]);
   return waiting;

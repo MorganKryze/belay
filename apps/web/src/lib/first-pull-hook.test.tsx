@@ -84,6 +84,21 @@ describe("useFirstPull ends at its cap whatever the pull does", () => {
     expect(result.current).toBe(false);
   });
 
+  it("a cap timer that fires a little early", async () => {
+    // A browser truncates a fractional delay and its timer clock is not performance.now(): the
+    // timer set for the cap may run just before it.
+    const fake = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms = 0) =>
+      fake(fn, Math.max(0, ms - 1))) as typeof setTimeout);
+    const { engine } = fakeEngine("syncing");
+    const { result } = mount(engine);
+    await flush();
+    expect(result.current).toBe(true);
+    await advance(FIRST_PULL_CAP_MS - 0.5); // the early timer renders here, still short of the cap
+    await advance(1000);
+    expect(result.current).toBe(false);
+  });
+
   it("a pull that fails", async () => {
     const { engine, set } = fakeEngine("syncing");
     const { result } = mount(engine);
