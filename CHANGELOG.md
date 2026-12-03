@@ -77,6 +77,16 @@ already applied.
 - The iPhone reads an imported file the way the web does.
 - A tab on a local store that an attach erased goes on to the account that
   now holds its data, instead of reopening the erased store.
+- Accueil no longer stays blank when a first sync never answers: its wait
+  always ends after 4 s.
+- Closing the app while local data finishes moving to an account no longer
+  signs that account out later, nor writes weigh-ins to Health twice; a
+  second tab resuming the same send never brings the local store back.
+- A sign-in refused because the account lacks the instance's required role
+  now says so, whatever account the browser still holds, and the server
+  logs the refusal without naming the person.
+- « Signaler un problème › Sur GitHub » opens the bug report template.
+- At the largest text sizes, Réglages › Unités names « Poids » once.
 
 ## [0.5.0-rc.1] to [0.5.0-rc.34]
 
