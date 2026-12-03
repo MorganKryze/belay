@@ -27,7 +27,8 @@ test("offers GitHub, mail and cancel, with no personal data in either address", 
   const issue = new URL((await github.getAttribute("href"))!);
   expect(issue.origin + issue.pathname).toBe("https://github.com/MorganKryze/belay/issues/new");
   const body = issue.searchParams.get("body")!;
-  expect(body).toContain("## Platform\nweb");
+  expect(issue.searchParams.get("template")).toBe("bug_report.md");
+  expect(body).toContain("- Platform: web");
   for (const leak of ["ada", "127.0.0.1", "localhost", "@"])
     expect(body.toLowerCase()).not.toContain(leak);
 

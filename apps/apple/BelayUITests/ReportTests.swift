@@ -76,7 +76,7 @@ final class ReportTests: XCTestCase {
         XCTAssertTrue(app.waitFor(pagePrefix: "https://github.com/"), "the issue opens")
         let issue = page(app)
         alert.buttons["report-cancel"].tap()
-        XCTAssertTrue(issue.hasPrefix("https://github.com/MorganKryze/belay/issues/new?body="), issue)
+        XCTAssertTrue(issue.hasPrefix("https://github.com/MorganKryze/belay/issues/new?template=bug_report.md&body="), issue)
         XCTAssertTrue(issue.contains("ios"), "the platform is said")
         XCTAssertFalse(issue.contains("belay.example"), "the instance is not")
         XCTAssertFalse(issue.contains("fixture"), "nor the account")
