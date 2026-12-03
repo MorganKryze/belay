@@ -291,6 +291,11 @@ private struct DataImportPresenter: ViewModifier {
     @State private var reopen = false
     /// The file is being written: « Importer » takes no second tap.
     @State private var writing = false
+    /// The files already written, held outside SwiftUI's updates: a second tap that arrives
+    /// before the view has caught up with the first still finds its file there.
+    @State private var written = Written()
+
+    private final class Written { var ids: Set<UUID> = [] }
 
     private static let log = Logger(subsystem: "cloud.libresoftware.belay", category: "import")
 
@@ -331,15 +336,15 @@ private struct DataImportPresenter: ViewModifier {
                     ImportPick.start(account: account, picking: $picking, picked: $picked, result: $result)
                 }
             }) { picked in
-                ImportView(picked: picked, writing: writing, importNow: write) {
+                ImportView(picked: picked, writing: writing, importNow: { write($0, of: picked.id) }) {
                     reopen = true
                     self.picked = nil
                 }
             }
     }
 
-    private func write(_ file: ExportFile) {
-        guard !writing else { return }
+    private func write(_ file: ExportFile, of id: UUID) {
+        guard !writing, written.ids.insert(id).inserted else { return }
         writing = true
         do {
             guard let imported = try account.importFile(file) else {
