@@ -5,12 +5,32 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/). Each tag's GitHub Release
 takes its notes from the section of its version here.
 
+## Versioning
+
+The instance and every app carry one version number. A `1.0.0-rc.N` tag is a
+release candidate: its images get only that tag and its GitHub Release is a
+pre-release. `1.0.0` comes once no blocking issue is open, and only a stable
+version moves `1.0` and `latest`. A change to the sync contract or the data
+format raises the major version.
+
 ## [Unreleased]
 
-## [0.5.0] - Unreleased
+## [1.0.0] - Unreleased
 
-The release candidates up to 0.5.0-rc.29 have no entry here: their pull
-requests hold their history.
+The first stable version: the instance, the web app, the iPhone and Apple
+Watch apps, and the Android app, tested on the emulator so far.
+
+### Sync contract
+
+1.0.0 speaks version 2 of the sync contract: update the instance and every app
+the same day. Until both sides speak the same version, an app keeps what you
+log on the device: nothing is sent or lost, and it catches up after the
+update.
+
+### Upgrading from 0.5.0-rc.N
+
+Pull the `1.0.0` image and restart: nothing beyond the migrations 0.5.0-rc.30
+already applied.
 
 ### Added
 
@@ -52,3 +72,12 @@ requests hold their history.
   no longer push the next cell away mid-typing.
 - Accueil never keeps its rows blank past 4 s on a first sync, and shows at
   once what the device already holds.
+- The count of sessions sent to Health covers the days another account still
+  holds in the asked history.
+- The iPhone reads an imported file the way the web does.
+- A tab on a local store that an attach erased goes on to the account that
+  now holds its data, instead of reopening the erased store.
+
+## [0.5.0-rc.1] to [0.5.0-rc.34]
+
+Release candidates before 1.0.0: their pull requests hold their history.
