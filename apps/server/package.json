@@ -14,19 +14,19 @@
     "@belay/shared": "workspace:*",
     "@hono/node-server": "^2.1.11",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.22",
+    "hono": "^4.13.23",
     "openid-client": "^6.9.1",
-    "postgres": "^4.1.0",
+    "postgres": "^4.2.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "^12.2.2",
-    "@types/node": "^26.6.7",
-    "@vitest/coverage-v8": "5.1.1",
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
     "drizzle-kit": "^0.31.11",
     "esbuild": "^0.28.2",
     "oauth2-mock-server": "^9.3.0",
     "tsx": "^4.23.15",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
